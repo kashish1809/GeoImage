@@ -481,6 +481,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         record
     }
 
+    /** How far a batch of picked photos has got. */
+    data class StampProgress(val done: Int, val total: Int)
+
+    /** What came out of a batch: the last stamped photo and how many couldn't be opened. */
+    data class StampResult(val last: CaptureRecord?, val failed: Int)
+
+    private val _stampProgress = MutableStateFlow<StampProgress?>(null)
+    /** Set while picked photos are being stamped. */
+    val stampProgress: StateFlow<StampProgress?> = _stampProgress.asStateFlow()
+
+    /** Stamps picked photos one by one. Carries on if the gallery is closed. */
+    suspend fun stampPickedPhotos(uris: List<Uri>): StampResult = viewModelScope.async {
+        var last: CaptureRecord? = null
+        var failed = 0
+        try {
+            uris.forEachIndexed { done, uri ->
+                _stampProgress.value = StampProgress(done, uris.size)
+                val record = stampExistingPhoto(uri)
+                if (record != null) last = record else failed++
+            }
+        } finally {
+            _stampProgress.value = null
+        }
+        StampResult(last, failed)
+    }.await()
+
     /** What was known when a recording started. Its address may only arrive while it runs. */
     private class PendingVideo(val startedAt: Long, val settings: AppSettings, val location: Location?)
 

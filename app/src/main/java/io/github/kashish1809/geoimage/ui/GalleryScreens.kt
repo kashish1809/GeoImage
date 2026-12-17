@@ -49,7 +49,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -78,7 +77,8 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
     val scope = rememberCoroutineScope()
     val records by vm.records.collectAsStateWithLifecycle()
     val sorted = remember(records) { records.sortedByDescending { it.timestamp } }
-    var stamping by remember { mutableStateOf(false) }
+    val progress by vm.stampProgress.collectAsStateWithLifecycle()
+    val stamping = progress != null
     // Long-press a capture to start picking several; tap to add or remove more.
     var selected by remember { mutableStateOf(emptySet<Long>()) }
     var confirmDeleteSelected by remember { mutableStateOf(false) }
@@ -89,23 +89,11 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
         val ids = records.mapTo(HashSet()) { it.id }
         if (selected.any { it !in ids }) selected = selected.filterTo(HashSet()) { it in ids }
     }
-    var stampDone by remember { mutableIntStateOf(0) }
-    var stampTotal by remember { mutableIntStateOf(0) }
 
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
-        stamping = true
-        stampDone = 0
-        stampTotal = uris.size
         scope.launch {
-            var last: CaptureRecord? = null
-            var failed = 0
-            for (uri in uris) {
-                val record = vm.stampExistingPhoto(uri)
-                if (record != null) last = record else failed++
-                stampDone++
-            }
-            stamping = false
+            val (last, failed) = vm.stampPickedPhotos(uris)
             when {
                 // One photo: open it, as before.
                 uris.size == 1 && last != null -> {
@@ -181,8 +169,9 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator()
+                    val total = progress?.total ?: 0
                     Text(
-                        if (stampTotal > 1) "Adding the stamp… ${minOf(stampDone + 1, stampTotal)} of $stampTotal" else "Adding the stamp…",
+                        if (total > 1) "Adding the stamp… ${(progress?.done ?: 0) + 1} of $total" else "Adding the stamp…",
                         modifier = Modifier.padding(top = 12.dp),
                     )
                 }
