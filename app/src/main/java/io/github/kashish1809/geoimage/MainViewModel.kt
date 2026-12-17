@@ -104,9 +104,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             combine(settings, _location) { s, loc -> mapKey(s, loc) }
                 .distinctUntilChanged()
                 .collect { key ->
-                    if (key == null) return@collect
-                    val bitmap = mapProvider.thumbnail(key.lat / 1e4, key.lng / 1e4, key.zoom, useSatellite = key.satellite)
-                    if (bitmap != null) _mapBitmap.value = bitmap
+                    // Null when the tiles can't be loaded. The stamp then shows a placeholder, not the last place's map.
+                    _mapBitmap.value = key?.let {
+                        mapProvider.thumbnail(it.lat / 1e4, it.lng / 1e4, it.zoom, useSatellite = it.satellite)
+                    }
                 }
         }
     }
