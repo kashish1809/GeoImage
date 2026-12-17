@@ -1,0 +1,135 @@
+# GeoImage features
+
+Every feature that is in the code today, grouped by where you find it in the app.
+
+**Status:** none of the app has been built or run on a phone yet, so everything below is *written, not yet tested*. Items marked ⚠️ are the ones most likely to need fixes once it is tested on a device.
+
+## Camera
+
+| Feature | Details |
+|---|---|
+| Live viewfinder | CameraX preview, fills the frame at the chosen aspect ratio |
+| Photo mode | Takes a photo, stamps it and saves it |
+| Video mode | Records video with sound (if microphone access is allowed); timer shows while recording |
+| Share Photo mode | Takes a photo, saves it, then opens the share sheet straight away |
+| Zoom | 1x and 2x buttons, limited to what the camera supports |
+| Tap to focus | Tap anywhere on the viewfinder to focus and meter there |
+| Flash | Off → On → Auto for photos; On turns the torch on for video |
+| Front / back camera | Switch button; falls back to the back camera if the front one is missing |
+| Aspect ratio | 4:3 or 16:9, used for both the preview and the saved file |
+| Grid | Rule-of-thirds grid on the viewfinder (not saved into photos) |
+| Rotation | Photos are saved upright whichever way the phone is held; the screen stays portrait |
+| Controls locked while recording | Mode, camera switch, aspect ratio and settings are disabled during a recording |
+
+## Location stamp
+
+| Feature | Details |
+|---|---|
+| Live stamp preview | Shown on the viewfinder, drawn by the same code that writes it into the file |
+| Map thumbnail | OpenStreetMap tiles around your position with a red pin and map credit; tiles are cached for 7 days |
+| Place name | City, state and country from the phone's geocoder |
+| Country flag | Flag emoji from the country code |
+| Full address | Street address from the phone's geocoder |
+| Plus code | Open Location Code (e.g. `WR8H+3MW`), calculated on the phone, no network needed |
+| Coordinates | Latitude and longitude, decimal (`12.91524°`) or degrees/minutes/seconds (`12°54'54.9"N`) |
+| Date and time | Day name, date, time and GMT offset, e.g. `Thursday, 17/12/2026 03:19 PM GMT +05:30` |
+| Note | Your own text line, set from the note button in the top bar (up to 120 characters) |
+| GeoImage tag | Small app label above the stamp |
+| Waiting state | Shows "Waiting for GPS…" until the first location fix |
+| Updates | Time ticks every second; address is looked up again after you move about 30 m |
+
+### Templates
+
+| Template | Layout |
+|---|---|
+| Classic | Map thumbnail on the left, details card on the right (like the reference screenshot) |
+| Banner | Full-width strip along the bottom, with an optional small map |
+| Minimal | Text only with a shadow, bottom right, no background |
+
+Each part can be switched on or off: map, address, plus code, coordinates, date and time, note, flag and the GeoImage tag. The template screen shows a live preview of each layout.
+
+## Saving and metadata
+
+| Feature | Details |
+|---|---|
+| Stamp burned into photos | Drawn along the bottom of the full-resolution photo before saving |
+| ⚠️ Stamp burned into videos | Drawn on every video frame with CameraX's overlay effect. If a phone doesn't support it, the video is saved without the stamp and the app says so. The rotation of the stamp in the video needs checking on a device |
+| ⚠️ Front-camera video stamp | May appear mirrored on some phones |
+| Photo GPS (EXIF) | Latitude, longitude and altitude |
+| Photo date (EXIF) | Date taken with time-zone offset |
+| Photo text (EXIF) | Address as the image description, note as the user comment, "GeoImage" as the software |
+| Video GPS | Location written into the MP4 file |
+| Save folder | Photos in `Pictures/<folder>`, videos in `Movies/<folder>` (default folder `GeoImage`) |
+| Keep unstamped copy | Optional second photo without the stamp, saved with `_original` in the name |
+| File names | `GeoImage_yyyyMMdd_HHmmss_SSS.jpg` / `.mp4` |
+| Android 8–9 support | Saves through the public folders and media scanner on older Android versions |
+
+## Bottom bar
+
+| Button | What it does |
+|---|---|
+| Preview | Shows your last capture as a thumbnail; opens the gallery |
+| Edit Address | Type your own place name, address, latitude and longitude to use instead of GPS. "Fill from current location" copies the live values in. Leaving latitude and longitude empty keeps GPS coordinates. Checks the numbers are valid |
+| Shutter | Takes a photo, or starts/stops a video recording |
+| Storage | Change the save folder name and turn the unstamped copy on or off |
+| Template | Pick a layout and which parts of the stamp to show |
+
+## Gallery and viewer
+
+| Feature | Details |
+|---|---|
+| Gallery grid | Every photo and video taken in the app, newest first, with a play icon on videos |
+| Full-screen viewer | Shows the photo, date, address and coordinates |
+| Play video | Opens the video in your phone's video player |
+| Share | Shares the photo or video to any app |
+| Show on map | Opens the capture's location in your maps app |
+| Delete | Deletes the file from the phone after you confirm, or removes it from the list only |
+
+## Reports
+
+| Feature | Details |
+|---|---|
+| Totals | Number of photos, videos and different places |
+| Capture log | Every capture with type, place, date and time, coordinates and address |
+| Export CSV | Spreadsheet of all captures, shared through the share sheet |
+| Export KML | Map file of all captures with a location, for Google Earth or Google My Maps |
+
+## Settings
+
+| Setting | Options |
+|---|---|
+| Date format | 31/12/2026, 12/31/2026 or 2026-12-31 |
+| Clock | 12-hour or 24-hour |
+| Coordinates | Decimal or degrees/minutes/seconds |
+| Map zoom | Levels 12 (town) to 19 (building) |
+| Keep unstamped copy | On or off |
+| About | App version and map data credit |
+
+All settings are remembered between launches.
+
+## Permissions
+
+| Permission | Why |
+|---|---|
+| Camera | Taking photos and videos (required) |
+| Location | Address, map, coordinates and GPS metadata |
+| Microphone | Sound in videos (optional; videos record silently without it) |
+| Internet | Map tiles and address lookup |
+| Storage (Android 9 and older only) | Saving to the public Pictures and Movies folders |
+
+If camera access is refused, the app shows a screen explaining why it's needed, with a button to open the app's settings.
+
+## Configuration
+
+| Item | Details |
+|---|---|
+| Map tile source | Set `geoimage.tileUrl` and `geoimage.tileAttribution` in `gradle.properties` to use another map provider (needed for heavy or published use, per OpenStreetMap's tile policy) |
+| No paid API keys | Addresses come from the phone's built-in geocoder, maps from OpenStreetMap |
+
+## Not in the app yet
+
+- Satellite map view (the reference screenshot uses one; it needs a map provider that allows it)
+- Pinch to zoom, and zoom levels other than 1x and 2x
+- Choosing the stamp position, colours or font size
+- Adding a logo or custom image to the stamp
+- Stamping photos picked from the gallery
