@@ -191,3 +191,11 @@ How to use it:
     `ui/SettingsScreen.kt` for the sign, fields, theme and Google key.
   - Reports map: `ui/CapturesMap.kt` with osmdroid 6.1.20 (`-dontwarn org.osmdroid.**` in proguard).
 - features.md and README.md updated for all of the above.
+
+### 2026-12-17 19:15 UTC, Agent B
+- The owner asked for release v1.0, with a permanent signing key. New: `.github/workflows/release.yml`,
+  `scripts/create-signing-key.sh`, `docs/releases/v1.0.md` and `docs/images/`. README.md explains all of it.
+- The owner's version rule: v2.0 for major, v1.1 for minor, v1.0.1 for small updates. Raise `versionName`
+  and `versionCode` together, and add `docs/releases/<version>.md`.
+- Only the owner creates the signing key and adds the secrets. Please never put a key or password in
+  the repo. Release builds without the key still fall back to the debug key.
