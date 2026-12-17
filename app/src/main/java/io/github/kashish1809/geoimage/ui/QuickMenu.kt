@@ -5,6 +5,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import io.github.kashish1809.geoimage.data.AspectOption
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,6 +37,7 @@ import io.github.kashish1809.geoimage.ui.theme.LocalHighlight
 
 private val PanelColor = Color(0xF01E1E1E)
 private val CellLine = Color(0x33FFFFFF)
+private val FooterColor = Color(0xF0101010)
 
 /** One option in the drop-down menu. [active] shows it in red. */
 class QuickTile(
@@ -45,7 +50,7 @@ class QuickTile(
 
 /** The menu that drops down from the top-right arrow: a grid of options, four to a row. */
 @Composable
-fun QuickMenu(tiles: List<QuickTile>, modifier: Modifier = Modifier) {
+fun QuickMenu(tiles: List<QuickTile>, modifier: Modifier = Modifier, footer: (@Composable () -> Unit)? = null) {
     val shape = RoundedCornerShape(24.dp)
     Column(
         modifier
@@ -59,6 +64,44 @@ fun QuickMenu(tiles: List<QuickTile>, modifier: Modifier = Modifier) {
                 row.forEach { tile -> Tile(tile, Modifier.weight(1f).fillMaxHeight()) }
                 // Keeps a short last row lined up with the rows above it.
                 repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        if (footer != null) {
+            // A darker strip under the grid, like a phone camera's own ratio picker.
+            Box(Modifier.fillMaxWidth().background(FooterColor)) { footer() }
+        }
+    }
+}
+
+/** The aspect ratio picker at the bottom of the menu: each ratio drawn as a frame of that shape. */
+@Composable
+fun RatioRow(selected: AspectOption, enabled: Boolean, onSelect: (AspectOption) -> Unit) {
+    val highlight = LocalHighlight.current
+    Row(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
+        AspectOption.entries.forEach { ratio ->
+            val on = ratio == selected
+            val tint = when {
+                !enabled -> Color.Gray
+                on -> highlight
+                else -> Color.White
+            }
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .selectable(selected = on, enabled = enabled, role = Role.RadioButton) { onSelect(ratio) }
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                // Drawn lying down, the way the phone's own camera shows them.
+                Box(
+                    Modifier
+                        .height(22.dp)
+                        .width(22.dp / ratio.portraitRatio)
+                        .border(2.dp, tint, RoundedCornerShape(4.dp))
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(ratio.label, color = tint, fontSize = 14.sp, maxLines = 1)
             }
         }
     }
