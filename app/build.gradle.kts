@@ -91,5 +91,8 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.coil-kt:coil-video:2.7.0")
 
+    // Applies the Compose libraries' baseline profiles at install time, so screens start faster.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
+
     testImplementation("junit:junit:4.13.2")
 }
