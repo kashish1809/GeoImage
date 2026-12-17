@@ -1,152 +1,420 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 
 package io.github.kashish1809.geoimage.ui
 
-import androidx.compose.foundation.clickable
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.HighQuality
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Straighten
+import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.Thermostat
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.outlined.WbCloudy
+import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
-import io.github.kashish1809.geoimage.data.MapSource
-import kotlinx.coroutines.launch
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.kashish1809.geoimage.BuildConfig
 import io.github.kashish1809.geoimage.MainViewModel
+import io.github.kashish1809.geoimage.data.AppSettings
 import io.github.kashish1809.geoimage.data.CoordinateFormat
+import io.github.kashish1809.geoimage.data.CustomField
 import io.github.kashish1809.geoimage.data.DateFormatOption
-import io.github.kashish1809.geoimage.data.MapType
+import io.github.kashish1809.geoimage.data.MapSource
 import io.github.kashish1809.geoimage.data.PhotoQuality
+import io.github.kashish1809.geoimage.data.TemperatureUnit
 import io.github.kashish1809.geoimage.data.VideoQuality
 import io.github.kashish1809.geoimage.map.MapThumbnailProvider
-import kotlin.math.roundToInt
+import io.github.kashish1809.geoimage.stamp.LogoPlacement
+import io.github.kashish1809.geoimage.stamp.LogoSize
 import io.github.kashish1809.geoimage.ui.theme.Muted
+import io.github.kashish1809.geoimage.update.UpdateCheck
+import io.github.kashish1809.geoimage.weather.OpenMeteo
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+/** The pages inside Settings. Each sub-page goes back to the main list. */
+private enum class SettingsPage(val title: String) {
+    MAIN("Settings"),
+    SIGN("Your sign"),
+    FIELDS("Custom fields"),
+    THEME("Theme"),
+    GOOGLE_KEY("Google Maps key"),
+}
 
 @Composable
 fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenHelp: () -> Unit = {}) {
     val s by vm.settings.collectAsStateWithLifecycle()
+    var page by rememberSaveable { mutableStateOf(SettingsPage.MAIN) }
+    val goBack = { if (page == SettingsPage.MAIN) onBack() else page = SettingsPage.MAIN }
+    BackHandler(enabled = page != SettingsPage.MAIN) { page = SettingsPage.MAIN }
+
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Settings") }, navigationIcon = { BackButton(onBack) }) }
+        topBar = { TopAppBar(title = { Text(page.title) }, navigationIcon = { BackButton(goBack) }) }
     ) { padding ->
         Column(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp)
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 24.dp)
         ) {
-            Section("Theme")
-            ThemeSettings(s, vm)
-
-            Section("Date format")
-            DateFormatOption.entries.forEach { option ->
-                RadioRow(option.label, s.dateFormat == option) { vm.updateSettings { it.copy(dateFormat = option) } }
-            }
-            ToggleRow("24-hour clock", s.use24Hour) { v -> vm.updateSettings { it.copy(use24Hour = v) } }
-
-            Section("Coordinates")
-            CoordinateFormat.entries.forEach { option ->
-                RadioRow(option.label, s.coordinateFormat == option) { vm.updateSettings { it.copy(coordinateFormat = option) } }
-            }
-
-            Section("Map and address")
-            MapSource.entries.forEach { option ->
-                RadioRow(option.label, s.mapSource == option) { vm.updateSettings { it.copy(mapSource = option) } }
-            }
-            if (s.mapSource == MapSource.GOOGLE) {
-                GoogleKeyField(vm, s.googleApiKey, onOpenHelp)
-            }
-            Spacer(Modifier.height(8.dp))
-            Text("Map style")
-            val satelliteReady = s.satelliteAvailable
-            MapType.entries.forEach { option ->
-                val enabled = option == MapType.STANDARD || satelliteReady
-                RadioRow(option.label, s.mapType == option && enabled, enabled) {
-                    vm.updateSettings { it.copy(mapType = option) }
+            when (page) {
+                SettingsPage.MAIN -> MainPage(s, vm, onOpenHelp) { page = it }
+                SettingsPage.SIGN -> SignPage(s, vm)
+                SettingsPage.FIELDS -> FieldsPage(s, vm)
+                SettingsPage.THEME -> {
+                    Spacer(Modifier.height(8.dp))
+                    ThemeSettings(s, vm)
                 }
-            }
-            if (!satelliteReady) {
-                Text(
-                    "Satellite needs Google Maps with your key, or a satellite map provider set in gradle.properties (geoimage.satelliteTileUrl).",
-                    color = Muted,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            Text("Zoom level: ${s.mapZoom} (${zoomHint(s.mapZoom)})")
-            Slider(
-                value = s.mapZoom.toFloat(),
-                onValueChange = { v -> vm.updateSettings { it.copy(mapZoom = v.roundToInt()) } },
-                valueRange = 12f..19f,
-                steps = 6,
-            )
-
-            Section("Camera")
-            ToggleRow("Volume buttons take a photo or start a video", s.volumeShutter) { v -> vm.updateSettings { it.copy(volumeShutter = v) } }
-            ToggleRow("Shutter sound", s.shutterSound) { v -> vm.updateSettings { it.copy(shutterSound = v) } }
-            ToggleRow("Show a level line on the viewfinder", s.showLevel) { v -> vm.updateSettings { it.copy(showLevel = v) } }
-
-            Section("Saving")
-            Text("Video quality")
-            VideoQuality.entries.forEach { option ->
-                RadioRow(option.label, s.videoQuality == option) { vm.updateSettings { it.copy(videoQuality = option) } }
-            }
-            Text("Photo quality")
-            PhotoQuality.entries.forEach { option ->
-                RadioRow(option.label, s.photoQuality == option) { vm.updateSettings { it.copy(photoQuality = option) } }
-            }
-            ToggleRow("Also keep the photo without the stamp", s.keepOriginal) { v -> vm.updateSettings { it.copy(keepOriginal = v) } }
-            Text("Folder: Pictures/${s.folderName} and Movies/${s.folderName}", color = Muted, style = MaterialTheme.typography.bodySmall)
-
-            Section("Help")
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onOpenHelp)
-                    .padding(vertical = 12.dp)
-            ) {
-                Text("Help and guides")
-            }
-
-            Section("About")
-            Text("GeoImage ${BuildConfig.VERSION_NAME}")
-            if (s.usesGoogle) {
-                Text("Maps and addresses ${MapThumbnailProvider.GOOGLE_CREDIT}", color = Muted, style = MaterialTheme.typography.bodySmall)
-            } else {
-                Text("Map data ${BuildConfig.TILE_ATTRIBUTION}", color = Muted, style = MaterialTheme.typography.bodySmall)
-                if (BuildConfig.SATELLITE_ATTRIBUTION.isNotBlank()) {
-                    Text("Satellite imagery ${BuildConfig.SATELLITE_ATTRIBUTION}", color = Muted, style = MaterialTheme.typography.bodySmall)
+                SettingsPage.GOOGLE_KEY -> {
+                    Spacer(Modifier.height(12.dp))
+                    GoogleKeyField(vm, s.googleApiKey, onOpenHelp)
                 }
-                Text("Addresses come from your phone's built-in geocoder.", color = Muted, style = MaterialTheme.typography.bodySmall)
             }
         }
+    }
+}
+
+@Composable
+private fun MainPage(s: AppSettings, vm: MainViewModel, onOpenHelp: () -> Unit, open: (SettingsPage) -> Unit) {
+    val logo by vm.logo.collectAsStateWithLifecycle()
+    val update: (AppSettings.() -> AppSettings) -> Unit = { change -> vm.updateSettings { it.change() } }
+    var mapTypeOpen by remember { mutableStateOf(false) }
+
+    SettingsGroup("Stamp") {
+        SettingRow(
+            "Your sign",
+            Icons.Outlined.Image,
+            subtitle = when {
+                logo == null -> "Add a logo or road sign to the stamp"
+                s.useLogo -> "On, ${s.logoPlacement.label.lowercase()}"
+                else -> "Off"
+            },
+            onClick = { open(SettingsPage.SIGN) },
+        ) {
+            Switch(checked = s.useLogo && logo != null, enabled = logo != null, onCheckedChange = { v -> update { copy(useLogo = v) } })
+        }
+        val shownFields = s.customFields.count { it.line.isNotBlank() }
+        NavRow(
+            "Custom fields",
+            Icons.Outlined.Badge,
+            subtitle = if (shownFields == 0) "Project, site, employee ID and more" else "$shownFields on the stamp",
+        ) { open(SettingsPage.FIELDS) }
+        SwitchRow(
+            "Weather",
+            s.showWeather,
+            Icons.Outlined.WbCloudy,
+            subtitle = "Temperature, sky, wind and humidity",
+        ) { v -> update { copy(showWeather = v) } }
+        if (s.showWeather) {
+            ChoiceSettingRow("Units", TemperatureUnit.entries, s.temperatureUnit, { it.label }, Icons.Outlined.Thermostat) {
+                update { copy(temperatureUnit = it) }
+            }
+        }
+        ChoiceSettingRow("Date format", DateFormatOption.entries, s.dateFormat, { it.label }, Icons.Outlined.CalendarMonth) {
+            update { copy(dateFormat = it) }
+        }
+        SwitchRow("24-hour clock", s.use24Hour, Icons.Outlined.Schedule) { v -> update { copy(use24Hour = v) } }
+        ChoiceSettingRow("Coordinates", CoordinateFormat.entries, s.coordinateFormat, { it.label }, Icons.Outlined.MyLocation) {
+            update { copy(coordinateFormat = it) }
+        }
+    }
+
+    SettingsGroup("Map") {
+        ChoiceSettingRow("Map and address from", MapSource.entries, s.mapSource, { it.label }, Icons.Outlined.Public) {
+            update { copy(mapSource = it) }
+        }
+        if (s.mapSource == MapSource.GOOGLE) {
+            NavRow(
+                "Google Maps key",
+                Icons.Outlined.Key,
+                subtitle = if (s.googleApiKey.isBlank()) "Not added yet, so OpenStreetMap is used" else "Saved on this phone",
+            ) { open(SettingsPage.GOOGLE_KEY) }
+        }
+        SettingRow("Map type", Icons.Outlined.Layers, subtitle = s.mapTypeInUse.label, onClick = { mapTypeOpen = true })
+        SettingRow("Zoom", Icons.Outlined.ZoomIn, subtitle = "${s.mapZoom}, ${zoomHint(s.mapZoom)}")
+        Slider(
+            value = s.mapZoom.toFloat(),
+            onValueChange = { v -> update { copy(mapZoom = v.roundToInt()) } },
+            valueRange = 12f..19f,
+            steps = 6,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+    }
+    if (mapTypeOpen) MapTypeDialog(vm, s) { mapTypeOpen = false }
+
+    SettingsGroup("Camera") {
+        SwitchRow("Volume buttons take the picture", s.volumeShutter, Icons.Outlined.PhotoCamera) { v -> update { copy(volumeShutter = v) } }
+        SwitchRow("Shutter sound", s.shutterSound, Icons.AutoMirrored.Outlined.VolumeUp) { v -> update { copy(shutterSound = v) } }
+        SwitchRow("Level line", s.showLevel, Icons.Outlined.Straighten, subtitle = "Shows when the phone is tilted") { v ->
+            update { copy(showLevel = v) }
+        }
+    }
+
+    SettingsGroup("Saving") {
+        ChoiceSettingRow("Photo quality", PhotoQuality.entries, s.photoQuality, { it.label }, Icons.Outlined.HighQuality) {
+            update { copy(photoQuality = it) }
+        }
+        ChoiceSettingRow("Video quality", VideoQuality.entries, s.videoQuality, { it.label }, Icons.Outlined.Videocam) {
+            update { copy(videoQuality = it) }
+        }
+        SwitchRow(
+            "Keep a copy without the stamp",
+            s.keepOriginal,
+            Icons.Outlined.PhotoLibrary,
+        ) { v -> update { copy(keepOriginal = v) } }
+        SettingRow("Folder", Icons.Outlined.Folder, subtitle = "Pictures/${s.folderName} and Movies/${s.folderName}")
+    }
+
+    SettingsGroup("Look") {
+        NavRow(
+            "Theme",
+            Icons.Outlined.Palette,
+            subtitle = "${s.appPalette.label} colours, ${s.appFont.label.substringBefore(" (").lowercase()} font",
+        ) { open(SettingsPage.THEME) }
+    }
+
+    UpdatesGroup(s, vm)
+
+    SettingsGroup("Help and about") {
+        NavRow("Help and guides", Icons.AutoMirrored.Outlined.HelpOutline, onClick = onOpenHelp)
+        SettingRow("GeoImage ${BuildConfig.VERSION_NAME}", Icons.Outlined.Info, subtitle = credits(s))
+    }
+}
+
+@Composable
+private fun UpdatesGroup(s: AppSettings, vm: MainViewModel) {
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+    SettingsGroup("Updates") {
+        SwitchRow(
+            "Check for updates",
+            s.autoCheckUpdates,
+            Icons.Outlined.SystemUpdate,
+            subtitle = "Once a day, from the GitHub releases page",
+        ) { v -> vm.updateSettings { it.copy(autoCheckUpdates = v) } }
+        SettingRow(
+            if (checking) "Checking…" else "Check now",
+            Icons.Outlined.Refresh,
+            subtitle = result ?: "You have version ${BuildConfig.VERSION_NAME}",
+            enabled = !checking,
+            onClick = {
+                checking = true
+                scope.launch {
+                    result = when (val r = vm.checkForUpdatesNow()) {
+                        is UpdateCheck.Found -> "Version ${r.update.version} is out"
+                        UpdateCheck.UpToDate -> "You have the newest version, ${BuildConfig.VERSION_NAME}"
+                        UpdateCheck.NoReleases -> "No public release on GitHub yet"
+                        UpdateCheck.Offline -> "Couldn't reach GitHub. Check the internet connection."
+                    }
+                    checking = false
+                }
+            },
+        )
+    }
+}
+
+private fun credits(s: AppSettings): String = buildList {
+    if (s.usesGoogle) {
+        add("Maps and addresses ${MapThumbnailProvider.GOOGLE_CREDIT}")
+    } else {
+        add("Map data ${BuildConfig.TILE_ATTRIBUTION}")
+        add("Terrain ${BuildConfig.TERRAIN_ATTRIBUTION}")
+        if (BuildConfig.SATELLITE_ATTRIBUTION.isNotBlank()) add("Satellite imagery ${BuildConfig.SATELLITE_ATTRIBUTION}")
+        add("Addresses from your phone's built-in geocoder")
+    }
+    if (s.showWeather) add(OpenMeteo.CREDIT)
+}.joinToString("\n")
+
+@Composable
+private fun SignPage(s: AppSettings, vm: MainViewModel) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val logo by vm.logo.collectAsStateWithLifecycle()
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                if (!vm.setLogo(uri)) Toast.makeText(context, "That picture could not be opened", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    val choose = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+
+    Spacer(Modifier.height(12.dp))
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                Modifier
+                    .size(120.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    // A checker-like grey, so see-through parts of the picture are easy to spot.
+                    .background(Color(0xFF3A3A3A)),
+                contentAlignment = Alignment.Center,
+            ) {
+                val current = logo
+                if (current != null) {
+                    Image(current.asImageBitmap(), contentDescription = "Your sign", modifier = Modifier.padding(10.dp).fillMaxSize())
+                } else {
+                    Text("No sign yet", color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(onClick = choose) { Text(if (logo == null) "Choose a picture" else "Change") }
+                if (logo != null) OutlinedButton(onClick = { vm.removeLogo() }) { Text("Remove") }
+            }
+        }
+    }
+    SettingsGroup("On the stamp") {
+        SwitchRow("Show my sign", s.useLogo && logo != null, enabled = logo != null) { v -> vm.updateSettings { it.copy(useLogo = v) } }
+        ChoiceSettingRow("Size", LogoSize.entries, s.logoSize, { it.label }, enabled = logo != null) { v ->
+            vm.updateSettings { it.copy(logoSize = v) }
+        }
+        ChoiceSettingRow("Position", LogoPlacement.entries, s.logoPlacement, { it.label }, enabled = logo != null) { v ->
+            vm.updateSettings { it.copy(logoPlacement = v) }
+        }
+    }
+    Text(
+        "A PNG with a see-through background looks best, such as a road sign or your company's mark. " +
+            "The Banner and Minimal designs keep the sign on the right.",
+        color = Muted,
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.padding(12.dp),
+    )
+}
+
+@Composable
+private fun FieldsPage(s: AppSettings, vm: MainViewModel) {
+    val fields = s.customFields
+    fun save(next: List<CustomField>) = vm.updateSettings { it.copy(customFields = next) }
+
+    Text(
+        "Each field is a line on the stamp, under the place name. Turn one off to keep it for later.",
+        color = Muted,
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+    )
+    fields.forEachIndexed { index, field ->
+        fun change(updated: CustomField) = save(fields.toMutableList().also { it[index] = updated })
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Field ${index + 1}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    Switch(checked = field.enabled, onCheckedChange = { change(field.copy(enabled = it)) })
+                    IconButton(onClick = { save(fields.filterIndexed { i, _ -> i != index }) }) {
+                        Icon(Icons.Outlined.Delete, contentDescription = "Delete field ${index + 1}")
+                    }
+                }
+                OutlinedTextField(
+                    value = field.label,
+                    onValueChange = { change(field.copy(label = it.take(CustomField.MAX_LENGTH))) },
+                    label = { Text("Name, such as Project") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (field.label.isBlank()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CustomField.SUGGESTED_LABELS.forEach { name ->
+                            SuggestionChip(onClick = { change(field.copy(label = name)) }, label = { Text(name) })
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = field.value,
+                    onValueChange = { change(field.copy(value = it.take(CustomField.MAX_LENGTH))) },
+                    label = { Text("What it says, such as Office Tower") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (field.line.isNotBlank()) {
+                    Text("On the stamp: ${field.line}", color = Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+                }
+            }
+        }
+    }
+    if (fields.size < CustomField.MAX) {
+        TextButton(onClick = { save(fields + CustomField("", "")) }) {
+            Icon(Icons.Outlined.Add, contentDescription = null)
+            Spacer(Modifier.size(8.dp))
+            Text("Add a field")
+        }
+    } else {
+        Text("That's the most a stamp can hold.", color = Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp))
     }
 }
 
@@ -203,24 +471,4 @@ private fun zoomHint(z: Int) = when {
     z <= 15 -> "neighbourhood"
     z <= 17 -> "street"
     else -> "building"
-}
-
-@Composable
-private fun Section(title: String) {
-    Spacer(Modifier.height(16.dp))
-    Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-    HorizontalDivider(Modifier.padding(vertical = 6.dp))
-}
-
-@Composable
-private fun RadioRow(label: String, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = enabled, onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = onClick, enabled = enabled)
-        Text(label, color = if (enabled) Color.Unspecified else Color.Gray)
-    }
 }
