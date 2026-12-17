@@ -2,7 +2,7 @@
 
 Every feature that is in the code today, grouped by where you find it in the app.
 
-**Status:** the app builds and its unit tests pass on GitHub, but it hasn't been run on a phone yet, so everything below is *written, not yet tested on a device*. Items marked ⚠️ are the ones most likely to need fixes once it is tested on a device.
+**Status:** version 1.0. The app builds and its unit tests pass on GitHub. Items marked ⚠️ depend most on the phone and have had the least testing on real devices, so they are the ones most likely to need fixes.
 
 ## Camera
 
@@ -136,7 +136,7 @@ Set from the Design button, and used for the preview, photos and videos alike.
 | Show on map | Opens the capture's location in your maps app |
 | Delete | Deletes the file from the phone after you confirm, or removes it from the list only |
 | ⚠️ Select several | Long-press a capture to start picking, tap others to add them. Select all, share them together or delete them after you confirm. Back clears the picks |
-| ⚠️ Stamp gallery photos | Button at the top of the gallery. Pick one or several photos and GeoImage saves a stamped copy (`..._stamped.jpg`) using the place and time stored in that photo, with the current template, style and logo. Without GPS in the photo it uses your Edit Address location if set, otherwise "Location unknown". Reading a photo's GPS needs the "media location" permission, which the app asks for first; some gallery apps may still hide it |
+| ⚠️ Stamp gallery photos | Button at the top of the gallery. Pick one or several photos and GeoImage saves a stamped copy (`..._stamped.jpg`) using the place and time stored in that photo, with the current design, style and sign. Without GPS in the photo it uses the location typed under Address if set, otherwise "Location unknown". Reading a photo's GPS needs the "media location" permission, which the app asks for first; some gallery apps may still hide it |
 
 ## Reports
 
@@ -171,7 +171,7 @@ All settings are remembered between launches.
 |---|---|
 | ⚠️ Update check | Looks at the newest GitHub release of GeoImage (not drafts or pre-releases) once a day, a few seconds after the app opens, and when you tap Check now. If it's newer than the installed version, a dialog shows its notes with Download, Skip this version and Later. Download opens the release's APK, or the release page if it has none, in the browser; Android then installs it |
 | Release repo | Set by `geoimage.updateRepo` in `gradle.properties` (default `kashish1809/GeoImage`). The check reads GitHub's public API, so releases must be in a public repo |
-| Signing | An update only installs over the app if both were signed with the same key, so releases need one fixed signing key |
+| Signing | An update only installs over the app if both were signed with the same key, so every release is signed with one fixed key by the release workflow (see "Signing key" in README.md) |
 
 ## Permissions
 
@@ -205,14 +205,14 @@ If camera access is refused, the app shows a screen explaining why it's needed, 
 | GPS and compass pause in the background | Location (and the compass, when used) stop when the app is hidden and restart when it's opened |
 | Release build optimised | Release builds are shrunk and optimised with R8 and ship Compose's baseline profiles through profileinstaller. Debug builds are much slower, so judge smoothness on a release build |
 
-⚠️ marks features that need checking on a real phone.
+⚠️ marks features that need checking on more phones.
 
 ## Not in the app yet
 
 Everything from the reference screenshot is now in the code. Still open:
 
 - A free satellite map by default (needs a provider; see Configuration)
-- Building and testing on a real phone
+- Testing on a range of phones
 
 ## Tests and builds
 
@@ -224,4 +224,8 @@ refresh rules, and version comparison and release parsing for updates. Run them 
 
 GitHub Actions (`.github/workflows/android.yml`) runs the tests, builds a debug APK and a
 release build on every push to `main` or `fixes`. The debug APK is attached to each run as
-`geoimage-debug-apk`. The build passes as of Dec 17, 2026 (commit 75832c9 and later).
+`geoimage-debug-apk`.
+
+`.github/workflows/release.yml` makes the releases: it tests, builds, signs and checks the APK, then
+publishes it with the notes from `docs/releases/`. README.md explains the version numbers, the
+signing key and how to make a release.

@@ -2,6 +2,16 @@
 
 GeoImage is an Android camera app that stamps every photo and video with where and when it was taken: a small map with a pin, the place name, the full street address with its plus code, latitude and longitude, the date and time with the GMT offset, and your own note.
 
+<img src="docs/images/camera-screen.jpg" width="280" alt="The camera screen with the live stamp">
+
+![The five stamp designs](docs/images/stamp-designs.jpg)
+
+*Drawn previews with a sample map, not phone screenshots.*
+
+## Install
+
+Download the APK from the newest [release](https://github.com/kashish1809/GeoImage/releases) and open it on your phone (Android 8.0 or newer). Allow installs from your browser or file manager if Android asks. If you have a test build, uninstall it first: it was signed with a different key.
+
 ## Features
 
 **Camera**
@@ -59,10 +69,11 @@ In Settings → Map and address you can switch to **Google Maps**. Paste a key f
 
 ## Build and run
 
-**Test build without Android Studio:** every push to `main` is built on GitHub Actions. Open the
+**Test build of the newest code:** every push to `main` is built on GitHub Actions. Open the
 repo's **Actions** tab, pick the latest green **Android build** run, and download
 `geoimage-debug-apk` at the bottom. Unzip it and install the APK on your phone (you may need to
-allow installs from your browser or file manager).
+allow installs from your browser or file manager). Test builds are debug builds, so they run
+slower than a release, and GitHub deletes them after 14 days.
 
 Requirements: Android Studio Ladybug (2024.2) or newer, or JDK 17 plus the Android SDK with platform 35.
 
@@ -113,7 +124,39 @@ The **Terrain** type uses OpenTopoMap by default; change it with `geoimage.terra
 GeoImage checks the newest release of `kashish1809/GeoImage` on GitHub once a day (Settings → Updates). Set `geoimage.updateRepo` in `gradle.properties` to check another repo. Two things are needed before it works:
 
 - The releases must be readable without signing in, so the repo (or a separate releases repo) must be public.
-- Each release APK must be signed with the same key as the installed app, or Android won't install it over the old one.
+- Each release APK must be signed with the same key as the installed app, or Android won't install it over the old one. The release workflow takes care of this.
+
+## Version numbers
+
+| Change | Example | When |
+|---|---|---|
+| Major | `v2.0` | Big changes |
+| Minor | `v1.1` | New features |
+| Small | `v1.0.1` | Fixes and small updates |
+
+`versionCode` in `app/build.gradle.kts` follows the version, with two digits for each later part: 1.0 is `10000`, 1.0.1 is `10001`, 1.1 is `10100` and 2.0 is `20000`. It has to go up with every release.
+
+## Signing key
+
+Android only installs an update if it is signed with the same key as the app on the phone. GeoImage's key is kept in two secrets in this repo, `SIGNING_KEYSTORE` and `SIGNING_PASSWORD`, and never in the code.
+
+To create it, once, on your own computer:
+
+```bash
+gh auth login                        # if you haven't already
+bash scripts/create-signing-key.sh
+```
+
+The script needs a JDK and the [GitHub CLI](https://cli.github.com/). It asks you for a password, saves the key in `~/geoimage-signing/`, and adds both secrets. Back up that folder and the password: if you lose either one, people have to uninstall the app before they can install a newer version.
+
+## Making a release
+
+1. Set `versionName` and `versionCode` in `app/build.gradle.kts`.
+2. Write the notes in `docs/releases/<version>.md`, such as `docs/releases/v1.0.1.md`. `{{BUILDS}}`, `{{PASSED}}`, `{{FAILED}}`, `{{REPLACED}}` and `{{COMMITS}}` are filled in for you.
+3. Push to `main` and wait for the Android build to pass.
+4. Open Actions → **Release** → **Run workflow** and type the version, such as `v1.0.1`.
+
+The workflow runs the tests, builds and signs the APK, checks the signature, and publishes the release with the APK attached. It stops without publishing if the key, the notes or the version number is missing.
 
 ## Project layout
 
@@ -131,13 +174,17 @@ app/src/main/java/io/github/kashish1809/geoimage/
 ├── weather/  Weather.kt, WeatherClient.kt     Open-Meteo weather line
 └── ui/       CameraScreen.kt, QuickMenu.kt, Dialogs.kt, GalleryScreens.kt, ReportsScreen.kt,
               CapturesMap.kt, SettingsScreen.kt, SettingsParts.kt, MapTypeDialog.kt, UpdateDialog.kt, ...
+
+docs/images/                     pictures for this page and the releases
+docs/releases/                   release notes, one file per version
+scripts/create-signing-key.sh    creates the release signing key
+.github/workflows/               android.yml (test builds), release.yml (releases)
 ```
 
 ## Known limits
 
-- Debug builds run much slower than release builds. To judge how smooth the app is, install a release build (`./gradlew installRelease`). Release builds are signed with the debug key so they install for testing; set up your own signing key before publishing anywhere.
+- Debug builds run much slower than release builds. To judge how smooth the app is, install a release. `./gradlew installRelease` builds one on your computer, signed with your debug key, so uninstall it before installing a published release.
 - The compass direction assumes the phone is held upright and uses magnetic north. Metal or magnets nearby can throw it off.
-
 - The video stamp relies on CameraX's overlay effect. If a phone doesn't support it, the video is still saved (with GPS in the file) but without the burned-in stamp, and the app says so.
 - Front-camera videos may show the stamp mirrored on some phones; this needs checking on a device.
 - Stamping a gallery photo needs the GPS saved in that photo. Android hides it unless the app has the "media location" permission, which GeoImage asks for; some gallery apps may still strip it.
