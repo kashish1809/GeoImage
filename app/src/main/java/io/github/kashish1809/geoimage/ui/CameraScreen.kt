@@ -19,6 +19,7 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -94,6 +95,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -240,6 +242,12 @@ fun CameraScreen(
         onDispose { view.keepScreenOn = false }
     }
 
+    // How far the on-screen stamp and icons turn so they read upright, like the saved photo.
+    var uiRotation by remember { mutableIntStateOf(0) }
+    var iconTurn by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(uiRotation) { iconTurn = shortestTurn(iconTurn, uiRotation) }
+    val iconAngle by animateFloatAsState(iconTurn, tween(durationMillis = 250), label = "iconTurn")
+
     DisposableEffect(controller) {
         val listener = object : OrientationEventListener(context) {
             override fun onOrientationChanged(orientation: Int) {
@@ -251,6 +259,7 @@ fun CameraScreen(
                     else -> Surface.ROTATION_0
                 }
                 controller.setTargetRotation(rotation)
+                uiRotation = uprightDegrees(rotation)
             }
         }
         listener.enable()
@@ -429,8 +438,8 @@ fun CameraScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TopIcon(flashIcon(settings.flashMode), flashLabel(settings.flashMode), enabled = hasFlash) { cycleFlash() }
-            ShareToggle(on = settings.shareAfterCapture) { toggleShare() }
+            TopIcon(flashIcon(settings.flashMode), flashLabel(settings.flashMode), enabled = hasFlash, angle = iconAngle) { cycleFlash() }
+            ShareToggle(on = settings.shareAfterCapture, angle = iconAngle) { toggleShare() }
             TopIcon(
                 if (menuOpen) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                 if (menuOpen) "Close menu" else "Open menu",
@@ -449,7 +458,7 @@ fun CameraScreen(
                 focusMark?.let { (point, _) -> FocusRing(point) }
                 if (settings.gridEnabled) GridOverlay()
                 if (settings.showLevel) LevelOverlay()
-                StampOverlay(vm, settings)
+                StampOverlay(vm, settings, Modifier.rotateLayout(uiRotation))
                 val issue = locationIssue
                 if (issue != null && !recording && !showExposure) {
                     LocationBanner(
@@ -623,12 +632,12 @@ fun CameraScreen(
             val nearest = levels.minByOrNull { kotlin.math.abs(it - zoom) } ?: 1f
             levels.forEach { level ->
                 val selected = level == nearest
-                RoundChip(if (selected) zoomLabel(zoom) else zoomLabel(level), selected) {
+                RoundChip(if (selected) zoomLabel(zoom) else zoomLabel(level), selected, iconAngle) {
                     zoom = controller.setZoom(level)
                 }
             }
             if (exposureRange != null) {
-                RoundChip("±", selected = showExposure || exposureIndex != 0) { showExposure = !showExposure }
+                RoundChip("±", selected = showExposure || exposureIndex != 0, angle = iconAngle) { showExposure = !showExposure }
             }
         }
 
@@ -654,7 +663,7 @@ fun CameraScreen(
                 .padding(horizontal = 4.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            BottomAction("Preview", Modifier.weight(1f), enabled = !recording, onClick = onOpenGallery) {
+            BottomAction("Preview", Modifier.weight(1f), enabled = !recording, angle = iconAngle, onClick = onOpenGallery) {
                 val last = records.lastOrNull()
                 if (last != null) {
                     AsyncImage(
@@ -670,14 +679,14 @@ fun CameraScreen(
                     Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
                 }
             }
-            BottomAction("Address", Modifier.weight(1f), enabled = !recording, onClick = { dialog = CameraDialog.ADDRESS }) {
+            BottomAction("Address", Modifier.weight(1f), enabled = !recording, angle = iconAngle, onClick = { dialog = CameraDialog.ADDRESS }) {
                 Icon(Icons.Outlined.EditLocationAlt, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
             }
             ShutterButton(mode = mode, recording = recording, onClick = { onShutter() })
-            BottomAction("Storage", Modifier.weight(1f), enabled = !recording, onClick = { dialog = CameraDialog.STORAGE }) {
+            BottomAction("Storage", Modifier.weight(1f), enabled = !recording, angle = iconAngle, onClick = { dialog = CameraDialog.STORAGE }) {
                 Icon(Icons.Outlined.Folder, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
             }
-            BottomAction("Design", Modifier.weight(1f), enabled = !recording, onClick = { dialog = CameraDialog.TEMPLATE }) {
+            BottomAction("Design", Modifier.weight(1f), enabled = !recording, angle = iconAngle, onClick = { dialog = CameraDialog.TEMPLATE }) {
                 Icon(Icons.Outlined.Dashboard, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
             }
         }
@@ -794,7 +803,7 @@ private fun GridOverlay() {
 
 /** Turns sharing right after capture on and off. It shows in red while on. */
 @Composable
-private fun ShareToggle(on: Boolean, onClick: () -> Unit) {
+private fun ShareToggle(on: Boolean, angle: Float, onClick: () -> Unit) {
     val highlight = LocalHighlight.current
     val tint = if (on) highlight else Color.White
     Row(
@@ -805,22 +814,22 @@ private fun ShareToggle(on: Boolean, onClick: () -> Unit) {
             .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Outlined.Share, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        Icon(Icons.Outlined.Share, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp).rotate(angle))
         Spacer(Modifier.width(6.dp))
         Text(if (on) "Share on" else "Share", color = tint, fontSize = 14.sp, maxLines = 1)
     }
 }
 
 @Composable
-private fun TopIcon(icon: ImageVector, description: String, enabled: Boolean = true, onClick: () -> Unit) {
+private fun TopIcon(icon: ImageVector, description: String, enabled: Boolean = true, angle: Float = 0f, onClick: () -> Unit) {
     IconButton(onClick = onClick, enabled = enabled) {
-        Icon(icon, contentDescription = description, tint = if (enabled) Color.White else Color.Gray)
+        Icon(icon, contentDescription = description, tint = if (enabled) Color.White else Color.Gray, modifier = Modifier.rotate(angle))
     }
 }
 
 /** A zoom level or the exposure button. The selected one has a thin ring. */
 @Composable
-private fun RoundChip(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun RoundChip(label: String, selected: Boolean, angle: Float = 0f, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .padding(horizontal = 4.dp)
@@ -830,7 +839,7 @@ private fun RoundChip(label: String, selected: Boolean, onClick: () -> Unit) {
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = if (selected) Color.White else Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = if (selected) Color.White else Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.rotate(angle))
     }
 }
 
@@ -856,6 +865,7 @@ private fun BottomAction(
     modifier: Modifier,
     enabled: Boolean,
     onClick: () -> Unit,
+    angle: Float = 0f,
     icon: @Composable () -> Unit,
 ) {
     Column(
@@ -865,7 +875,7 @@ private fun BottomAction(
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.height(36.dp), contentAlignment = Alignment.Center) { icon() }
+        Box(Modifier.height(36.dp).rotate(angle), contentAlignment = Alignment.Center) { icon() }
         Spacer(Modifier.height(4.dp))
         Text(label, color = Color.White, fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 2)
     }

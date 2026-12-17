@@ -35,10 +35,13 @@ fun StampOverlay(vm: MainViewModel, settings: AppSettings, modifier: Modifier = 
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val widthPx = constraints.maxWidth
-        val bitmap by produceState<Bitmap?>(null, stamp, options, map, activeLogo, widthPx) {
-            if (widthPx > 0) {
+        // Text is sized from the frame's short side, as on the saved photo, so it stays the
+        // same size when the phone is turned and the stamp runs along the long side.
+        val scalePx = minOf(constraints.maxWidth, constraints.maxHeight)
+        val bitmap by produceState<Bitmap?>(null, stamp, options, map, activeLogo, widthPx, scalePx) {
+            if (widthPx > 0 && scalePx > 0) {
                 value = withContext(Dispatchers.Default) {
-                    StampRenderer.render(widthPx, stamp, options, map, logo = activeLogo)
+                    StampRenderer.render(widthPx, stamp, options, map, scalePx, activeLogo)
                 }
             }
         }
