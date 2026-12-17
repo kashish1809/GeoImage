@@ -34,7 +34,7 @@ Every feature that is in the code today, grouped by where you find it in the app
 | Map thumbnail | OpenStreetMap tiles around your position with a red pin and map credit; tiles are cached for 7 days |
 | Satellite map | Optional "Satellite" style in Settings. Greyed out until a satellite map provider is set in `gradle.properties`, because there is no free one to use by default |
 | Place name | City, state and country from the phone's geocoder |
-| Country flag | Flag emoji from the country code |
+| Country flag | Flag emoji from the country code (off by default) |
 | Full address | Street address from the phone's geocoder |
 | Plus code | Open Location Code (e.g. `WR8H+3MW`), calculated on the phone, no network needed |
 | Coordinates | Latitude and longitude, decimal (`12.91524°`) or degrees/minutes/seconds (`12°54'54.9"N`) |
@@ -72,7 +72,7 @@ Set from the Template button, and used for the preview, photos and videos alike.
 |---|---|
 | Position | Bottom or top of the photo |
 | Text size | Small, Medium or Large |
-| Text colour | White, Yellow, Cyan, Green or Orange |
+| Text colour | White on black, or black on white |
 | Background | None, Light, Medium or Dark panel behind the text (text gets a shadow when the panel is faint) |
 | Logo | Pick any picture from your phone to show in the corner of the stamp; switch it off, change it or remove it later. Stored inside the app at up to 512 px |
 
@@ -97,7 +97,7 @@ Set from the Template button, and used for the preview, photos and videos alike.
 | Button | What it does |
 |---|---|
 | Preview | Shows your last capture as a thumbnail; opens the gallery |
-| Edit Address | Type your own place name, address, latitude and longitude to use instead of GPS. "Fill from current location" copies the live values in. Leaving latitude and longitude empty keeps GPS coordinates. Checks the numbers are valid |
+| Address | Type your own place name, address, latitude and longitude to use instead of GPS. "Fill from current location" copies the live values in. Leaving latitude and longitude empty keeps GPS coordinates. Checks the numbers are valid |
 | Shutter | Takes a photo, or starts/stops a video recording |
 | Storage | Change the save folder name and turn the unstamped copy on or off |
 | Template | Pick a layout and which parts of the stamp to show |

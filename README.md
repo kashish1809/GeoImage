@@ -1,6 +1,6 @@
 # GeoImage
 
-GeoImage is an Android camera app that stamps every photo and video with where and when it was taken: a small map with a pin, the place name with its country flag, the full street address with its plus code, latitude and longitude, the date and time with the GMT offset, and your own note.
+GeoImage is an Android camera app that stamps every photo and video with where and when it was taken: a small map with a pin, the place name, the full street address with its plus code, latitude and longitude, the date and time with the GMT offset, and your own note.
 
 ## Features
 
@@ -17,7 +17,7 @@ GeoImage is an Android camera app that stamps every photo and video with where a
 - Map thumbnail with a pin (OpenStreetMap tiles, cached for a week)
 - City, state, country and flag; full address and plus code (Open Location Code); coordinates in decimal or degrees/minutes/seconds; date and time in your chosen format with GMT offset; custom note
 - Three templates: **Classic** (map beside a details card), **Banner** (full-width strip) and **Minimal** (text only); every part can be switched on or off
-- Style: top or bottom of the frame, small / medium / large text, five text colours, four background strengths, and your own logo in the corner
+- Style: top or bottom of the frame, small / medium / large text, white or black text, four background strengths, and your own logo in the corner
 - Optional satellite map style when a satellite tile provider is configured
 - Optional extra line with altitude, GPS accuracy and compass direction (all off by default)
 - Burned into the saved photo, and into every video frame through a CameraX overlay effect
@@ -28,7 +28,7 @@ GeoImage is an Android camera app that stamps every photo and video with where a
 
 **Bottom bar**
 - **Preview**: your captures in a grid; open one to share it, see it on a map or delete it. The gallery's photo button stamps any photo from your phone with the place and time saved in it
-- **Edit Address**: type your own place name, address and coordinates to use instead of GPS, or fill them from the current fix
+- **Address**: type your own place name, address and coordinates to use instead of GPS, or fill them from the current fix
 - **Storage**: choose the folder (Pictures/&lt;folder&gt; and Movies/&lt;folder&gt;), and optionally keep an unstamped copy
 - **Template**: pick a layout and which parts to show
 
