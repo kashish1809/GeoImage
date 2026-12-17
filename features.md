@@ -98,6 +98,7 @@ Set from the Template button, and used for the preview, photos and videos alike.
 | Share | Shares the photo or video to any app |
 | Show on map | Opens the capture's location in your maps app |
 | Delete | Deletes the file from the phone after you confirm, or removes it from the list only |
+| ⚠️ Stamp a gallery photo | Button at the top of the gallery. Pick any photo and GeoImage saves a stamped copy (`..._stamped.jpg`) using the place and time stored in that photo, with the current template, style and logo. Without GPS in the photo it uses your Edit Address location if set, otherwise "Location unknown". Reading a photo's GPS needs the "media location" permission, which the app asks for first; some gallery apps may still hide it |
 
 ## Reports
 
@@ -130,6 +131,7 @@ All settings are remembered between launches.
 | Location | Address, map, coordinates and GPS metadata |
 | Microphone | Sound in videos (optional; videos record silently without it) |
 | Internet | Map tiles and address lookup |
+| Media location (Android 10+) | Reading the GPS saved in photos you pick to stamp (asked only when you use that button) |
 | Storage (Android 9 and older only) | Saving to the public Pictures and Movies folders |
 
 If camera access is refused, the app shows a screen explaining why it's needed, with a button to open the app's settings.
@@ -144,8 +146,11 @@ If camera access is refused, the app shows a screen explaining why it's needed, 
 
 ## Not in the app yet
 
-- Satellite map view (the reference screenshot uses one; it needs a map provider that allows it)
-- Pinch to zoom, and zoom levels other than 1x and 2x
-- Choosing the stamp position, colours or font size
-- Adding a logo or custom image to the stamp
-- Stamping photos picked from the gallery
+Everything from the reference screenshot is now in the code. Still open:
+
+- A free satellite map by default (needs a provider; see Configuration)
+- Building and testing on a real phone
+
+## Tests
+
+Unit tests for the plus code, coordinates and KML export are being added on the `fixes` branch by the other agent working on this repo (see `AGENT_NOTES.md`). They are not on `main` yet.
