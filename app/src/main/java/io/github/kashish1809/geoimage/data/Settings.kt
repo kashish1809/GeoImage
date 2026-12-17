@@ -104,6 +104,8 @@ data class AppSettings(
     val showLevel: Boolean = false,
     val photoQuality: PhotoQuality = PhotoQuality.HIGH,
     val videoQuality: VideoQuality = VideoQuality.FHD,
+    /** Open the share menu as soon as a photo or video is saved. */
+    val shareAfterCapture: Boolean = false,
     val mapSource: MapSource = MapSource.OPEN_STREET_MAP,
     /** Kept in its own file, which is left out of backups. */
     val googleApiKey: String = "",
@@ -198,6 +200,7 @@ class SettingsRepository(context: Context) {
             showLevel = prefs.getBoolean("showLevel", d.showLevel),
             photoQuality = enumOr(prefs.getString("photoQuality", null), d.photoQuality),
             videoQuality = enumOr(prefs.getString("videoQuality", null), d.videoQuality),
+            shareAfterCapture = prefs.getBoolean("shareAfterCapture", d.shareAfterCapture),
             mapSource = enumOr(prefs.getString("mapSource", null), d.mapSource),
             googleApiKey = keys.getString("googleApiKey", "") ?: "",
         )
@@ -244,6 +247,7 @@ class SettingsRepository(context: Context) {
             .putBoolean("showLevel", s.showLevel)
             .putString("photoQuality", s.photoQuality.name)
             .putString("videoQuality", s.videoQuality.name)
+            .putBoolean("shareAfterCapture", s.shareAfterCapture)
             .putString("mapSource", s.mapSource.name)
             .apply()
         if (keys.getString("googleApiKey", "") != s.googleApiKey) {
