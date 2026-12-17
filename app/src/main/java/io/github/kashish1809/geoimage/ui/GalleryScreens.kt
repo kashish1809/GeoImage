@@ -354,21 +354,25 @@ fun ViewerScreen(vm: MainViewModel, recordId: Long, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Delete this ${if (record.type == MediaType.VIDEO) "video" else "photo"}?") },
-            text = { Text("It will be removed from your phone's storage. This can't be undone.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    scope.launch {
-                        if (vm.delete(record)) {
-                            onBack()
-                        } else {
-                            Toast.makeText(context, "Couldn't delete it. It may have been moved or removed already.", Toast.LENGTH_LONG).show()
-                        }
-                    }
-                }) { Text("Delete") }
+            text = {
+                Text(
+                    "Delete from phone removes the file for good. Remove from list only keeps the file " +
+                        "in your phone's gallery and takes it off this list.",
+                )
             },
-            dismissButton = {
-                Row {
+            // Three choices don't fit side by side, so they stack, each on its own line.
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End, modifier = Modifier.fillMaxWidth()) {
+                    TextButton(onClick = {
+                        confirmDelete = false
+                        scope.launch {
+                            if (vm.delete(record)) {
+                                onBack()
+                            } else {
+                                Toast.makeText(context, "Couldn't delete it. It may have been moved or removed already.", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }) { Text("Delete from phone", color = MaterialTheme.colorScheme.error) }
                     TextButton(onClick = {
                         confirmDelete = false
                         vm.forget(record)
