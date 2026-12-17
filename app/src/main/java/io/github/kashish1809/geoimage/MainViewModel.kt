@@ -34,6 +34,7 @@ import io.github.kashish1809.geoimage.stamp.StampOptions
 import io.github.kashish1809.geoimage.stamp.StampRenderer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -45,6 +46,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -253,12 +255,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return bitmap
     }
 
-    private fun geoTag(s: AppSettings, data: StampData): GeoTag {
+    private fun geoTag(s: AppSettings, data: StampData, loc: Location?): GeoTag {
         val manualCoords = s.manualEnabled && s.manualLat != null && s.manualLng != null
         return GeoTag(
             latitude = data.latitude,
             longitude = data.longitude,
-            altitude = if (manualCoords) null else _location.value?.takeIf { it.hasAltitude() }?.altitude,
+            altitude = if (manualCoords) null else loc?.takeIf { it.hasAltitude() }?.altitude,
             description = listOf(data.title, data.address).filter { it.isNotBlank() }.joinToString(", "),
             note = data.note,
         )
@@ -266,13 +268,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------------ capture
 
-    /** Stamps and saves a photo, and logs it. */
-    suspend fun savePhoto(raw: Bitmap): CaptureRecord = withContext(Dispatchers.Default) {
-        val app = getApplication<Application>()
+    /** The address for [loc]: the one already on the stamp, or a quick lookup if there isn't one yet. */
+    private suspend fun addressFor(loc: Location?): ResolvedAddress? {
+        if (loc == null) return null
+        val known = _address.value
+        if (known != null && !AddressPolicy.isWrong(addressFrom?.distanceTo(loc))) return known
+        // Runs on its own so that a slow network can't hold the photo up for longer than the limit.
+        val lookup = viewModelScope.async { resolver.resolve(loc.latitude, loc.longitude) }
+        return withTimeoutOrNull(ADDRESS_WAIT_MS) { lookup.await() }
+    }
+
+    /** Stamps and saves a photo taken just now, and logs it. */
+    suspend fun savePhoto(raw: Bitmap): CaptureRecord {
         val s = settings.value
         val now = System.currentTimeMillis()
-        val data = StampFormatter.build(s, _location.value, _address.value, now, forFile = true)
-        val geo = geoTag(s, data)
+        val loc = _location.value
+        val address = if (s.manualEnabled) null else addressFor(loc)
+        return writePhoto(raw, s, loc, address, now)
+    }
+
+    private suspend fun writePhoto(
+        raw: Bitmap,
+        s: AppSettings,
+        loc: Location?,
+        address: ResolvedAddress?,
+        now: Long,
+    ): CaptureRecord = withContext(Dispatchers.Default) {
+        val app = getApplication<Application>()
+        val data = StampFormatter.build(s, loc, address, now, forFile = true)
+        val geo = geoTag(s, data, loc)
         val baseName = "GeoImage_${MediaSaver.fileStamp(now)}"
         if (s.keepOriginal) {
             MediaSaver.savePhoto(app, raw, s.folderName, "${baseName}_original.jpg", geo, now)
@@ -427,6 +451,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         const val MAX_PICKED_SIDE = 4096
 
         const val MAP_RETRY_MS = 10_000L
+
+        /** How long saving a photo may wait for its address. */
+        const val ADDRESS_WAIT_MS = 4_000L
 
         const val MIN_MOVE_M = 1f
     }
