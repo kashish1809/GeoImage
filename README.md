@@ -1,0 +1,95 @@
+# GeoImage
+
+GeoImage is an Android camera app that stamps every photo and video with where and when it was taken: a small map with a pin, the place name with its country flag, the full street address with its plus code, latitude and longitude, the date and time with the GMT offset, and your own note.
+
+## Features
+
+**Camera**
+- Photo, Video and Share Photo modes (Share Photo opens the share sheet right after the shot)
+- 1x / 2x zoom, tap to focus, front/back camera switch
+- Flash off / on / auto (torch while recording video)
+- 4:3 or 16:9 frame, optional rule-of-thirds grid
+- Photos are saved upright whichever way you hold the phone
+
+**Location stamp**
+- Live preview of the stamp on the viewfinder, drawn by the same code that writes it into the file
+- Map thumbnail with a pin (OpenStreetMap tiles, cached for a week)
+- City, state, country and flag; full address and plus code (Open Location Code); coordinates in decimal or degrees/minutes/seconds; date and time in your chosen format with GMT offset; custom note
+- Three templates: **Classic** (map beside a details card), **Banner** (full-width strip) and **Minimal** (text only); every part can be switched on or off
+- Burned into the saved photo, and into every video frame through a CameraX overlay effect
+
+**Metadata**
+- Photos: EXIF GPS latitude/longitude/altitude, date taken with time-zone offset, address as image description, note as user comment
+- Videos: GPS location written into the MP4
+
+**Bottom bar**
+- **Preview**: your captures in a grid; open one to share it, see it on a map or delete it
+- **Edit Address**: type your own place name, address and coordinates to use instead of GPS, or fill them from the current fix
+- **Storage**: choose the folder (Pictures/&lt;folder&gt; and Movies/&lt;folder&gt;), and optionally keep an unstamped copy
+- **Template**: pick a layout and which parts to show
+
+**Reports**
+- Log of every capture with place, time and coordinates
+- Export as CSV (spreadsheets) or KML (Google Earth, Google My Maps)
+
+**Settings**
+- Date format, 12/24-hour clock, coordinate format, map zoom level
+
+## Tech
+
+Kotlin, Jetpack Compose (Material 3), CameraX 1.4 (camera-core, camera-video, camera-effects), Google Play services fused location, Android `Geocoder`, AndroidX ExifInterface and Coil. Min SDK 26 (Android 8.0), target SDK 35.
+
+No paid API key is needed. Addresses come from the phone's built-in geocoder, and map tiles come from OpenStreetMap.
+
+## Build and run
+
+Requirements: Android Studio Ladybug (2024.2) or newer, or JDK 17 plus the Android SDK with platform 35.
+
+1. Clone the repo and open the folder in Android Studio, or from a terminal:
+
+   ```bash
+   git clone https://github.com/kashish1809/GeoImage.git
+   cd GeoImage
+   ```
+
+2. Let Gradle sync (it downloads Gradle 8.9 through the wrapper and the Android Gradle Plugin).
+3. Plug in a phone with USB debugging on and press **Run**, or build an APK:
+
+   ```bash
+   ./gradlew assembleDebug
+   # APK: app/build/outputs/apk/debug/app-debug.apk
+   ./gradlew installDebug   # installs on a connected phone
+   ```
+
+If Gradle can't find the SDK, create `local.properties` with `sdk.dir=/path/to/Android/sdk`.
+
+On first launch the app asks for camera, location and microphone access. Location is needed for the address, map and coordinates; the microphone is only used for video sound.
+
+## Map tiles
+
+The thumbnail uses `https://tile.openstreetmap.org` by default. OpenStreetMap's tile servers are fine for personal use, but their [tile usage policy](https://operations.osmfoundation.org/policies/tiles/) asks heavy or published apps to use another provider. To switch, set these in `gradle.properties` (for example with a provider that gives you a key):
+
+```properties
+geoimage.tileUrl=https://tiles.example.com/{z}/{x}/{y}.png?key=YOUR_KEY
+geoimage.tileAttribution=© Your provider
+```
+
+## Project layout
+
+```
+app/src/main/java/io/github/kashish1809/geoimage/
+├── MainActivity.kt, GeoImageApp.kt, MainViewModel.kt
+├── camera/   CameraController.kt     CameraX binding, capture, recording, video overlay
+├── data/     Settings.kt, CaptureRecord.kt   settings and capture log
+├── location/ LocationTracker.kt, AddressResolver.kt, PlusCode.kt
+├── map/      MapThumbnailProvider.kt  OSM tiles to a pinned thumbnail
+├── media/    MediaSaver.kt, ReportExporter.kt   saving, EXIF, CSV/KML
+├── stamp/    StampRenderer.kt, StampFormatter.kt, StampModel.kt
+└── ui/       CameraScreen.kt, Dialogs.kt, GalleryScreens.kt, ReportsScreen.kt, SettingsScreen.kt
+```
+
+## Known limits
+
+- The video stamp relies on CameraX's overlay effect. If a phone doesn't support it, the video is still saved (with GPS in the file) but without the burned-in stamp, and the app says so.
+- Front-camera videos may show the stamp mirrored on some phones; this needs checking on a device.
+- The address needs a network connection the first time a place is looked up. Without one, the stamp still shows coordinates, plus code, date and time.

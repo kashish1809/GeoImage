@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.annotation.RequiresApi
 import androidx.camera.video.FileOutputOptions
 import androidx.camera.video.MediaStoreOutputOptions
 import androidx.camera.video.OutputOptions
@@ -66,6 +67,7 @@ object MediaSaver {
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.Q)
     private fun insertWithMediaStore(context: Context, file: File, folder: String, name: String, timestamp: Long): Uri {
         val resolver = context.contentResolver
         val values = ContentValues().apply {

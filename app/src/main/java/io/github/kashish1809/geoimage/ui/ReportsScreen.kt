@@ -50,7 +50,7 @@ fun ReportsScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val records by vm.records.collectAsStateWithLifecycle()
-    val items = remember(records) { records.sortedByDescending { it.timestamp } }
+    val sorted = remember(records) { records.sortedByDescending { it.timestamp } }
     val photos = records.count { it.type == MediaType.PHOTO }
     val videos = records.count { it.type == MediaType.VIDEO }
     val places = records.mapNotNull { it.title.takeIf { t -> t.isNotBlank() } }.distinct().size
@@ -104,7 +104,7 @@ fun ReportsScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
                     modifier = Modifier.weight(1f),
                 ) { Text("Export KML") }
             }
-            if (items.isEmpty()) {
+            if (sorted.isEmpty()) {
                 EmptyState("Your captures and where they were taken will be listed here.")
             } else {
                 LazyColumn(
@@ -112,7 +112,7 @@ fun ReportsScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
                 ) {
-                    items(items, key = { it.id }) { record -> ReportRow(record) { onOpen(record) } }
+                    items(sorted, key = { it.id }) { record -> ReportRow(record) { onOpen(record) } }
                 }
             }
         }

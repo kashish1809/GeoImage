@@ -58,7 +58,7 @@ import java.util.Locale
 @Composable
 fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord) -> Unit) {
     val records by vm.records.collectAsStateWithLifecycle()
-    val items = remember(records) { records.sortedByDescending { it.timestamp } }
+    val sorted = remember(records) { records.sortedByDescending { it.timestamp } }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -67,7 +67,7 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
             )
         }
     ) { padding ->
-        if (items.isEmpty()) {
+        if (sorted.isEmpty()) {
             EmptyState("No photos yet. Take one and it will show up here.", Modifier.padding(padding))
         } else {
             LazyVerticalGrid(
@@ -78,7 +78,7 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                items(items, key = { it.id }) { record ->
+                items(sorted, key = { it.id }) { record ->
                     Box(
                         modifier = Modifier
                             .aspectRatio(1f)
