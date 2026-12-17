@@ -18,6 +18,7 @@ import io.github.kashish1809.geoimage.data.RecordStore
 import io.github.kashish1809.geoimage.data.SettingsRepository
 import io.github.kashish1809.geoimage.location.AddressPolicy
 import io.github.kashish1809.geoimage.location.AddressResolver
+import io.github.kashish1809.geoimage.location.LocationFreshness
 import io.github.kashish1809.geoimage.location.LocationTracker
 import io.github.kashish1809.geoimage.location.ResolvedAddress
 import io.github.kashish1809.geoimage.map.MapKey
@@ -89,6 +90,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var addressFrom: Location? = null
     private var lastLookupAt: Long? = null
 
+    /** When the newest fix was measured, on the boot clock. */
+    private var lastFixNanos: Long? = null
+
     /** Counts up to load the map again after it failed. */
     private val mapAttempt = MutableStateFlow(0)
     private var mapRetryJob: Job? = null
@@ -138,12 +142,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             tracker.updates()
                 .catch { /* permission revoked or provider unavailable */ }
                 .collect { loc ->
+                    lastFixNanos = loc.elapsedRealtimeNanos
                     // Skip GPS jitter under a metre, so the stamp isn't redrawn for nothing.
                     val shown = _location.value
                     if (shown == null || shown.distanceTo(loc) >= MIN_MOVE_M) _location.value = loc
                     updateAddress(loc)
                 }
         }
+    }
+
+    /**
+     * Call every few seconds while the app is on screen. Goes back to "Waiting for GPS" once fixes
+     * stop arriving, for example when location is switched off.
+     */
+    fun checkLocation() {
+        val fix = lastFixNanos ?: return
+        if (!LocationFreshness.isLost(fix, SystemClock.elapsedRealtimeNanos())) return
+        lastFixNanos = null
+        _location.value = null
+        _address.value = null
+        addressFrom = null
     }
 
     private fun updateAddress(loc: Location) {

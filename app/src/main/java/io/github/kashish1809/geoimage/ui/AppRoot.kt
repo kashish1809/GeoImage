@@ -37,8 +37,10 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.kashish1809.geoimage.MainViewModel
+import kotlinx.coroutines.delay
 
 sealed interface Screen {
     data object Camera : Screen
@@ -88,6 +90,15 @@ fun GeoImageRoot(vm: MainViewModel = viewModel()) {
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                vm.checkLocation()
+                delay(2_000L)
+            }
+        }
     }
 
     LaunchedEffect(Unit) {
