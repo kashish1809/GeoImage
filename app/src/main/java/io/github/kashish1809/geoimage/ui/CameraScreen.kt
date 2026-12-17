@@ -55,7 +55,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FlashAuto
 import androidx.compose.material.icons.filled.FlashOff
@@ -73,6 +72,7 @@ import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -102,6 +102,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -109,6 +110,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -304,6 +312,10 @@ fun CameraScreen(
     }
 
     var menuOpen by rememberSaveable { mutableStateOf(false) }
+    var topBarHeightPx by remember { mutableIntStateOf(0) }
+    val tallFrame = settings.aspectRatio == AspectOption.RATIO_16_9
+    // Messages at the top of the picture move down out from under the top bar at 16:9.
+    val underTopBar = if (tallFrame) with(LocalDensity.current) { topBarHeightPx.toDp() } else 0.dp
     LaunchedEffect(recording) { if (recording) menuOpen = false }
 
     fun cycleFlash() {
@@ -434,6 +446,9 @@ fun CameraScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                // At 16:9 the picture runs up behind this bar, so it is drawn on top of it.
+                .zIndex(1f)
+                .onSizeChanged { topBarHeightPx = it.height }
                 .padding(vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
@@ -453,7 +468,18 @@ fun CameraScreen(
                 .weight(1f),
             contentAlignment = Alignment.Center,
         ) {
-            Box(modifier = Modifier.aspectRatio(settings.aspectRatio.portraitRatio)) {
+            val frame = if (tallFrame) {
+                // 16:9 is taller than the space between the bars, so the picture starts under the
+                // status bar and the bars and buttons sit over it with nothing behind them.
+                Modifier
+                    .offset { IntOffset(0, -topBarHeightPx) }
+                    .wrapContentHeight(Alignment.Top, unbounded = true)
+                    .fillMaxWidth()
+                    .aspectRatio(settings.aspectRatio.portraitRatio)
+            } else {
+                Modifier.aspectRatio(settings.aspectRatio.portraitRatio)
+            }
+            Box(modifier = frame) {
                 CameraPreview(previewView, controller, onFocus = { focusMark = it to System.nanoTime() })
                 focusMark?.let { (point, _) -> FocusRing(point) }
                 if (settings.gridEnabled) GridOverlay()
@@ -465,6 +491,7 @@ fun CameraScreen(
                         issue,
                         Modifier
                             .align(if (stampAtTop) Alignment.BottomCenter else Alignment.TopCenter)
+                            .padding(top = if (stampAtTop) 0.dp else underTopBar)
                             .padding(10.dp),
                     )
                 }
@@ -472,6 +499,7 @@ fun CameraScreen(
                     Row(
                         modifier = Modifier
                             .align(if (stampAtTop) Alignment.BottomCenter else Alignment.TopCenter)
+                            .padding(top = if (stampAtTop) 0.dp else underTopBar)
                             .padding(vertical = 12.dp)
                             .background(Color(0x99000000), RoundedCornerShape(16.dp))
                             .padding(horizontal = 12.dp, vertical = 4.dp),
@@ -494,6 +522,7 @@ fun CameraScreen(
                     Column(
                         modifier = Modifier
                             .align(if (stampAtTop) Alignment.BottomCenter else Alignment.TopCenter)
+                            .padding(top = if (stampAtTop) 0.dp else underTopBar)
                             .padding(horizontal = 24.dp, vertical = if (recording) 52.dp else 12.dp)
                             .background(Color(0x99000000), RoundedCornerShape(16.dp))
                             .padding(horizontal = 12.dp, vertical = 4.dp),
@@ -586,11 +615,6 @@ fun CameraScreen(
                         QuickTile("Grid", if (settings.gridEnabled) Icons.Filled.GridOn else Icons.Filled.GridOff, active = settings.gridEnabled) {
                             vm.updateSettings { it.copy(gridEnabled = !it.gridEnabled) }
                         },
-                        QuickTile(settings.aspectRatio.label, Icons.Filled.AspectRatio, enabled = !recording) {
-                            vm.updateSettings {
-                                it.copy(aspectRatio = if (it.aspectRatio == AspectOption.RATIO_4_3) AspectOption.RATIO_16_9 else AspectOption.RATIO_4_3)
-                            }
-                        },
                         QuickTile("Note", Icons.Filled.EditNote) {
                             menuOpen = false
                             dialog = CameraDialog.NOTE
@@ -616,6 +640,11 @@ fun CameraScreen(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(8.dp),
+                    footer = {
+                        RatioRow(selected = settings.aspectRatio, enabled = !recording) { ratio ->
+                            vm.updateSettings { it.copy(aspectRatio = ratio) }
+                        }
+                    },
                 )
             }
         }
@@ -827,6 +856,9 @@ private fun TopIcon(icon: ImageVector, description: String, enabled: Boolean = t
     }
 }
 
+/** A soft shadow keeps white labels readable when they sit over a bright picture at 16:9. */
+private val OverPicture = TextStyle(shadow = Shadow(Color(0x99000000), Offset(0f, 1f), blurRadius = 6f))
+
 /** A zoom level or the exposure button. The selected one has a thin ring. */
 @Composable
 private fun RoundChip(label: String, selected: Boolean, angle: Float = 0f, onClick: () -> Unit) {
@@ -839,7 +871,14 @@ private fun RoundChip(label: String, selected: Boolean, angle: Float = 0f, onCli
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = if (selected) Color.White else Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.rotate(angle))
+        Text(
+            label,
+            color = if (selected) Color.White else Muted,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            style = LocalTextStyle.current.merge(OverPicture),
+            modifier = Modifier.rotate(angle),
+        )
     }
 }
 
@@ -851,6 +890,7 @@ private fun ModeChip(label: String, selected: Boolean, enabled: Boolean, onClick
         fontSize = 14.sp,
         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         maxLines = 1,
+        style = LocalTextStyle.current.merge(OverPicture),
         modifier = Modifier
             .padding(horizontal = 4.dp)
             .clip(RoundedCornerShape(6.dp))
@@ -877,7 +917,7 @@ private fun BottomAction(
     ) {
         Box(Modifier.height(36.dp).rotate(angle), contentAlignment = Alignment.Center) { icon() }
         Spacer(Modifier.height(4.dp))
-        Text(label, color = Color.White, fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 2)
+        Text(label, color = Color.White, fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 2, style = LocalTextStyle.current.merge(OverPicture))
     }
 }
 
