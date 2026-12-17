@@ -84,6 +84,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -545,11 +546,10 @@ fun CameraScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+                .padding(horizontal = 4.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            BottomAction("Preview", enabled = !recording, onClick = onOpenGallery) {
+            BottomAction("Preview", Modifier.weight(1f), enabled = !recording, onClick = onOpenGallery) {
                 val last = records.lastOrNull()
                 if (last != null) {
                     AsyncImage(
@@ -565,14 +565,14 @@ fun CameraScreen(
                     Icon(Icons.Filled.PhotoLibrary, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
                 }
             }
-            BottomAction("Edit Address", enabled = !recording, onClick = { dialog = CameraDialog.ADDRESS }) {
+            BottomAction("Edit Address", Modifier.weight(1f), enabled = !recording, onClick = { dialog = CameraDialog.ADDRESS }) {
                 Icon(Icons.Filled.EditLocationAlt, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
             }
             ShutterButton(mode = mode, recording = recording, onClick = { onShutter() })
-            BottomAction("Storage", enabled = !recording, onClick = { dialog = CameraDialog.STORAGE }) {
+            BottomAction("Storage", Modifier.weight(1f), enabled = !recording, onClick = { dialog = CameraDialog.STORAGE }) {
                 Icon(Icons.Outlined.Folder, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
             }
-            BottomAction("Template", enabled = !recording, onClick = { dialog = CameraDialog.TEMPLATE }) {
+            BottomAction("Template", Modifier.weight(1f), enabled = !recording, onClick = { dialog = CameraDialog.TEMPLATE }) {
                 Icon(Icons.Outlined.Dashboard, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
             }
         }
@@ -707,10 +707,15 @@ private fun ModeChip(label: String, selected: Boolean, enabled: Boolean, onClick
 }
 
 @Composable
-private fun BottomAction(label: String, enabled: Boolean, onClick: () -> Unit, icon: @Composable () -> Unit) {
+private fun BottomAction(
+    label: String,
+    modifier: Modifier,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit,
+) {
     Column(
-        modifier = Modifier
-            .width(72.dp)
+        modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .clickable(enabled = enabled, onClick = onClick)
             .padding(vertical = 4.dp),
@@ -718,7 +723,7 @@ private fun BottomAction(label: String, enabled: Boolean, onClick: () -> Unit, i
     ) {
         Box(Modifier.height(36.dp), contentAlignment = Alignment.Center) { icon() }
         Spacer(Modifier.height(4.dp))
-        Text(label, color = Color.White, fontSize = 12.sp, maxLines = 1)
+        Text(label, color = Color.White, fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 2)
     }
 }
 
