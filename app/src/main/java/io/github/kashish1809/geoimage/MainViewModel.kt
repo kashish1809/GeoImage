@@ -259,10 +259,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
         // The photo's own GPS wins; without it, fall back to a manual location if one is set.
         val manual = s.manualEnabled && s.manualLat != null && s.manualLng != null
-        val lat = meta?.latitude ?: s.manualLat.takeIf { manual }
-        val lng = meta?.longitude ?: s.manualLng.takeIf { manual }
+        val photoLat = meta?.latitude
+        val photoLng = meta?.longitude
+        val lat = photoLat ?: s.manualLat.takeIf { manual }
+        val lng = photoLng ?: s.manualLng.takeIf { manual }
         val address = when {
-            meta?.latitude != null && meta.longitude != null -> resolver.resolve(meta.latitude, meta.longitude)
+            photoLat != null && photoLng != null -> resolver.resolve(photoLat, photoLng)
             manual -> ResolvedAddress(s.manualTitle.ifBlank { "Custom location" }, s.manualAddress, null)
             else -> null
         }
