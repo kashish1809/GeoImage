@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.location.Location
 import android.os.Looper
+import android.os.SystemClock
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
@@ -28,7 +29,12 @@ class LocationTracker(context: Context) {
             }
         }
         try {
-            client.lastLocation.addOnSuccessListener { last -> last?.let { trySend(it) } }
+            client.lastLocation.addOnSuccessListener { last ->
+                // The cached fix can be hours old and from another place, so only use a recent one.
+                if (last != null && LocationFreshness.isRecent(last.elapsedRealtimeNanos, SystemClock.elapsedRealtimeNanos())) {
+                    trySend(last)
+                }
+            }
             client.requestLocationUpdates(request, callback, Looper.getMainLooper())
         } catch (e: SecurityException) {
             close(e)
