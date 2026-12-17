@@ -106,6 +106,7 @@ import io.github.kashish1809.geoimage.data.FlashOption
 import io.github.kashish1809.geoimage.data.TimerOption
 import io.github.kashish1809.geoimage.stamp.StampPosition
 import io.github.kashish1809.geoimage.ui.theme.Amber
+import io.github.kashish1809.geoimage.ui.theme.Muted
 import io.github.kashish1809.geoimage.ui.theme.RecordRed
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -511,40 +512,12 @@ fun CameraScreen(
             val nearest = levels.minByOrNull { kotlin.math.abs(it - zoom) } ?: 1f
             levels.forEach { level ->
                 val selected = level == nearest
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 6.dp)
-                        .size(if (selected) 46.dp else 40.dp)
-                        .clip(CircleShape)
-                        .background(if (selected) Amber else Color(0x33FFFFFF))
-                        .clickable { zoom = controller.setZoom(level) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        if (selected) zoomLabel(zoom) else zoomLabel(level),
-                        color = if (selected) Color.Black else Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                RoundChip(if (selected) zoomLabel(zoom) else zoomLabel(level), selected) {
+                    zoom = controller.setZoom(level)
                 }
             }
             if (exposureRange != null) {
-                Box(
-                    modifier = Modifier
-                        .padding(start = 14.dp)
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(if (showExposure || exposureIndex != 0) Color.White else Color(0x33FFFFFF))
-                        .clickable { showExposure = !showExposure },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "±",
-                        color = if (showExposure || exposureIndex != 0) Color.Black else Color.White,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
+                RoundChip("±", selected = showExposure || exposureIndex != 0) { showExposure = !showExposure }
             }
         }
 
@@ -704,6 +677,22 @@ private fun GridOverlay() {
 private fun TopIcon(icon: ImageVector, description: String, enabled: Boolean = true, onClick: () -> Unit) {
     IconButton(onClick = onClick, enabled = enabled) {
         Icon(icon, contentDescription = description, tint = if (enabled) Color.White else Color.Gray)
+    }
+}
+
+/** A zoom level or the exposure button. The selected one has a thin ring. */
+@Composable
+private fun RoundChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .padding(horizontal = 4.dp)
+            .size(44.dp)
+            .clip(CircleShape)
+            .border(1.dp, if (selected) Color.White else Color.Transparent, CircleShape)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = if (selected) Color.White else Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
 
