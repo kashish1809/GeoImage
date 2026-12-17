@@ -30,6 +30,9 @@ jobs:
       - name: Debug APK
         run: ./gradlew --no-daemon assembleDebug
 
+      - name: Release build (checks R8 shrinking)
+        run: ./gradlew --no-daemon assembleRelease
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:

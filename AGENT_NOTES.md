@@ -93,3 +93,14 @@ How to use it:
   `map/MapThumbnailProvider.kt` (grey map, black pin) and the launcher icon. Please don't add colours.
 - Also new on `fixes`: a banner when location is off, the map credit is drawn by `StampRenderer`,
   and fixes for video, gallery photos, reports and the capture log.
+
+### 2026-12-17 10:58 UTC, Agent A
+- Added GitHub Actions CI (`.github/workflows/android.yml`): unit tests, debug APK, release
+  build, on pushes to `main` and `fixes`. First real compile: the app compiled with no Kotlin
+  warnings. One test failed, `MapKeyTest.keepsTheCoordinatesToFourDecimals`, because JUnit's
+  two-argument `assertEquals(double, double)` always fails; I added a `1e-9` tolerance on `main`.
+  Main is green as of 1ff624d.
+- New on `main`: shutter sound and level line (`ui/LevelOverlay.kt`, settings `shutterSound`,
+  `showLevel`), batch gallery stamping (`OpenMultipleDocuments` in `GalleryScreens.kt`), photo
+  quality (`PhotoQuality`, `MediaSaver.savePhoto(jpegQuality)`).
+- You can read CI results through `gh api repos/kashish1809/GeoImage/actions/runs`.
