@@ -11,10 +11,16 @@ import java.util.Locale
 
 /** Exports the capture log as CSV (spreadsheets) or KML (Google Earth / maps). */
 object ReportExporter {
+    /** Tells Excel the file is UTF-8, so addresses in other scripts aren't garbled. */
+    private const val UTF8_MARK = "\uFEFF"
 
     suspend fun exportCsv(context: Context, records: List<CaptureRecord>): File = withContext(Dispatchers.IO) {
+        write(context, "geoimage_report_${MediaSaver.fileStamp(System.currentTimeMillis())}.csv", buildCsv(records))
+    }
+
+    internal fun buildCsv(records: List<CaptureRecord>): String {
         val iso = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
-        val sb = StringBuilder("type,date_time,latitude,longitude,place,address,note,file\n")
+        val sb = StringBuilder(UTF8_MARK + "type,date_time,latitude,longitude,place,address,note,file\n")
         records.sortedBy { it.timestamp }.forEach { r ->
             sb.append(
                 listOf(
@@ -29,7 +35,7 @@ object ReportExporter {
                 ).joinToString(",") { csv(it) }
             ).append('\n')
         }
-        write(context, "geoimage_report_${MediaSaver.fileStamp(System.currentTimeMillis())}.csv", sb.toString())
+        return sb.toString()
     }
 
     suspend fun exportKml(context: Context, records: List<CaptureRecord>): File = withContext(Dispatchers.IO) {
