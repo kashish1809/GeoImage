@@ -76,6 +76,9 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
             val record = vm.stampExistingPhoto(uri)
             stamping = false
             if (record != null) {
+                if (record.latitude == null) {
+                    Toast.makeText(context, "This photo has no saved location, so the stamp has none", Toast.LENGTH_LONG).show()
+                }
                 onOpen(record)
             } else {
                 Toast.makeText(context, "That photo could not be opened", Toast.LENGTH_SHORT).show()
