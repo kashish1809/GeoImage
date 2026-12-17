@@ -41,21 +41,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AspectRatio
-import androidx.compose.material.icons.filled.Cameraswitch
-import androidx.compose.material.icons.filled.EditLocationAlt
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FlashAuto
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.GridOff
 import androidx.compose.material.icons.filled.GridOn
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Timer10
 import androidx.compose.material.icons.filled.Timer3
 import androidx.compose.material.icons.filled.TimerOff
+import androidx.compose.material.icons.outlined.Cameraswitch
 import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.EditLocationAlt
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
@@ -388,14 +388,14 @@ fun CameraScreen(
                 }
                 Text(settings.aspectRatio.label, color = Color.White, fontSize = 12.sp)
             }
-            TopIcon(Icons.Filled.Cameraswitch, "Switch camera", enabled = !recording) {
+            TopIcon(Icons.Outlined.Cameraswitch, "Switch camera", enabled = !recording) {
                 lensFacing = if (lensFacing == CameraSelector.LENS_FACING_BACK) {
                     CameraSelector.LENS_FACING_FRONT
                 } else {
                     CameraSelector.LENS_FACING_BACK
                 }
             }
-            TopIcon(Icons.Filled.Settings, "Settings", enabled = !recording, onClick = onOpenSettings)
+            TopIcon(Icons.Outlined.Settings, "Settings", enabled = !recording, onClick = onOpenSettings)
         }
 
         // ---------------------------------------------------------------- viewfinder
@@ -554,11 +554,11 @@ fun CameraScreen(
                             .border(1.dp, Color.White, CircleShape),
                     )
                 } else {
-                    Icon(Icons.Filled.PhotoLibrary, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
+                    Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
                 }
             }
             BottomAction("Edit Address", Modifier.weight(1f), enabled = !recording, onClick = { dialog = CameraDialog.ADDRESS }) {
-                Icon(Icons.Filled.EditLocationAlt, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
+                Icon(Icons.Outlined.EditLocationAlt, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
             }
             ShutterButton(mode = mode, recording = recording, onClick = { onShutter() })
             BottomAction("Storage", Modifier.weight(1f), enabled = !recording, onClick = { dialog = CameraDialog.STORAGE }) {
