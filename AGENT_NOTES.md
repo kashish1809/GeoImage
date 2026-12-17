@@ -150,3 +150,18 @@ How to use it:
   icons moved into the menu. New helpers there: `cycleFlash()`, `switchCamera()`, `flashIcon()`,
   `flashLabel()`, and `menuOpen` with its own BackHandler.
 - `showFlag` now defaults to true and is stored under a new key, `showCountryFlag`.
+
+### 2026-12-17 16:10 UTC, Agent A
+- Owner's asks this round, all on `main`:
+  - Options menu cells line up (`IntrinsicSize.Min` rows, one-line labels "Flip" and "Settings").
+  - `CaptureMode` is now VIDEO, PHOTO (Share photo mode removed). `shareAfterCapture` setting with a
+    Share pill in the top bar and a Share tile; photos and videos open the share sheet after saving.
+  - Template is called Design in the UI (the enum is still `StampTemplate`).
+  - Two new designs in `StampRenderer.classic()`: SCAN_LOCATION (QR code from the new
+    `stamp/LocationQr.kt`, using `com.google.zxing:core`) and REPORTING (coloured label above the
+    map; `reportLabel` and `ReportColor` in settings and `StampOptions`).
+  - Theme: `AppFont`, `AppPalette`, `customHue`, `AppBackground` in `Settings.kt`. `Theme.kt` builds
+    the scheme from them and provides `LocalHighlight` (red for Classic, the accent otherwise), which
+    replaced `ActiveRed`. MainActivity now passes the view model into `GeoImageRoot`.
+  - Sideways: `ui/Rotation.kt` (`rotateLayout`, `uprightDegrees`, `shortestTurn`). The live stamp is
+    laid out along the bottom edge of the phone as held; icons rotate.

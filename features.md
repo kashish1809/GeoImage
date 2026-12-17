@@ -8,11 +8,12 @@ Every feature that is in the code today, grouped by where you find it in the app
 
 | Feature | Details |
 |---|---|
-| ⚠️ Options menu | The arrow at the top right drops down a grid: Flash, Timer, Exposure, Level, Grid, aspect ratio, Note, Switch camera, Sound, Map, Flag and More settings. Options that are on show in red. A tap outside the menu, or Back, closes it. The flash button also stays at the top left |
+| ⚠️ Options menu | The arrow at the top right drops down a grid of evenly sized cells: Flash, Timer, Exposure, Level, Grid, aspect ratio, Note, Flip (switch camera), Sound, Share, Map, Flag and Settings. Options that are on show in red (or in the theme's colour). A tap outside the menu, or Back, closes it. The flash button also stays at the top left |
+| ⚠️ Share after capture | The Share button at the top (and the Share cell in the menu) turns on sharing: each photo or video opens the phone's share menu as soon as it's saved. Shows in red while on |
+| Modes | Video, Photo, then Reports |
 | Live viewfinder | CameraX preview, fills the frame at the chosen aspect ratio |
 | Photo mode | Takes a photo, stamps it and saves it |
 | Video mode | Records video with sound (if microphone access is allowed); timer shows while recording |
-| Share Photo mode | Takes a photo, saves it, then opens the share sheet straight away |
 | Zoom buttons | 1x and 2x, plus 0.5x on phones with an ultra-wide camera and 5x / 10x when the camera reaches them. The selected button shows the exact zoom, e.g. `3.4x` |
 | ⚠️ Pinch to zoom | Pinch on the viewfinder, limited to what the camera supports |
 | Tap to focus | Tap anywhere on the viewfinder to focus and meter there (a pinch doesn't trigger focus). A ring shows where |
@@ -26,7 +27,7 @@ Every feature that is in the code today, grouped by where you find it in the app
 | Front / back camera | Switch button; falls back to the back camera if the front one is missing |
 | Aspect ratio | 4:3 or 16:9, used for both the preview and the saved file |
 | Grid | Rule-of-thirds grid on the viewfinder (not saved into photos) |
-| Rotation | Photos are saved upright whichever way the phone is held; the screen stays portrait |
+| ⚠️ Rotation | Photos are saved upright whichever way the phone is held; the screen stays portrait. Held sideways, the live stamp moves to the side that is at the bottom, as it will be on the photo, and the button icons turn upright |
 | Saving in the background | The next photo can be taken while the last one is saved, and leaving the screen doesn't cancel the save |
 | Back button | Stops a recording or a running self-timer before it closes the app |
 | Controls locked while recording | Mode, camera switch, aspect ratio and settings are disabled during a recording |
@@ -67,6 +68,8 @@ Turn them on in Design. They're left out when a manual location is used.
 | Design | Layout |
 |---|---|
 | Classic | Map thumbnail on the left, details card on the right (like the reference screenshot) |
+| ⚠️ Scan Location | Like Classic, with a QR code at the right end of the card. Scanning it opens the place in Google Maps (a phone's maps app or any browser). Shows "No GPS yet" until there is a fix |
+| ⚠️ Reporting | Like Classic, with a coloured label such as `Check In` above the map. Pick Check In, Check Out, Site Visit, Delivered or Inspection, or type your own (up to 24 characters), in green, red, blue or orange |
 | Banner | Full-width strip along the bottom, with an optional small map |
 | Minimal | Text only with a shadow, bottom right, no background |
 
@@ -145,6 +148,9 @@ Set from the Design button, and used for the preview, photos and videos alike.
 
 | Setting | Options |
 |---|---|
+| ⚠️ Theme: font | Phone default, Clean (sans serif), Classic (serif), Typewriter (monospace) or Handwritten. Each name shows in its own font |
+| ⚠️ Theme: colour | Classic (black and white with red), Red, Orange, Yellow, Green, Teal, Blue, Purple, Pink, or Custom with a colour slider. Colours buttons, headings, sliders and options that are on |
+| ⚠️ Theme: background | Black, Charcoal, Midnight blue or Deep green for the app's screens. The camera screen stays black |
 | Date format | 31/12/2026, 12/31/2026 or 2026-12-31 |
 | Clock | 12-hour or 24-hour |
 | Coordinates | Decimal or degrees/minutes/seconds |
