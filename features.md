@@ -8,7 +8,7 @@ Every feature that is in the code today, grouped by where you find it in the app
 
 | Feature | Details |
 |---|---|
-| ⚠️ Options menu | The arrow at the top right drops down a grid of evenly sized cells: Flash, Timer, Exposure, Level, Grid, aspect ratio, Note, Flip (switch camera), Sound, Share, Map, Flag and Settings. Options that are on show in red (or in the theme's colour). A tap outside the menu, or Back, closes it. The flash button also stays at the top left |
+| ⚠️ Options menu | The arrow at the top right drops down a grid of evenly sized cells: Flash, Timer, Exposure, Level, Grid, Note, Flip (switch camera), Sound, Share, Map, Flag and Settings, with a ratio picker strip (4:3, 16:9) underneath. Options that are on show in red (or in the theme's colour). A tap outside the menu, or Back, closes it. The flash button also stays at the top left |
 | ⚠️ Share after capture | The Share button at the top (and the Share cell in the menu) turns on sharing: each photo or video opens the phone's share menu as soon as it's saved. Shows in red while on |
 | Modes | Video, Photo, then Reports |
 | Live viewfinder | CameraX preview, fills the frame at the chosen aspect ratio |
@@ -25,7 +25,7 @@ Every feature that is in the code today, grouped by where you find it in the app
 | ⚠️ Level line | Optional line in the middle of the viewfinder that turns bold white when the phone is level, upright or sideways. Turn it on in Settings → Camera |
 | Flash | Off → On → Auto for photos; On turns the torch on for video. Greyed out on cameras without a flash |
 | Front / back camera | Switch button; falls back to the back camera if the front one is missing |
-| Aspect ratio | 4:3 or 16:9, used for both the preview and the saved file |
+| ⚠️ Aspect ratio | 4:3 or 16:9, picked in the strip under the options menu and used for both the preview and the saved file. At 16:9 the picture fills the screen from the top, and the buttons sit over it with nothing behind them (labels get a soft shadow) |
 | Grid | Rule-of-thirds grid on the viewfinder (not saved into photos) |
 | ⚠️ Rotation | Photos are saved upright whichever way the phone is held; the screen stays portrait. Held sideways, the live stamp moves to the side that is at the bottom, as it will be on the photo, and the button icons turn upright |
 | Saving in the background | The next photo can be taken while the last one is saved, and leaving the screen doesn't cancel the save |

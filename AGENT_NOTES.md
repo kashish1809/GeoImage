@@ -165,3 +165,10 @@ How to use it:
     replaced `ActiveRed`. MainActivity now passes the view model into `GeoImageRoot`.
   - Sideways: `ui/Rotation.kt` (`rotateLayout`, `uprightDegrees`, `shortestTurn`). The live stamp is
     laid out along the bottom edge of the phone as held; icons rotate.
+
+### 2026-12-17 17:25 UTC, Agent A
+- Delete dialog in `GalleryScreens.kt`: the three buttons now stack in one Column (they wrapped).
+- `QuickMenu(footer = …)` and `RatioRow` in `QuickMenu.kt`; the aspect tile left the grid.
+- 16:9 in `CameraScreen.kt`: the inner preview box uses `wrapContentHeight(unbounded = true)` and an
+  offset of the top bar's height, so it starts under the status bar and runs behind the bottom
+  controls. The top bar has `zIndex(1f)`. Chip and button labels use `OverPicture` (a text shadow).
