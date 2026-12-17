@@ -50,6 +50,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.io.FileNotFoundException
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -476,8 +477,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val deleted = runCatching {
             getApplication<Application>().contentResolver.delete(Uri.parse(record.uri), null, null) > 0
         }.getOrDefault(false)
-        if (deleted) recordStore.remove(record.id)
-        deleted
+        val done = deleted || isGone(Uri.parse(record.uri))
+        if (done) recordStore.remove(record.id)
+        done
+    }
+
+    /** True when the file was already removed, for example in another gallery app. */
+    private fun isGone(uri: Uri): Boolean = try {
+        getApplication<Application>().contentResolver.openInputStream(uri)?.close()
+        false
+    } catch (e: FileNotFoundException) {
+        true
+    } catch (e: Exception) {
+        false
     }
 
     fun forget(record: CaptureRecord) = recordStore.remove(record.id)
