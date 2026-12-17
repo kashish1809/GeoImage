@@ -52,7 +52,7 @@ data class AppSettings(
     val showCoordinates: Boolean = true,
     val showDateTime: Boolean = true,
     val showNote: Boolean = true,
-    val showFlag: Boolean = true,
+    val showFlag: Boolean = false,
     val showBrand: Boolean = true,
     val note: String = "Captured by GeoImage",
     val folderName: String = "GeoImage",
