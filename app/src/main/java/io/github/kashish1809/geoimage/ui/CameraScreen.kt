@@ -194,6 +194,10 @@ fun CameraScreen(
         countdown = 0
     }
     LaunchedEffect(stampAtTop) { controller.stampAtTop = stampAtTop }
+    DisposableEffect(view, recording) {
+        view.keepScreenOn = recording
+        onDispose { view.keepScreenOn = false }
+    }
 
     DisposableEffect(controller) {
         val listener = object : OrientationEventListener(context) {
