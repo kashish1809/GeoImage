@@ -105,9 +105,7 @@ import io.github.kashish1809.geoimage.data.AspectOption
 import io.github.kashish1809.geoimage.data.FlashOption
 import io.github.kashish1809.geoimage.data.TimerOption
 import io.github.kashish1809.geoimage.stamp.StampPosition
-import io.github.kashish1809.geoimage.ui.theme.Amber
 import io.github.kashish1809.geoimage.ui.theme.Muted
-import io.github.kashish1809.geoimage.ui.theme.RecordRed
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -432,7 +430,7 @@ fun CameraScreen(
                         Box(
                             Modifier
                                 .size(10.dp)
-                                .background(RecordRed, CircleShape)
+                                .background(Color.White, CircleShape)
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
@@ -470,7 +468,7 @@ fun CameraScreen(
                                 }
                             },
                             valueRange = range.min.toFloat()..range.max.toFloat(),
-                            colors = SliderDefaults.colors(thumbColor = Amber, activeTrackColor = Amber),
+                            colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White),
                         )
                     }
                 }
@@ -494,7 +492,7 @@ fun CameraScreen(
                 if (busy) {
                     CircularProgressIndicator(
                         modifier = Modifier.align(Alignment.Center),
-                        color = Amber,
+                        color = Color.White,
                     )
                 }
             }
