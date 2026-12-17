@@ -8,6 +8,9 @@ val tileUrl: String = (project.findProperty("geoimage.tileUrl") as String?)
     ?: "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
 val tileAttribution: String = (project.findProperty("geoimage.tileAttribution") as String?)
     ?: "© OpenStreetMap contributors"
+// Satellite tiles have no free default; leave empty to hide the option.
+val satelliteTileUrl: String = (project.findProperty("geoimage.satelliteTileUrl") as String?) ?: ""
+val satelliteAttribution: String = (project.findProperty("geoimage.satelliteAttribution") as String?) ?: ""
 
 android {
     namespace = "io.github.kashish1809.geoimage"
@@ -22,6 +25,8 @@ android {
 
         buildConfigField("String", "TILE_URL_TEMPLATE", "\"$tileUrl\"")
         buildConfigField("String", "TILE_ATTRIBUTION", "\"$tileAttribution\"")
+        buildConfigField("String", "SATELLITE_TILE_URL_TEMPLATE", "\"$satelliteTileUrl\"")
+        buildConfigField("String", "SATELLITE_ATTRIBUTION", "\"$satelliteAttribution\"")
     }
 
     buildTypes {

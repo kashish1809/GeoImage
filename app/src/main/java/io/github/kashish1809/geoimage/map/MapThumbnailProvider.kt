@@ -27,12 +27,24 @@ import kotlin.math.tan
 class MapThumbnailProvider(context: Context) {
     private val cacheDir = File(context.applicationContext.cacheDir, "tiles").apply { mkdirs() }
 
-    suspend fun thumbnail(latitude: Double, longitude: Double, zoom: Int, sizePx: Int = 320): Bitmap? =
-        withContext(Dispatchers.IO) {
-            runCatching { build(latitude, longitude, zoom.coerceIn(3, 19), sizePx) }.getOrNull()
-        }
+    /** A tile server: URL template with {z}/{x}/{y}, credit line, and a cache file prefix. */
+    private class TileSource(val urlTemplate: String, val attribution: String, val cachePrefix: String)
 
-    private fun build(lat: Double, lng: Double, zoom: Int, size: Int): Bitmap? {
+    private val standard = TileSource(BuildConfig.TILE_URL_TEMPLATE, BuildConfig.TILE_ATTRIBUTION, "")
+    private val satellite = TileSource(BuildConfig.SATELLITE_TILE_URL_TEMPLATE, BuildConfig.SATELLITE_ATTRIBUTION, "sat_")
+
+    suspend fun thumbnail(
+        latitude: Double,
+        longitude: Double,
+        zoom: Int,
+        sizePx: Int = 320,
+        useSatellite: Boolean = false,
+    ): Bitmap? = withContext(Dispatchers.IO) {
+        val source = if (useSatellite && satelliteAvailable) satellite else standard
+        runCatching { build(source, latitude, longitude, zoom.coerceIn(3, 19), sizePx) }.getOrNull()
+    }
+
+    private fun build(source: TileSource, lat: Double, lng: Double, zoom: Int, size: Int): Bitmap? {
         val tileSize = 256
         val n = 1 shl zoom
         val worldPx = n.toDouble() * tileSize
@@ -56,7 +68,7 @@ class MapThumbnailProvider(context: Context) {
             if (ty < 0 || ty >= n) continue
             for (tx in firstX..lastX) {
                 val wrappedX = ((tx % n) + n) % n
-                val tile = loadTile(zoom, wrappedX, ty) ?: continue
+                val tile = loadTile(source, zoom, wrappedX, ty) ?: continue
                 canvas.drawBitmap(
                     tile,
                     (tx * tileSize - left).toFloat(),
@@ -72,17 +84,17 @@ class MapThumbnailProvider(context: Context) {
             return null
         }
         drawPin(canvas, size / 2f, size / 2f, size / 320f)
-        drawAttribution(canvas, size, size / 320f)
+        drawAttribution(canvas, source.attribution, size, size / 320f)
         return out
     }
 
-    private fun loadTile(z: Int, x: Int, y: Int): Bitmap? {
-        val cached = File(cacheDir, "${z}_${x}_${y}.png")
+    private fun loadTile(source: TileSource, z: Int, x: Int, y: Int): Bitmap? {
+        val cached = File(cacheDir, "${source.cachePrefix}${z}_${x}_${y}.png")
         val maxAge = 7L * 24 * 60 * 60 * 1000
         if (cached.exists() && System.currentTimeMillis() - cached.lastModified() < maxAge) {
             BitmapFactory.decodeFile(cached.absolutePath)?.let { return it }
         }
-        val url = BuildConfig.TILE_URL_TEMPLATE
+        val url = source.urlTemplate
             .replace("{z}", z.toString())
             .replace("{x}", x.toString())
             .replace("{y}", y.toString())
@@ -125,8 +137,8 @@ class MapThumbnailProvider(context: Context) {
         canvas.drawCircle(cx, headY, radius * 0.42f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
     }
 
-    private fun drawAttribution(canvas: Canvas, size: Int, s: Float) {
-        val text = BuildConfig.TILE_ATTRIBUTION
+    private fun drawAttribution(canvas: Canvas, text: String, size: Int, s: Float) {
+        if (text.isBlank()) return
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(40, 40, 40)
             textSize = 13f * s
@@ -136,5 +148,10 @@ class MapThumbnailProvider(context: Context) {
         val bg = Paint().apply { color = Color.argb(190, 255, 255, 255) }
         canvas.drawRect(size - w - 2 * pad, size - paint.textSize - 2 * pad, size.toFloat(), size.toFloat(), bg)
         canvas.drawText(text, size - w - pad, size - pad - paint.descent(), paint)
+    }
+
+    companion object {
+        /** True when a satellite tile server has been set in gradle.properties. */
+        val satelliteAvailable: Boolean get() = BuildConfig.SATELLITE_TILE_URL_TEMPLATE.isNotBlank()
     }
 }

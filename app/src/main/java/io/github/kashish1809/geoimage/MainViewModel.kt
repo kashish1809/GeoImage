@@ -10,6 +10,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.kashish1809.geoimage.data.AppSettings
 import io.github.kashish1809.geoimage.data.CaptureRecord
+import io.github.kashish1809.geoimage.data.MapType
 import io.github.kashish1809.geoimage.data.MediaType
 import io.github.kashish1809.geoimage.data.RecordStore
 import io.github.kashish1809.geoimage.data.SettingsRepository
@@ -97,7 +98,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .distinctUntilChanged()
                 .collect { key ->
                     if (key == null) return@collect
-                    val bitmap = mapProvider.thumbnail(key.lat / 1e4, key.lng / 1e4, key.zoom)
+                    val bitmap = mapProvider.thumbnail(key.lat / 1e4, key.lng / 1e4, key.zoom, useSatellite = key.satellite)
                     if (bitmap != null) _mapBitmap.value = bitmap
                 }
         }
@@ -127,7 +128,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private data class MapKey(val lat: Long, val lng: Long, val zoom: Int)
+    private data class MapKey(val lat: Long, val lng: Long, val zoom: Int, val satellite: Boolean)
 
     /** Rounded to ~10 m so the map is not re-fetched for tiny GPS jitter. */
     private fun mapKey(s: AppSettings, loc: Location?): MapKey? {
@@ -135,7 +136,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val lat = if (s.manualEnabled && s.manualLat != null) s.manualLat else loc?.latitude
         val lng = if (s.manualEnabled && s.manualLng != null) s.manualLng else loc?.longitude
         if (lat == null || lng == null) return null
-        return MapKey((lat * 1e4).roundToLong(), (lng * 1e4).roundToLong(), s.mapZoom)
+        val satellite = s.mapType == MapType.SATELLITE && MapThumbnailProvider.satelliteAvailable
+        return MapKey((lat * 1e4).roundToLong(), (lng * 1e4).roundToLong(), s.mapZoom, satellite)
     }
 
     /** Current fix as text for the Edit Address dialog. */
