@@ -27,8 +27,9 @@ android {
         applicationId = "io.github.kashish1809.geoimage"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        // 1.2.3 is 10203. See "Version numbers" in README.md.
+        versionCode = 10000
+        versionName = "1.0"
 
         buildConfigField("String", "TILE_URL_TEMPLATE", "\"$tileUrl\"")
         buildConfigField("String", "TILE_ATTRIBUTION", "\"$tileAttribution\"")
@@ -39,14 +40,25 @@ android {
         buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
     }
 
+    signingConfigs {
+        // Set by the release workflow from the repo's secrets. See "Signing key" in README.md.
+        System.getenv("SIGNING_KEYSTORE_FILE")?.let { path ->
+            create("release") {
+                storeFile = file(path)
+                storePassword = System.getenv("SIGNING_PASSWORD")
+                keyAlias = "geoimage"
+                keyPassword = System.getenv("SIGNING_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             // R8 shrinks and optimises the code; release builds run much smoother than debug ones.
             isMinifyEnabled = true
             isShrinkResources = true
-            // Signed with the debug key so `./gradlew installRelease` works for testing.
-            // Use your own signing key before publishing.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without the release key, the debug key is used so `./gradlew installRelease` works for testing.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
