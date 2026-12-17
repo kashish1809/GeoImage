@@ -10,6 +10,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.abs
+import kotlin.math.roundToLong
 
 object StampFormatter {
 
@@ -47,11 +48,11 @@ object StampFormatter {
     }
 
     private fun dms(value: Double, positive: Char, negative: Char): String {
-        val a = abs(value)
-        val degrees = a.toInt()
-        val minutesFull = (a - degrees) * 60.0
-        val minutes = minutesFull.toInt()
-        val seconds = (minutesFull - minutes) * 60.0
+        // Round once, in tenths of a second, so 59.96" carries into the minute instead of printing as 60.0".
+        val tenths = (abs(value) * 36_000).roundToLong()
+        val degrees = tenths / 36_000
+        val minutes = tenths / 600 % 60
+        val seconds = tenths % 600 / 10.0
         val hemisphere = if (value >= 0) positive else negative
         return String.format(Locale.US, "%d°%02d'%04.1f\"%c", degrees, minutes, seconds, hemisphere)
     }

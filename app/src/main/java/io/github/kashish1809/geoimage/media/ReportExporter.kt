@@ -33,7 +33,12 @@ object ReportExporter {
     }
 
     suspend fun exportKml(context: Context, records: List<CaptureRecord>): File = withContext(Dispatchers.IO) {
-        val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
+        write(context, "geoimage_report_${MediaSaver.fileStamp(System.currentTimeMillis())}.kml", buildKml(records))
+    }
+
+    internal fun buildKml(records: List<CaptureRecord>): String {
+        // Include the UTC offset: without one, map apps can read the time as UTC.
+        val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US)
         val sb = StringBuilder()
         sb.append("""<?xml version="1.0" encoding="UTF-8"?>""").append('\n')
         sb.append("""<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>GeoImage captures</name>""").append('\n')
@@ -46,7 +51,7 @@ object ReportExporter {
                 .append("</coordinates></Point></Placemark>\n")
         }
         sb.append("</Document></kml>\n")
-        write(context, "geoimage_report_${MediaSaver.fileStamp(System.currentTimeMillis())}.kml", sb.toString())
+        return sb.toString()
     }
 
     private fun write(context: Context, name: String, content: String): File {
