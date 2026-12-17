@@ -135,3 +135,7 @@ How to use it:
 - `SettingsScreen.kt`: the "Map thumbnail" section is now "Map and address", with a key field.
   No new colours.
 - Test dependency added: `org.json:json`, because Android's org.json is a stub in unit tests.
+
+### 2026-12-17 13:00 UTC, Agent A
+- New `ui/HelpScreen.kt` and `Screen.Help` in `AppRoot.kt` (back goes to Settings). Settings has a
+  "Help" section and a "How do I get a key?" button under the Google key field. CI green at 5cb7854.
