@@ -12,8 +12,9 @@ Every feature that is in the code today, grouped by where you find it in the app
 | Photo mode | Takes a photo, stamps it and saves it |
 | Video mode | Records video with sound (if microphone access is allowed); timer shows while recording |
 | Share Photo mode | Takes a photo, saves it, then opens the share sheet straight away |
-| Zoom | 1x and 2x buttons, limited to what the camera supports |
-| Tap to focus | Tap anywhere on the viewfinder to focus and meter there |
+| Zoom buttons | 1x and 2x, plus 0.5x on phones with an ultra-wide camera and 5x / 10x when the camera reaches them. The selected button shows the exact zoom, e.g. `3.4x` |
+| ⚠️ Pinch to zoom | Pinch on the viewfinder, limited to what the camera supports |
+| Tap to focus | Tap anywhere on the viewfinder to focus and meter there (a pinch doesn't trigger focus) |
 | Flash | Off → On → Auto for photos; On turns the torch on for video |
 | Front / back camera | Switch button; falls back to the back camera if the front one is missing |
 | Aspect ratio | 4:3 or 16:9, used for both the preview and the saved file |
