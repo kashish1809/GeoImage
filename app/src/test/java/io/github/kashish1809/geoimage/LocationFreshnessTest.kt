@@ -23,4 +23,10 @@ class LocationFreshnessTest {
     fun anOlderFixIsIgnored() {
         assertFalse(LocationFreshness.isRecent(fixNanos = 0, nowNanos = 31 * second))
     }
+
+    @Test
+    fun theLocationIsLostAfterAMinuteWithoutFixes() {
+        assertFalse(LocationFreshness.isLost(fixNanos = 0, nowNanos = 60 * second))
+        assertTrue(LocationFreshness.isLost(fixNanos = 0, nowNanos = 61 * second))
+    }
 }
