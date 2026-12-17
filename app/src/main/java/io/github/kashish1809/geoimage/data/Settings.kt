@@ -143,6 +143,8 @@ data class AppSettings(
     val showLevel: Boolean = false,
     val photoQuality: PhotoQuality = PhotoQuality.HIGH,
     val videoQuality: VideoQuality = VideoQuality.FHD,
+    /** Extra lines the user writes for the stamp, like a project name or employee ID. */
+    val customFields: List<CustomField> = emptyList(),
     /** Open the share menu as soon as a photo or video is saved. */
     val shareAfterCapture: Boolean = false,
     /** The label on the Reporting design. */
@@ -262,6 +264,7 @@ class SettingsRepository(context: Context) {
             photoQuality = enumOr(prefs.getString("photoQuality", null), d.photoQuality),
             videoQuality = enumOr(prefs.getString("videoQuality", null), d.videoQuality),
             shareAfterCapture = prefs.getBoolean("shareAfterCapture", d.shareAfterCapture),
+            customFields = CustomField.decode(prefs.getString("customFields", null)),
             reportLabel = prefs.getString("reportLabel", d.reportLabel) ?: d.reportLabel,
             reportColor = enumOr(prefs.getString("reportColor", null), d.reportColor),
             appFont = enumOr(prefs.getString("appFont", null), d.appFont),
@@ -317,6 +320,7 @@ class SettingsRepository(context: Context) {
             .putString("photoQuality", s.photoQuality.name)
             .putString("videoQuality", s.videoQuality.name)
             .putBoolean("shareAfterCapture", s.shareAfterCapture)
+            .putString("customFields", CustomField.encode(s.customFields))
             .putString("reportLabel", s.reportLabel)
             .putString("reportColor", s.reportColor.name)
             .putString("appFont", s.appFont.name)

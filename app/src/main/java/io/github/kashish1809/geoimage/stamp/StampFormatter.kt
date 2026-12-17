@@ -26,6 +26,7 @@ object StampFormatter {
         now: Long,
         heading: Float? = null,
         forFile: Boolean = false,
+        weather: String = "",
     ): StampData {
         val manual = s.manualEnabled
         val lat = if (manual && s.manualLat != null) s.manualLat else location?.latitude
@@ -55,8 +56,13 @@ object StampFormatter {
                 accuracyMeters = location?.takeIf { s.showAccuracy && it.hasAccuracy() }?.accuracy,
                 heading = heading?.takeIf { s.showHeading },
             ),
+            fields = fieldLines(s),
+            weather = weather,
         )
     }
+
+    /** The user's own stamp lines that are turned on and filled in. */
+    fun fieldLines(s: AppSettings): List<String> = s.customFields.map { it.line }.filter { it.isNotBlank() }
 
     /** "Altitude 34 m  •  Accuracy ±5 m  •  Facing 245° SW"; parts that are null are left out. */
     fun formatDetails(altitude: Double?, accuracyMeters: Float?, heading: Float? = null): String = listOfNotNull(
@@ -112,6 +118,7 @@ object StampFormatter {
             latitude = latitude,
             longitude = longitude,
             waitingForLocation = false,
+            fields = fieldLines(s),
         )
     }
 

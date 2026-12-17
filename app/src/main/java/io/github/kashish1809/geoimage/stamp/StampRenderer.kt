@@ -194,6 +194,9 @@ object StampRenderer {
         if (data.waitingForLocation) {
             layouts += layout("Waiting for GPS signal…", textPaint(27f * t, st.text, shadow = st.shadow, shadowColor = st.shadowColor), textW, maxLines = 1)
         }
+        if (data.fields.isNotEmpty()) {
+            layouts += layout(data.fields.joinToString("  •  "), textPaint(27f * t, st.text, shadow = st.shadow, shadowColor = st.shadowColor), textW, maxLines = 2)
+        }
         val address = addressText(data, o)
         if (address.isNotBlank()) {
             layouts += layout(address, textPaint(27f * t, st.text, shadow = st.shadow, shadowColor = st.shadowColor), textW, maxLines = 2)
@@ -202,6 +205,7 @@ object StampRenderer {
             data.coordinates.takeIf { o.showCoordinates && it.isNotBlank() },
             data.details.takeIf { it.isNotBlank() },
             data.dateTime.takeIf { o.showDateTime && it.isNotBlank() },
+            data.weather.takeIf { it.isNotBlank() },
         ).joinToString("  •  ")
         if (meta.isNotBlank()) layouts += layout(meta, textPaint(27f * t, st.text, shadow = st.shadow, shadowColor = st.shadowColor), textW, maxLines = 2)
         if (o.showNote && data.note.isNotBlank()) {
@@ -286,11 +290,14 @@ object StampRenderer {
     private fun bodyLines(data: StampData, o: StampOptions): List<Pair<String, Boolean>> {
         val lines = mutableListOf<Pair<String, Boolean>>()
         if (data.waitingForLocation) lines += "Waiting for GPS signal…" to false
+        // The user's own lines come first, like a project name under the place.
+        data.fields.forEach { lines += it to false }
         val address = addressText(data, o)
         if (address.isNotBlank()) lines += address to false
         if (o.showCoordinates && data.coordinates.isNotBlank()) lines += data.coordinates to false
         if (data.details.isNotBlank()) lines += data.details to false
         if (o.showDateTime && data.dateTime.isNotBlank()) lines += data.dateTime to false
+        if (data.weather.isNotBlank()) lines += data.weather to false
         if (o.showNote && data.note.isNotBlank()) lines += "Note : ${data.note}" to true
         return lines
     }

@@ -92,6 +92,10 @@ data class StampData(
     val waitingForLocation: Boolean,
     /** Optional extra line: altitude, GPS accuracy and compass heading, when turned on. */
     val details: String = "",
+    /** The user's own lines, such as "Project: Office Tower", already formatted. */
+    val fields: List<String> = emptyList(),
+    /** Temperature and sky, e.g. "28°C Partly cloudy", when weather is turned on. */
+    val weather: String = "",
 ) {
     companion object {
         val SAMPLE = StampData(
