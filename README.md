@@ -76,6 +76,17 @@ geoimage.tileUrl=https://tiles.example.com/{z}/{x}/{y}.png?key=YOUR_KEY
 geoimage.tileAttribution=© Your provider
 ```
 
+### Satellite map
+
+There is no free satellite imagery that can be used by default, so the **Satellite** map style stays greyed out in Settings until you set a provider you have an account with and whose terms you accept:
+
+```properties
+geoimage.satelliteTileUrl=https://satellite.example.com/tiles/{z}/{y}/{x}.jpg?key=YOUR_KEY
+geoimage.satelliteAttribution=© Your imagery provider
+```
+
+`{z}`, `{x}` and `{y}` can be in any order the provider uses.
+
 ## Project layout
 
 ```
@@ -85,7 +96,8 @@ app/src/main/java/io/github/kashish1809/geoimage/
 ├── data/     Settings.kt, CaptureRecord.kt   settings and capture log
 ├── location/ LocationTracker.kt, AddressResolver.kt, PlusCode.kt
 ├── map/      MapThumbnailProvider.kt  OSM tiles to a pinned thumbnail
-├── media/    MediaSaver.kt, ReportExporter.kt   saving, EXIF, CSV/KML
+├── media/    MediaSaver.kt, ReportExporter.kt, ImageLoading.kt, PhotoMetadata.kt
+│                                      saving, EXIF read/write, CSV/KML, picked photos
 ├── stamp/    StampRenderer.kt, StampFormatter.kt, StampModel.kt
 └── ui/       CameraScreen.kt, Dialogs.kt, GalleryScreens.kt, ReportsScreen.kt, SettingsScreen.kt
 ```
@@ -94,4 +106,5 @@ app/src/main/java/io/github/kashish1809/geoimage/
 
 - The video stamp relies on CameraX's overlay effect. If a phone doesn't support it, the video is still saved (with GPS in the file) but without the burned-in stamp, and the app says so.
 - Front-camera videos may show the stamp mirrored on some phones; this needs checking on a device.
+- Stamping a gallery photo needs the GPS saved in that photo. Android hides it unless the app has the "media location" permission, which GeoImage asks for; some gallery apps may still strip it.
 - The address needs a network connection the first time a place is looked up. Without one, the stamp still shows coordinates, plus code, date and time.
