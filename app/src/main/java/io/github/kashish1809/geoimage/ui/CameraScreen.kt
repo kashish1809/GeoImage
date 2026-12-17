@@ -14,13 +14,11 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -69,7 +67,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -85,7 +82,6 @@ import io.github.kashish1809.geoimage.camera.CameraController
 import io.github.kashish1809.geoimage.data.AspectOption
 import io.github.kashish1809.geoimage.data.FlashOption
 import io.github.kashish1809.geoimage.stamp.StampPosition
-import io.github.kashish1809.geoimage.stamp.StampRenderer
 import io.github.kashish1809.geoimage.ui.theme.Amber
 import io.github.kashish1809.geoimage.ui.theme.RecordRed
 import kotlinx.coroutines.launch
@@ -111,11 +107,7 @@ fun CameraScreen(
     val scope = rememberCoroutineScope()
 
     val settings by vm.settings.collectAsStateWithLifecycle()
-    val stamp by vm.stampData.collectAsStateWithLifecycle()
-    val mapBitmap by vm.mapBitmap.collectAsStateWithLifecycle()
     val records by vm.records.collectAsStateWithLifecycle()
-    val logo by vm.logo.collectAsStateWithLifecycle()
-    val activeLogo = logo.takeIf { settings.useLogo }
     val stampAtTop = settings.stampPosition == StampPosition.TOP
     val pickLogo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
@@ -304,23 +296,7 @@ fun CameraScreen(
             Box(modifier = Modifier.aspectRatio(settings.aspectRatio.portraitRatio)) {
                 CameraPreview(previewView, controller)
                 if (settings.gridEnabled) GridOverlay()
-                BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val widthPx = constraints.maxWidth
-                    if (widthPx > 0) {
-                        val options = settings.toStampOptions()
-                        val bitmap = remember(stamp, options, mapBitmap, activeLogo, widthPx) {
-                            StampRenderer.render(widthPx, stamp, options, mapBitmap, logo = activeLogo)
-                        }
-                        Image(
-                            bitmap = bitmap.asImageBitmap(),
-                            contentDescription = "Location stamp preview",
-                            contentScale = ContentScale.FillWidth,
-                            modifier = Modifier
-                                .align(if (stampAtTop) Alignment.TopCenter else Alignment.BottomCenter)
-                                .fillMaxWidth(),
-                        )
-                    }
-                }
+                StampOverlay(vm, settings)
                 if (recording) {
                     Row(
                         modifier = Modifier
@@ -440,7 +416,7 @@ fun CameraScreen(
         )
         CameraDialog.ADDRESS -> EditAddressDialog(
             settings = settings,
-            current = stamp,
+            current = vm.stampData.value,
             currentAddress = vm.currentAddress(),
             onDismiss = { dialog = null },
             onSave = { transform -> vm.updateSettings(transform); dialog = null },
@@ -451,17 +427,21 @@ fun CameraScreen(
             onDismiss = { dialog = null },
             onSave = { folder, keep -> vm.updateSettings { it.copy(folderName = folder, keepOriginal = keep) }; dialog = null },
         )
-        CameraDialog.TEMPLATE -> TemplateDialog(
-            settings = settings,
-            map = mapBitmap,
-            logo = logo,
-            onDismiss = { dialog = null },
-            onChange = { transform -> vm.updateSettings(transform) },
-            onPickLogo = {
-                pickLogo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            },
-            onRemoveLogo = { vm.removeLogo() },
-        )
+        CameraDialog.TEMPLATE -> {
+            val mapBitmap by vm.mapBitmap.collectAsStateWithLifecycle()
+            val logo by vm.logo.collectAsStateWithLifecycle()
+            TemplateDialog(
+                settings = settings,
+                map = mapBitmap,
+                logo = logo,
+                onDismiss = { dialog = null },
+                onChange = { transform -> vm.updateSettings(transform) },
+                onPickLogo = {
+                    pickLogo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+                onRemoveLogo = { vm.removeLogo() },
+            )
+        }
         null -> Unit
     }
 }
