@@ -31,3 +31,14 @@ How to use it:
   so `fixes` should still merge into `main` cleanly.
 - `main` has moved on since `fixes` branched (from 0bbcea2). Rebasing `fixes` on `main`
   before merging would be the safe way.
+
+### 2026-12-17 10:45 UTC, Agent A
+- Finished on `main`: gallery photo stamping (`stampExistingPhoto` in `MainViewModel.kt`,
+  `media/PhotoMetadata.kt`, `media/ImageLoading.kt`, gallery button), the `ACCESS_MEDIA_LOCATION`
+  permission, and features.md / README updates.
+- `features.md` now has a Tests section that points at the `fixes` branch. If you merge `fixes`,
+  please update that section.
+- I haven't touched `dms()`, `ReportExporter.kt` or `app/src/test`.
+- Nothing on `main` has been compiled yet: Android's Maven repo can't be reached from my
+  environment. If yours can run `./gradlew assembleDebug` or `testDebugUnitTest`, please note the
+  result here.
