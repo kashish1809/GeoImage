@@ -382,7 +382,7 @@ fun CameraScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TopIcon(if (settings.gridEnabled) Icons.Filled.GridOn else Icons.Filled.GridOff, "Grid") {
+            TopIcon(if (settings.gridEnabled) Icons.Filled.GridOn else Icons.Filled.GridOff, if (settings.gridEnabled) "Grid on" else "Grid off") {
                 vm.updateSettings { it.copy(gridEnabled = !it.gridEnabled) }
             }
             TopIcon(
@@ -391,7 +391,11 @@ fun CameraScreen(
                     FlashOption.ON -> Icons.Filled.FlashOn
                     FlashOption.AUTO -> Icons.Filled.FlashAuto
                 },
-                "Flash",
+                when (settings.flashMode) {
+                    FlashOption.OFF -> "Flash off"
+                    FlashOption.ON -> "Flash on"
+                    FlashOption.AUTO -> "Flash automatic"
+                },
                 enabled = hasFlash,
             ) {
                 vm.updateSettings {
@@ -409,7 +413,7 @@ fun CameraScreen(
                     TimerOption.THREE -> Icons.Filled.Timer3
                     TimerOption.TEN -> Icons.Filled.Timer10
                 },
-                "Self-timer",
+                if (settings.timer == TimerOption.OFF) "Self-timer off" else "Self-timer ${settings.timer.seconds} seconds",
                 enabled = !videoMode,
             ) {
                 vm.updateSettings { it.copy(timer = it.timer.next()) }
