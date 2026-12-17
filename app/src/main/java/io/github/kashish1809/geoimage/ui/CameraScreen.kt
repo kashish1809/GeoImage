@@ -41,6 +41,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -314,8 +316,28 @@ fun CameraScreen(
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     var topBarHeightPx by remember { mutableIntStateOf(0) }
     val tallFrame = settings.aspectRatio == AspectOption.RATIO_16_9
-    // Messages at the top of the picture move down out from under the top bar at 16:9.
-    val underTopBar = if (tallFrame) with(LocalDensity.current) { topBarHeightPx.toDp() } else 0.dp
+    // At 16:9 the picture starts at the very top of the screen, behind the status bar and the top
+    // bar, so it ends higher up and the stamp at its bottom clears the mode names.
+    val statusBarPx = WindowInsets.statusBars.getTop(LocalDensity.current)
+    val frameShiftPx = if (tallFrame) topBarHeightPx + statusBarPx else 0
+    // Messages at the top of the picture move down out from under those bars.
+    val underTopBar = with(LocalDensity.current) { frameShiftPx.toDp() }
+    // Held upright at 16:9, the zoom buttons stand in a column on the right, off the stamp.
+    val sideZoom = tallFrame && (uiRotation == 0 || uiRotation == 180)
+    val zoomChips: @Composable (Boolean) -> Unit = { column ->
+        val levels = zoomLevels(minZoom, maxZoom)
+        val nearest = levels.minByOrNull { kotlin.math.abs(it - zoom) } ?: 1f
+        // In the column the biggest zoom goes on top, like a ruler.
+        (if (column) levels.reversed() else levels).forEach { level ->
+            val selected = level == nearest
+            RoundChip(if (selected) zoomLabel(zoom) else zoomLabel(level), selected, iconAngle, column) {
+                zoom = controller.setZoom(level)
+            }
+        }
+        if (exposureRange != null) {
+            RoundChip("±", selected = showExposure || exposureIndex != 0, angle = iconAngle, column = column) { showExposure = !showExposure }
+        }
+    }
     LaunchedEffect(recording) { if (recording) menuOpen = false }
 
     fun cycleFlash() {
@@ -469,10 +491,10 @@ fun CameraScreen(
             contentAlignment = Alignment.Center,
         ) {
             val frame = if (tallFrame) {
-                // 16:9 is taller than the space between the bars, so the picture starts under the
-                // status bar and the bars and buttons sit over it with nothing behind them.
+                // 16:9 is taller than the space between the bars, so the picture starts at the top
+                // of the screen and the bars and buttons sit over it with nothing behind them.
                 Modifier
-                    .offset { IntOffset(0, -topBarHeightPx) }
+                    .offset { IntOffset(0, -frameShiftPx) }
                     .wrapContentHeight(Alignment.Top, unbounded = true)
                     .fillMaxWidth()
                     .aspectRatio(settings.aspectRatio.portraitRatio)
@@ -575,6 +597,18 @@ fun CameraScreen(
                     )
                 }
             }
+            if (sideZoom) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 8.dp)
+                        .background(Color(0x55000000), RoundedCornerShape(26.dp))
+                        .padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    zoomChips(true)
+                }
+            }
             if (menuOpen) {
                 // A tap anywhere outside the menu closes it.
                 Box(
@@ -650,23 +684,15 @@ fun CameraScreen(
         }
 
         // ---------------------------------------------------------------- zoom
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val levels = zoomLevels(minZoom, maxZoom)
-            val nearest = levels.minByOrNull { kotlin.math.abs(it - zoom) } ?: 1f
-            levels.forEach { level ->
-                val selected = level == nearest
-                RoundChip(if (selected) zoomLabel(zoom) else zoomLabel(level), selected, iconAngle) {
-                    zoom = controller.setZoom(level)
-                }
-            }
-            if (exposureRange != null) {
-                RoundChip("±", selected = showExposure || exposureIndex != 0, angle = iconAngle) { showExposure = !showExposure }
+        if (!sideZoom) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                zoomChips(false)
             }
         }
 
@@ -861,10 +887,10 @@ private val OverPicture = TextStyle(shadow = Shadow(Color(0x99000000), Offset(0f
 
 /** A zoom level or the exposure button. The selected one has a thin ring. */
 @Composable
-private fun RoundChip(label: String, selected: Boolean, angle: Float = 0f, onClick: () -> Unit) {
+private fun RoundChip(label: String, selected: Boolean, angle: Float = 0f, column: Boolean = false, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .padding(horizontal = 4.dp)
+            .padding(horizontal = 4.dp, vertical = if (column) 2.dp else 0.dp)
             .size(44.dp)
             .clip(CircleShape)
             .border(1.dp, if (selected) Color.White else Color.Transparent, CircleShape)
