@@ -1,5 +1,6 @@
 package io.github.kashish1809.geoimage
 
+import io.github.kashish1809.geoimage.data.MapType
 import io.github.kashish1809.geoimage.map.MapKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -7,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MapKeyTest {
-    private fun key(latitude: Double, longitude: Double) = MapKey.of(latitude, longitude, zoom = 17, satellite = false)
+    private fun key(latitude: Double, longitude: Double) = MapKey.of(latitude, longitude, zoom = 17, type = MapType.STANDARD)
 
     @Test
     fun smallGpsMovementsShareAThumbnail() {
@@ -34,9 +35,16 @@ class MapKeyTest {
 
     @Test
     fun switchingToGoogleOrChangingTheKeyFetchesANewMap() {
-        val osm = MapKey.of(18.9220, 72.8347, 17, satellite = false)
-        val google = MapKey.of(18.9220, 72.8347, 17, satellite = false, googleKey = "key-one")
+        val osm = MapKey.of(18.9220, 72.8347, 17, type = MapType.STANDARD)
+        val google = MapKey.of(18.9220, 72.8347, 17, type = MapType.STANDARD, googleKey = "key-one")
         assertFalse(osm == google)
-        assertFalse(google == MapKey.of(18.9220, 72.8347, 17, satellite = false, googleKey = "key-two"))
+        assertFalse(google == MapKey.of(18.9220, 72.8347, 17, type = MapType.STANDARD, googleKey = "key-two"))
+    }
+
+    @Test
+    fun aNewMapTypeMeansANewMap() {
+        val road = MapKey.of(18.9220, 72.8347, 17, type = MapType.STANDARD)
+        assertFalse(road == MapKey.of(18.9220, 72.8347, 17, type = MapType.TERRAIN))
+        assertEquals(road, MapKey.of(18.9220, 72.8347, 17, type = MapType.STANDARD))
     }
 }

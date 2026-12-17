@@ -1,5 +1,6 @@
 package io.github.kashish1809.geoimage.map
 
+import io.github.kashish1809.geoimage.data.MapType
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
@@ -11,7 +12,7 @@ data class MapKey(
     private val latSteps: Long,
     private val lngSteps: Long,
     val zoom: Int,
-    val satellite: Boolean,
+    val type: MapType,
     /** Null for OpenStreetMap; otherwise the Google key, so a new key fetches a new map. */
     val googleKey: String? = null,
 ) {
@@ -26,11 +27,11 @@ data class MapKey(
         private const val STEPS_PER_DEGREE = 1e4
         private const val FAR_STEPS = 15L
 
-        fun of(latitude: Double, longitude: Double, zoom: Int, satellite: Boolean, googleKey: String? = null) = MapKey(
+        fun of(latitude: Double, longitude: Double, zoom: Int, type: MapType, googleKey: String? = null) = MapKey(
             (latitude * STEPS_PER_DEGREE).roundToLong(),
             (longitude * STEPS_PER_DEGREE).roundToLong(),
             zoom,
-            satellite,
+            type,
             googleKey,
         )
     }

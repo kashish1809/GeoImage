@@ -11,6 +11,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import io.github.kashish1809.geoimage.BuildConfig
+import io.github.kashish1809.geoimage.data.MapType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -31,27 +32,42 @@ import kotlin.math.tan
 class MapThumbnailProvider(context: Context) {
     private val cacheDir = File(context.applicationContext.cacheDir, "tiles").apply { mkdirs() }
 
-    /** A tile server: URL template with {z}/{x}/{y}, credit line, and a cache file prefix. */
-    private class TileSource(val urlTemplate: String, val attribution: String, val cachePrefix: String)
+    /**
+     * A tile server: URL template with {z}/{x}/{y}, credit line, cache file prefix, the closest
+     * zoom it has, and whether its tiles are turned grey to match the app's black and white look.
+     */
+    private class TileSource(
+        val urlTemplate: String,
+        val attribution: String,
+        val cachePrefix: String,
+        val maxZoom: Int = 19,
+        val grey: Boolean = false,
+    )
 
-    private val standard = TileSource(BuildConfig.TILE_URL_TEMPLATE, BuildConfig.TILE_ATTRIBUTION, "")
+    private val standard = TileSource(BuildConfig.TILE_URL_TEMPLATE, BuildConfig.TILE_ATTRIBUTION, "", grey = true)
     private val satellite = TileSource(BuildConfig.SATELLITE_TILE_URL_TEMPLATE, BuildConfig.SATELLITE_ATTRIBUTION, "sat_")
+    private val terrain = TileSource(BuildConfig.TERRAIN_TILE_URL_TEMPLATE, BuildConfig.TERRAIN_ATTRIBUTION, "topo_", maxZoom = 17)
 
     suspend fun thumbnail(
         latitude: Double,
         longitude: Double,
         zoom: Int,
         sizePx: Int = 320,
-        useSatellite: Boolean = false,
+        type: MapType = MapType.STANDARD,
         googleKey: String? = null,
     ): Bitmap? = withContext(Dispatchers.IO) {
         if (!googleKey.isNullOrBlank()) {
             return@withContext runCatching {
-                google(googleKey, latitude, longitude, zoom.coerceIn(3, 19), sizePx, useSatellite)
+                google(googleKey, latitude, longitude, zoom.coerceIn(3, 19), sizePx, type)
             }.getOrNull()
         }
-        val source = if (useSatellite && satelliteAvailable) satellite else standard
-        runCatching { build(source, latitude, longitude, zoom.coerceIn(3, 19), sizePx) }.getOrNull()
+        val source = when (type) {
+            MapType.TERRAIN -> terrain
+            // Without Google there are no road names to lay over the photos, so Hybrid is satellite.
+            MapType.SATELLITE, MapType.HYBRID -> if (satelliteAvailable) satellite else standard
+            MapType.STANDARD -> standard
+        }
+        runCatching { build(source, latitude, longitude, zoom.coerceIn(3, source.maxZoom), sizePx) }.getOrNull()
     }
 
     /**
@@ -59,7 +75,7 @@ class MapThumbnailProvider(context: Context) {
      * own explanation when it doesn't.
      */
     suspend fun checkGoogleKey(key: String): String? = withContext(Dispatchers.IO) {
-        val connection = (URL(googleUrl(key, 28.6139, 77.2090, 12, 64, satellite = false)).openConnection() as HttpURLConnection)
+        val connection = (URL(googleUrl(key, 28.6139, 77.2090, 12, 64, MapType.STANDARD)).openConnection() as HttpURLConnection)
             .apply {
                 connectTimeout = 8_000
                 readTimeout = 8_000
@@ -81,11 +97,11 @@ class MapThumbnailProvider(context: Context) {
     /**
      * One map picture from Google's Maps Static API, with Google's own red pin. Not cached on disk.
      */
-    private fun google(key: String, lat: Double, lng: Double, zoom: Int, size: Int, satellite: Boolean): Bitmap? {
+    private fun google(key: String, lat: Double, lng: Double, zoom: Int, size: Int, type: MapType): Bitmap? {
         // The free size limit is 640 px; Google scales it up 2x when asked.
         val scale = if (size > 640) 2 else 1
         val request = (size / scale).coerceIn(64, 640)
-        val connection = (URL(googleUrl(key, lat, lng, zoom, request, satellite, scale)).openConnection() as HttpURLConnection)
+        val connection = (URL(googleUrl(key, lat, lng, zoom, request, type, scale)).openConnection() as HttpURLConnection)
             .apply {
                 connectTimeout = 8_000
                 readTimeout = 8_000
@@ -110,7 +126,7 @@ class MapThumbnailProvider(context: Context) {
         lng: Double,
         zoom: Int,
         size: Int,
-        satellite: Boolean,
+        type: MapType,
         scale: Int = 1,
     ): String {
         val center = String.format(Locale.US, "%.6f,%.6f", lat, lng)
@@ -119,13 +135,13 @@ class MapThumbnailProvider(context: Context) {
             "zoom=$zoom",
             "size=${size}x$size",
             "scale=$scale",
-            "maptype=${if (satellite) "satellite" else "roadmap"}",
+            "maptype=${type.googleName}",
             "markers=" + enc("color:red|$center"),
             "language=" + enc(Locale.getDefault().toLanguageTag()),
             "key=" + enc(key.trim()),
         )
-        // Grey roads to match the app's black and white look. Satellite photos stay as they are.
-        if (!satellite) parts += "style=" + enc("saturation:-100")
+        // Grey roads to match the app's black and white look. The other types keep their colours.
+        if (type == MapType.STANDARD) parts += "style=" + enc("saturation:-100")
         return "https://maps.googleapis.com/maps/api/staticmap?" + parts.joinToString("&")
     }
 
@@ -156,8 +172,8 @@ class MapThumbnailProvider(context: Context) {
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         canvas.drawColor(Color.rgb(226, 226, 226))
-        val grey = Paint().apply {
-            colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+        val tilePaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+            if (source.grey) colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
         }
         var drewAny = false
         for (ty in firstY..lastY) {
@@ -169,7 +185,7 @@ class MapThumbnailProvider(context: Context) {
                     tile,
                     (tx * tileSize - left).toFloat(),
                     (ty * tileSize - top).toFloat(),
-                    grey
+                    tilePaint
                 )
                 tile.recycle()
                 drewAny = true
@@ -251,7 +267,10 @@ class MapThumbnailProvider(context: Context) {
         val satelliteAvailable: Boolean get() = BuildConfig.SATELLITE_TILE_URL_TEMPLATE.isNotBlank()
 
         /** The credit the map provider asks for. The stamp draws it over the map. */
-        fun credit(satellite: Boolean): String =
-            if (satellite && satelliteAvailable) BuildConfig.SATELLITE_ATTRIBUTION else BuildConfig.TILE_ATTRIBUTION
+        fun credit(type: MapType): String = when {
+            type == MapType.TERRAIN -> BuildConfig.TERRAIN_ATTRIBUTION
+            (type == MapType.SATELLITE || type == MapType.HYBRID) && satelliteAvailable -> BuildConfig.SATELLITE_ATTRIBUTION
+            else -> BuildConfig.TILE_ATTRIBUTION
+        }
     }
 }

@@ -91,9 +91,12 @@ enum class AppBackground(val label: String, val argb: Long) {
     FOREST("Deep green", 0xFF0F1F17),
 }
 
-enum class MapType(val label: String) {
-    STANDARD("Standard"),
-    SATELLITE("Satellite"),
+/** The kind of map on the stamp. [googleName] is the maptype Google's Static Maps API takes. */
+enum class MapType(val label: String, val googleName: String) {
+    STANDARD("Road", "roadmap"),
+    SATELLITE("Satellite", "satellite"),
+    TERRAIN("Terrain", "terrain"),
+    HYBRID("Hybrid", "hybrid"),
 }
 
 data class AppSettings(
@@ -153,10 +156,18 @@ data class AppSettings(
     /** True when Google Maps is picked and a key has been entered. */
     val usesGoogle: Boolean get() = mapSource == MapSource.GOOGLE && googleApiKey.isNotBlank()
 
-    /** Satellite works with Google, or with OpenStreetMap when a satellite tile server is set. */
-    val satelliteAvailable: Boolean get() = usesGoogle || MapThumbnailProvider.satelliteAvailable
+    /**
+     * Road and terrain maps work everywhere. Satellite needs Google, or a satellite tile server set
+     * in gradle.properties. Hybrid (satellite with road names) needs Google.
+     */
+    fun mapTypeAvailable(type: MapType): Boolean = when (type) {
+        MapType.STANDARD, MapType.TERRAIN -> true
+        MapType.SATELLITE -> usesGoogle || MapThumbnailProvider.satelliteAvailable
+        MapType.HYBRID -> usesGoogle
+    }
 
-    val satelliteMap: Boolean get() = mapType == MapType.SATELLITE && satelliteAvailable
+    /** The chosen map type, or the road map when the chosen one can't be drawn right now. */
+    val mapTypeInUse: MapType get() = mapType.takeIf { mapTypeAvailable(it) } ?: MapType.STANDARD
 
     /** The Google key to use for maps and addresses, or null for OpenStreetMap and the phone. */
     val googleKeyInUse: String? get() = googleApiKey.trim().takeIf { usesGoogle }
@@ -175,7 +186,7 @@ data class AppSettings(
         textSize = stampTextSize,
         textColor = stampTextColor,
         background = stampBackground,
-        mapCredit = if (usesGoogle) MapThumbnailProvider.GOOGLE_CREDIT else MapThumbnailProvider.credit(satelliteMap),
+        mapCredit = if (usesGoogle) MapThumbnailProvider.GOOGLE_CREDIT else MapThumbnailProvider.credit(mapTypeInUse),
         reportLabel = reportLabel,
         reportColor = reportColor,
     )

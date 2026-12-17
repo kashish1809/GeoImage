@@ -157,7 +157,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (key == null || mapShown?.isFarFrom(key) == true) _mapBitmap.value = null
                     // Null when the tiles can't be loaded. The stamp then shows a placeholder.
                     _mapBitmap.value = key?.let {
-                        mapProvider.thumbnail(it.latitude, it.longitude, it.zoom, useSatellite = it.satellite, googleKey = it.googleKey)
+                        mapProvider.thumbnail(it.latitude, it.longitude, it.zoom, type = it.type, googleKey = it.googleKey)
                     }
                     mapShown = key.takeIf { _mapBitmap.value != null }
                     if (key != null && _mapBitmap.value == null) retryMapLater()
@@ -271,7 +271,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val lat = if (s.manualEnabled && s.manualLat != null) s.manualLat else loc?.latitude
         val lng = if (s.manualEnabled && s.manualLng != null) s.manualLng else loc?.longitude
         if (lat == null || lng == null) return null
-        return MapKey.of(lat, lng, s.mapZoom, s.satelliteMap, s.googleKeyInUse)
+        return MapKey.of(lat, lng, s.mapZoom, s.mapTypeInUse, s.googleKeyInUse)
     }
 
     /** Current fix as text for the Edit Address dialog. */
@@ -448,7 +448,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             else -> null
         }
         val map = if (s.showMap && lat != null && lng != null) {
-            mapProvider.thumbnail(lat, lng, s.mapZoom, useSatellite = s.satelliteMap, googleKey = s.googleKeyInUse)
+            mapProvider.thumbnail(lat, lng, s.mapZoom, type = s.mapTypeInUse, googleKey = s.googleKeyInUse)
         } else {
             null
         }
