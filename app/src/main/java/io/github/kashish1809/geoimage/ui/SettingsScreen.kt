@@ -62,6 +62,9 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenHelp: () -> Unit
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp)
         ) {
+            Section("Theme")
+            ThemeSettings(s, vm)
+
             Section("Date format")
             DateFormatOption.entries.forEach { option ->
                 RadioRow(option.label, s.dateFormat == option) { vm.updateSettings { it.copy(dateFormat = option) } }
