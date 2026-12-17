@@ -145,7 +145,7 @@ private fun ReportRow(record: CaptureRecord, onClick: () -> Unit) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    (if (record.type == MediaType.VIDEO) "Video · " else "Photo · ") + record.title,
+                    (if (record.type == MediaType.VIDEO) "Video · " else "Photo · ") + record.placeLabel,
                     style = MaterialTheme.typography.titleSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

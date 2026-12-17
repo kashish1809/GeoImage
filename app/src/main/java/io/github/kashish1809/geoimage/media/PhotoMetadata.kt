@@ -25,7 +25,7 @@ object PhotoMetadataReader {
 
     fun read(context: Context, uri: Uri): PhotoMetadata {
         val exif = openOriginal(context, uri)?.use { ExifInterface(it) }
-        val latLong = exif?.latLong
+        val position = usablePosition(exif?.latLong)
         val offset = parseOffsetMinutes(
             exif?.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL)
                 ?: exif?.getAttribute(ExifInterface.TAG_OFFSET_TIME)
@@ -36,8 +36,8 @@ object PhotoMetadataReader {
             offset,
         )
         return PhotoMetadata(
-            latitude = latLong?.getOrNull(0)?.takeIf { latLong.size == 2 },
-            longitude = latLong?.getOrNull(1)?.takeIf { latLong.size == 2 },
+            latitude = position?.first,
+            longitude = position?.second,
             takenAt = taken,
             offsetMinutes = offset,
             orientation = exif?.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
@@ -55,6 +55,18 @@ object PhotoMetadataReader {
             runCatching { resolver.openInputStream(MediaStore.setRequireOriginal(uri)) }.getOrNull()?.let { return it }
         }
         return runCatching { resolver.openInputStream(uri) }.getOrNull()
+    }
+
+    /**
+     * The photo's position, or null when it has none. Exactly 0, 0 means the GPS was blanked out
+     * or never had a fix, not a photo taken in the Gulf of Guinea.
+     */
+    fun usablePosition(latLong: DoubleArray?): Pair<Double, Double>? {
+        if (latLong == null || latLong.size != 2) return null
+        val (latitude, longitude) = latLong
+        if (latitude == 0.0 && longitude == 0.0) return null
+        if (latitude !in -90.0..90.0 || longitude !in -180.0..180.0) return null
+        return latitude to longitude
     }
 
     /** "+05:30" -> 330, "-04:00" -> -240. Null when missing or malformed. */

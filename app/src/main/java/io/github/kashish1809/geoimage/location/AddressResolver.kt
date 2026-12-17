@@ -27,6 +27,8 @@ class AddressResolver(context: Context) {
         Regex("^[23456789CFGHJMPQRVWX]{2,8}\\+[23456789CFGHJMPQRVWX]{0,3},?\\s*", RegexOption.IGNORE_CASE)
 
     suspend fun resolve(latitude: Double, longitude: Double): ResolvedAddress? {
+        // The geocoder throws on coordinates that can't exist, which a damaged photo can contain.
+        if (latitude !in -90.0..90.0 || longitude !in -180.0..180.0) return null
         if (!Geocoder.isPresent()) return null
         val geocoder = Geocoder(appContext, Locale.getDefault())
         val address = withTimeoutOrNull(10_000L) {

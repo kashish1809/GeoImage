@@ -146,7 +146,7 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
                     ) {
                         AsyncImage(
                             model = record.uri,
-                            contentDescription = record.title,
+                            contentDescription = record.placeLabel,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -178,7 +178,7 @@ fun ViewerScreen(vm: MainViewModel, recordId: Long, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(record?.title ?: "") },
+                title = { Text(record?.placeLabel.orEmpty()) },
                 navigationIcon = { BackButton(onBack) },
                 actions = {
                     if (record != null) {
@@ -186,7 +186,7 @@ fun ViewerScreen(vm: MainViewModel, recordId: Long, onBack: () -> Unit) {
                             Icon(Icons.Filled.Share, contentDescription = "Share")
                         }
                         if (record.latitude != null && record.longitude != null) {
-                            IconButton(onClick = { openInMaps(context, record.latitude, record.longitude, record.title) }) {
+                            IconButton(onClick = { openInMaps(context, record.latitude, record.longitude, record.placeLabel) }) {
                                 Icon(Icons.Filled.Map, contentDescription = "Show on map")
                             }
                         }
@@ -217,7 +217,7 @@ fun ViewerScreen(vm: MainViewModel, recordId: Long, onBack: () -> Unit) {
             ) {
                 AsyncImage(
                     model = record.uri,
-                    contentDescription = record.title,
+                    contentDescription = record.placeLabel,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxSize(),
                 )

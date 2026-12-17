@@ -15,23 +15,27 @@ import kotlin.math.roundToLong
 
 object StampFormatter {
 
+    /**
+     * Stamp text for right now. Set [forFile] when it is written into a photo, where words like
+     * "Waiting for GPS" would stay for good.
+     */
     fun build(
         s: AppSettings,
         location: Location?,
         address: ResolvedAddress?,
         now: Long,
         heading: Float? = null,
+        forFile: Boolean = false,
     ): StampData {
         val manual = s.manualEnabled
         val lat = if (manual && s.manualLat != null) s.manualLat else location?.latitude
         val lng = if (manual && s.manualLng != null) s.manualLng else location?.longitude
         val hasCoords = lat != null && lng != null
 
-        val title = when {
-            manual -> s.manualTitle.ifBlank { "Custom location" }
-            address != null && address.title.isNotBlank() -> address.title
-            hasCoords -> "Locating address…"
-            else -> "Waiting for GPS…"
+        val title = if (manual) {
+            s.manualTitle.ifBlank { "Custom location" }
+        } else {
+            placeTitle(address, hasCoords, forFile)
         }
         val addressText = if (manual) s.manualAddress else address?.fullAddress.orEmpty()
 
@@ -45,7 +49,7 @@ object StampFormatter {
             note = s.note,
             latitude = lat,
             longitude = lng,
-            waitingForLocation = !hasCoords,
+            waitingForLocation = !hasCoords && !forFile,
             details = if (manual) "" else formatDetails(
                 altitude = location?.takeIf { s.showAltitude && it.hasAltitude() }?.altitude,
                 accuracyMeters = location?.takeIf { s.showAccuracy && it.hasAccuracy() }?.accuracy,
@@ -67,6 +71,16 @@ object StampFormatter {
         val points = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
         val point = points[Math.round(d / 45f) % 8]
         return "Facing $d° $point"
+    }
+
+    /** The place name for the log and the photo's description, or "" when it isn't known. */
+    fun placeName(s: AppSettings, address: ResolvedAddress?): String =
+        if (s.manualEnabled) s.manualTitle else address?.title.orEmpty()
+
+    internal fun placeTitle(address: ResolvedAddress?, hasCoords: Boolean, forFile: Boolean): String = when {
+        address != null && address.title.isNotBlank() -> address.title
+        hasCoords -> if (forFile) "Address not available" else "Locating address…"
+        else -> if (forFile) "Location not available" else "Waiting for GPS…"
     }
 
     /**

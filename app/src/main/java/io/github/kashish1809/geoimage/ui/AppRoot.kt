@@ -37,8 +37,10 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.kashish1809.geoimage.MainViewModel
+import kotlinx.coroutines.delay
 
 sealed interface Screen {
     data object Camera : Screen
@@ -76,18 +78,29 @@ fun GeoImageRoot(vm: MainViewModel = viewModel()) {
         if (context.hasLocationPermission()) vm.startLocationUpdates()
     }
 
-    // GPS runs only while the app is on screen.
+    // GPS runs only while the app is on screen, and camera access is checked again on return.
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> if (context.hasLocationPermission()) vm.startLocationUpdates()
                 Lifecycle.Event.ON_STOP -> vm.stopLocationUpdates()
+                // Camera access may have just been allowed in the phone's settings.
+                Lifecycle.Event.ON_RESUME -> cameraGranted = context.hasPermission(Manifest.permission.CAMERA)
                 else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                vm.checkLocation()
+                delay(2_000L)
+            }
+        }
     }
 
     LaunchedEffect(Unit) {

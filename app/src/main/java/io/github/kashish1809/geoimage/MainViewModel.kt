@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.location.Location
 import android.net.Uri
+import android.os.SystemClock
 import androidx.camera.video.OutputOptions
 import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.AndroidViewModel
@@ -15,10 +16,13 @@ import io.github.kashish1809.geoimage.data.MapType
 import io.github.kashish1809.geoimage.data.MediaType
 import io.github.kashish1809.geoimage.data.RecordStore
 import io.github.kashish1809.geoimage.data.SettingsRepository
+import io.github.kashish1809.geoimage.location.AddressPolicy
 import io.github.kashish1809.geoimage.location.AddressResolver
 import io.github.kashish1809.geoimage.location.HeadingTracker
+import io.github.kashish1809.geoimage.location.LocationFreshness
 import io.github.kashish1809.geoimage.location.LocationTracker
 import io.github.kashish1809.geoimage.location.ResolvedAddress
+import io.github.kashish1809.geoimage.map.MapKey
 import io.github.kashish1809.geoimage.map.MapThumbnailProvider
 import io.github.kashish1809.geoimage.media.GeoTag
 import io.github.kashish1809.geoimage.media.ImageLoading
@@ -31,6 +35,7 @@ import io.github.kashish1809.geoimage.stamp.StampOptions
 import io.github.kashish1809.geoimage.stamp.StampRenderer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -43,8 +48,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
-import kotlin.math.roundToLong
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -90,7 +95,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var headingJob: Job? = null
     private var inForeground = false
     private var geocodeJob: Job? = null
-    private var lastGeocoded: Location? = null
+
+    /** Where the current address was looked up. */
+    private var addressFrom: Location? = null
+    private var lastLookupAt: Long? = null
+
+    /** When the newest fix was measured, on the boot clock. */
+    private var lastFixNanos: Long? = null
+
+    /** Counts up to load the map again after it failed. */
+    private val mapAttempt = MutableStateFlow(0)
+    private var mapRetryJob: Job? = null
+
+    /** What the current map shows. */
+    private var mapShown: MapKey? = null
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -108,12 +126,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             settings.map { it.showHeading }.distinctUntilChanged().collect { syncHeading() }
         }
         viewModelScope.launch {
-            combine(settings, _location) { s, loc -> mapKey(s, loc) }
+            combine(settings, _location, mapAttempt) { s, loc, attempt -> mapKey(s, loc) to attempt }
                 .distinctUntilChanged()
-                .collect { key ->
-                    if (key == null) return@collect
-                    val bitmap = mapProvider.thumbnail(key.lat / 1e4, key.lng / 1e4, key.zoom, useSatellite = key.satellite)
-                    if (bitmap != null) _mapBitmap.value = bitmap
+                .collect { (key, _) ->
+                    // A slow download must not leave the last place's map next to the new coordinates.
+                    if (key == null || mapShown?.isFarFrom(key) == true) _mapBitmap.value = null
+                    // Null when the tiles can't be loaded. The stamp then shows a placeholder.
+                    _mapBitmap.value = key?.let {
+                        mapProvider.thumbnail(it.latitude, it.longitude, it.zoom, useSatellite = it.satellite)
+                    }
+                    mapShown = key.takeIf { _mapBitmap.value != null }
+                    if (key != null && _mapBitmap.value == null) retryMapLater()
                 }
         }
     }
@@ -136,8 +159,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             tracker.updates()
                 .catch { /* permission revoked or provider unavailable */ }
                 .collect { loc ->
-                    _location.value = loc
-                    maybeGeocode(loc)
+                    lastFixNanos = loc.elapsedRealtimeNanos
+                    // Skip GPS jitter under a metre, so the stamp isn't redrawn for nothing.
+                    val shown = _location.value
+                    if (shown == null || shown.distanceTo(loc) >= MIN_MOVE_M) _location.value = loc
+                    updateAddress(loc)
                 }
         }
     }
@@ -158,26 +184,53 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun maybeGeocode(loc: Location) {
-        val last = lastGeocoded
-        if (last != null && last.distanceTo(loc) < 30f && _address.value != null) return
+    /**
+     * Call every few seconds while the app is on screen. Goes back to "Waiting for GPS" once fixes
+     * stop arriving, for example when location is switched off.
+     */
+    fun checkLocation() {
+        val fix = lastFixNanos ?: return
+        if (!LocationFreshness.isLost(fix, SystemClock.elapsedRealtimeNanos())) return
+        lastFixNanos = null
+        _location.value = null
+        _address.value = null
+        addressFrom = null
+    }
+
+    private fun updateAddress(loc: Location) {
+        var moved = addressFrom?.distanceTo(loc)
+        if (AddressPolicy.isWrong(moved)) {
+            _address.value = null
+            addressFrom = null
+            moved = null
+        }
+        if (!AddressPolicy.needsLookup(moved)) return
         if (geocodeJob?.isActive == true) return
-        lastGeocoded = loc
+        val now = SystemClock.elapsedRealtime()
+        if (!AddressPolicy.mayLookUp(now, lastLookupAt)) return
+        lastLookupAt = now
         geocodeJob = viewModelScope.launch {
-            resolver.resolve(loc.latitude, loc.longitude)?.let { _address.value = it }
+            val address = resolver.resolve(loc.latitude, loc.longitude) ?: return@launch
+            _address.value = address
+            addressFrom = loc
         }
     }
 
-    private data class MapKey(val lat: Long, val lng: Long, val zoom: Int, val satellite: Boolean)
+    private fun retryMapLater() {
+        if (mapRetryJob?.isActive == true) return
+        mapRetryJob = viewModelScope.launch {
+            delay(MAP_RETRY_MS)
+            mapAttempt.value += 1
+        }
+    }
 
-    /** Rounded to ~10 m so the map is not re-fetched for tiny GPS jitter. */
     private fun mapKey(s: AppSettings, loc: Location?): MapKey? {
         if (!s.showMap) return null
         val lat = if (s.manualEnabled && s.manualLat != null) s.manualLat else loc?.latitude
         val lng = if (s.manualEnabled && s.manualLng != null) s.manualLng else loc?.longitude
         if (lat == null || lng == null) return null
         val satellite = s.mapType == MapType.SATELLITE && MapThumbnailProvider.satelliteAvailable
-        return MapKey((lat * 1e4).roundToLong(), (lng * 1e4).roundToLong(), s.mapZoom, satellite)
+        return MapKey.of(lat, lng, s.mapZoom, satellite)
     }
 
     /** Current fix as text for the Edit Address dialog. */
@@ -233,13 +286,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return bitmap
     }
 
-    private fun geoTag(s: AppSettings, data: StampData): GeoTag {
+    private fun geoTag(s: AppSettings, data: StampData, place: String, loc: Location?): GeoTag {
         val manualCoords = s.manualEnabled && s.manualLat != null && s.manualLng != null
         return GeoTag(
             latitude = data.latitude,
             longitude = data.longitude,
-            altitude = if (manualCoords) null else _location.value?.takeIf { it.hasAltitude() }?.altitude,
-            description = listOf(data.title, data.address).filter { it.isNotBlank() }.joinToString(", "),
+            altitude = if (manualCoords) null else loc?.takeIf { it.hasAltitude() }?.altitude,
+            description = listOf(place, data.address).filter { it.isNotBlank() }.joinToString(", "),
             note = data.note,
             heading = if (s.showHeading) _heading.value else null,
         )
@@ -247,13 +300,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------------ capture
 
-    /** Stamps and saves a photo, and logs it. */
-    suspend fun savePhoto(raw: Bitmap): CaptureRecord = withContext(Dispatchers.Default) {
-        val app = getApplication<Application>()
+    /** The address for [loc]: the one already on the stamp, or a quick lookup if there isn't one yet. */
+    private suspend fun addressFor(loc: Location?): ResolvedAddress? {
+        if (loc == null) return null
+        val known = _address.value
+        if (known != null && !AddressPolicy.isWrong(addressFrom?.distanceTo(loc))) return known
+        // Runs on its own so that a slow network can't hold the photo up for longer than the limit.
+        val lookup = viewModelScope.async { resolver.resolve(loc.latitude, loc.longitude) }
+        return withTimeoutOrNull(ADDRESS_WAIT_MS) { lookup.await() }
+    }
+
+    /** Stamps and saves a photo taken just now, and logs it. */
+    suspend fun savePhoto(raw: Bitmap): CaptureRecord {
         val s = settings.value
-        val data = stampData.value
         val now = System.currentTimeMillis()
-        val geo = geoTag(s, data)
+        val loc = _location.value
+        val address = if (s.manualEnabled) null else addressFor(loc)
+        return writePhoto(raw, s, loc, address, now)
+    }
+
+    private suspend fun writePhoto(
+        raw: Bitmap,
+        s: AppSettings,
+        loc: Location?,
+        address: ResolvedAddress?,
+        now: Long,
+    ): CaptureRecord = withContext(Dispatchers.Default) {
+        val app = getApplication<Application>()
+        val data = StampFormatter.build(s, loc, address, now, heading = _heading.value, forFile = true)
+        val place = StampFormatter.placeName(s, address)
+        val geo = geoTag(s, data, place, loc)
         val baseName = "GeoImage_${MediaSaver.fileStamp(now)}"
         if (s.keepOriginal) {
             MediaSaver.savePhoto(app, raw, s.folderName, "${baseName}_original.jpg", geo, now)
@@ -272,7 +348,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             timestamp = now,
             latitude = data.latitude,
             longitude = data.longitude,
-            title = data.title,
+            title = place,
             address = data.address,
             note = data.note,
         )
@@ -348,13 +424,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         record
     }
 
-    private var pendingVideo: Pair<Long, StampData>? = null
+    /** What was known when a recording started. Its address may only arrive while it runs. */
+    private class PendingVideo(val startedAt: Long, val settings: AppSettings, val location: Location?)
+
+    private var pendingVideo: PendingVideo? = null
 
     fun createVideoOutput(): OutputOptions {
         val s = settings.value
         val data = stampData.value
         val now = System.currentTimeMillis()
-        pendingVideo = now to data
+        pendingVideo = PendingVideo(now, s, _location.value)
         val location = if (data.latitude != null && data.longitude != null) {
             Location("geoimage").apply {
                 latitude = data.latitude
@@ -368,16 +447,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun onVideoSaved(outputUri: Uri): CaptureRecord {
         val uri = MediaSaver.finalizeVideoUri(getApplication(), outputUri)
-        val (startedAt, data) = pendingVideo ?: (System.currentTimeMillis() to stampData.value)
+        val video = pendingVideo ?: PendingVideo(System.currentTimeMillis(), settings.value, _location.value)
         pendingVideo = null
+        val s = video.settings
+        val address = if (s.manualEnabled) null else addressFor(video.location)
+        val data = StampFormatter.build(s, video.location, address, video.startedAt, forFile = true)
         val record = CaptureRecord(
-            id = startedAt,
+            id = video.startedAt,
             uri = uri.toString(),
             type = MediaType.VIDEO,
-            timestamp = startedAt,
+            timestamp = video.startedAt,
             latitude = data.latitude,
             longitude = data.longitude,
-            title = data.title,
+            title = StampFormatter.placeName(s, address),
             address = data.address,
             note = data.note,
         )
@@ -407,5 +489,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         /** Picked photos are stamped at up to this many pixels on the long side. */
         const val MAX_PICKED_SIDE = 4096
+
+        const val MAP_RETRY_MS = 10_000L
+
+        /** How long saving a photo may wait for its address. */
+        const val ADDRESS_WAIT_MS = 4_000L
+
+        const val MIN_MOVE_M = 1f
     }
 }
