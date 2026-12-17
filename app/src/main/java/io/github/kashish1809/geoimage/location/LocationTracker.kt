@@ -22,8 +22,6 @@ class LocationTracker(context: Context) {
     fun updates(intervalMs: Long = 2_000L): Flow<Location> = callbackFlow {
         val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, intervalMs)
             .setMinUpdateIntervalMillis(1_000L)
-            // Skip updates for GPS jitter under a metre, so the stamp isn't redrawn for nothing.
-            .setMinUpdateDistanceMeters(1f)
             .build()
         val callback = object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) {

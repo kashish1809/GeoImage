@@ -138,7 +138,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             tracker.updates()
                 .catch { /* permission revoked or provider unavailable */ }
                 .collect { loc ->
-                    _location.value = loc
+                    // Skip GPS jitter under a metre, so the stamp isn't redrawn for nothing.
+                    val shown = _location.value
+                    if (shown == null || shown.distanceTo(loc) >= MIN_MOVE_M) _location.value = loc
                     updateAddress(loc)
                 }
         }
@@ -407,5 +409,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         const val MAX_PICKED_SIDE = 4096
 
         const val MAP_RETRY_MS = 10_000L
+
+        const val MIN_MOVE_M = 1f
     }
 }
