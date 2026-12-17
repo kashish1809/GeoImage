@@ -78,8 +78,8 @@ fun HelpScreen(onBack: () -> Unit) {
             Step(7, "Set a spending alert (optional): in Billing, open Budgets & alerts and make a small budget, so Google emails you if use ever goes up.")
 
             Heading("Use the key in GeoImage")
-            Step(1, "Open Settings, then Map and address.")
-            Step(2, "Pick Google Maps and paste your key.")
+            Step(1, "Open Settings. Under Map, set Map and address from to Google Maps.")
+            Step(2, "Tap Google Maps key and paste your key.")
             Step(3, "Tap Save and check. GeoImage asks Google once and tells you whether the key works.")
             Para(
                 "The key stays on this phone and is left out of backups. To stop using Google, pick " +
@@ -93,8 +93,23 @@ fun HelpScreen(onBack: () -> Unit) {
             Tip("\"API key not valid\"", "Part of the key may be missing. Copy it again from Credentials and paste it.")
             Tip("No map on the stamp", "Google's maps need the internet each time. Without it, the stamp shows the map space empty, and the address comes from the phone's own lookup.")
 
-            Heading("Satellite map")
-            Para("With Google Maps picked, Settings also offers the Satellite map style.")
+            Heading("Map types")
+            Para(
+                "Settings, then Map type, shows a preview of each type. Road and Terrain always work. " +
+                    "Satellite and Hybrid (satellite with roads and names) need Google Maps and your key."
+            )
+
+            Heading("Weather on the stamp")
+            Para(
+                "Turn on Weather in Settings under Stamp to add the temperature, sky, wind and humidity. " +
+                    "It comes from Open-Meteo, needs the internet, and is left off when it is out of date."
+            )
+
+            Heading("Updates")
+            Para(
+                "GeoImage looks for a newer release once a day. When one is out, tap Download, then " +
+                    "open the file to install it. Turn this off, or check now, in Settings under Updates."
+            )
             Spacer(Modifier.height(24.dp))
         }
     }
