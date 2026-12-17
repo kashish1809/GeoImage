@@ -484,6 +484,7 @@ fun CameraScreen(
                 .fillMaxWidth()
                 .padding(vertical = 8.dp),
             horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             val levels = zoomLevels(minZoom, maxZoom)
             val nearest = levels.minByOrNull { kotlin.math.abs(it - zoom) } ?: 1f
