@@ -557,7 +557,7 @@ fun CameraScreen(
                     Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
                 }
             }
-            BottomAction("Edit Address", Modifier.weight(1f), enabled = !recording, onClick = { dialog = CameraDialog.ADDRESS }) {
+            BottomAction("Address", Modifier.weight(1f), enabled = !recording, onClick = { dialog = CameraDialog.ADDRESS }) {
                 Icon(Icons.Outlined.EditLocationAlt, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
             }
             ShutterButton(mode = mode, recording = recording, onClick = { onShutter() })
