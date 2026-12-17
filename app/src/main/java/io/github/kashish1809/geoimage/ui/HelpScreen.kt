@@ -1,0 +1,129 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package io.github.kashish1809.geoimage.ui
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import io.github.kashish1809.geoimage.ui.theme.Muted
+
+/** Where Google's map keys are made. Opened in the phone's browser, never inside the app. */
+private const val GOOGLE_CONSOLE_URL = "https://console.cloud.google.com/google/maps-apis"
+
+/** Help, starting with how to get a Google Maps key and use it in the app. */
+@Composable
+fun HelpScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    Scaffold(
+        topBar = { TopAppBar(title = { Text("Help") }, navigationIcon = { BackButton(onBack) }) }
+    ) { padding ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
+        ) {
+            Heading("OpenStreetMap or Google Maps")
+            Para(
+                "The stamp's map and address can come from OpenStreetMap or from Google Maps. " +
+                    "OpenStreetMap is free and needs nothing from you. Google Maps needs your own key, " +
+                    "which you make once in Google Cloud and paste into GeoImage."
+            )
+            Para(
+                "Google asks for a billing account (a card) before a key works. Each API has a free " +
+                    "amount every month, and taking photos for yourself normally stays within it. " +
+                    "Google's pricing page has the current numbers."
+            )
+
+            Heading("Get a Google Maps key")
+            Step(1, "Open Google Cloud Console in your browser and sign in with your Google account.")
+            OutlinedButton(
+                onClick = {
+                    try {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GOOGLE_CONSOLE_URL)))
+                    } catch (e: ActivityNotFoundException) {
+                        Toast.makeText(context, "No browser found to open the page.", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                modifier = Modifier.padding(start = 28.dp, bottom = 8.dp),
+            ) { Text("Open Google Cloud Console") }
+            Step(2, "Make a project: tap the project picker at the top, then New project. Any name works.")
+            Step(3, "Add billing: open Billing from the menu and link a billing account to the project.")
+            Step(4, "Turn on the two APIs: open APIs & Services, then Library. Search for Maps Static API and tap Enable. Do the same for Geocoding API.")
+            Step(5, "Make the key: in APIs & Services, open Credentials, tap Create credentials, then API key. Copy the key it shows.")
+            Step(6, "Limit the key (recommended): open the key, choose Restrict key under API restrictions, tick Maps Static API and Geocoding API, and save, so the key works only for these two.")
+            Step(7, "Set a spending alert (optional): in Billing, open Budgets & alerts and make a small budget, so Google emails you if use ever goes up.")
+
+            Heading("Use the key in GeoImage")
+            Step(1, "Open Settings, then Map and address.")
+            Step(2, "Pick Google Maps and paste your key.")
+            Step(3, "Tap Save and check. GeoImage asks Google once and tells you whether the key works.")
+            Para(
+                "The key stays on this phone and is left out of backups. To stop using Google, pick " +
+                    "OpenStreetMap again or tap Remove key."
+            )
+
+            Heading("If the key doesn't work")
+            Tip("\"not authorized to use this API\"", "Maps Static API or Geocoding API isn't turned on. Go back to step 4.")
+            Tip("Billing message", "The project has no billing account yet. Go back to step 3.")
+            Tip("Key refused right after making it", "A new key can take a few minutes to start working. Try Save and check again.")
+            Tip("\"API key not valid\"", "Part of the key may be missing. Copy it again from Credentials and paste it.")
+            Tip("No map on the stamp", "Google's maps need the internet each time. Without it, the stamp shows the map space empty, and the address comes from the phone's own lookup.")
+
+            Heading("Satellite map")
+            Para("With Google Maps picked, Settings also offers the Satellite map style.")
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun Heading(text: String) {
+    Spacer(Modifier.height(16.dp))
+    Text(text, style = MaterialTheme.typography.titleMedium)
+    HorizontalDivider(Modifier.padding(vertical = 6.dp))
+}
+
+@Composable
+private fun Para(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
+}
+
+@Composable
+private fun Step(number: Int, text: String) {
+    Row(Modifier.padding(bottom = 8.dp)) {
+        Text("$number.", fontWeight = FontWeight.Bold, modifier = Modifier.width(28.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun Tip(problem: String, fix: String) {
+    Column(Modifier.padding(bottom = 8.dp)) {
+        Text(problem, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+        Text(fix, color = Muted, style = MaterialTheme.typography.bodyMedium)
+    }
+}
