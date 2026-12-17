@@ -29,6 +29,15 @@ enum class AspectOption(val label: String, val portraitRatio: Float) {
 
 enum class FlashOption { OFF, ON, AUTO }
 
+/** Self-timer delay before a photo is taken. */
+enum class TimerOption(val seconds: Int) {
+    OFF(0),
+    THREE(3),
+    TEN(10);
+
+    fun next(): TimerOption = entries[(ordinal + 1) % entries.size]
+}
+
 enum class MapType(val label: String) {
     STANDARD("Standard"),
     SATELLITE("Satellite"),
@@ -65,6 +74,10 @@ data class AppSettings(
     val stampBackground: StampBackground = StampBackground.MEDIUM,
     val useLogo: Boolean = false,
     val mapType: MapType = MapType.STANDARD,
+    val timer: TimerOption = TimerOption.OFF,
+    val volumeShutter: Boolean = true,
+    val showAltitude: Boolean = false,
+    val showAccuracy: Boolean = false,
 ) {
     fun toStampOptions() = StampOptions(
         template = template,
@@ -130,6 +143,10 @@ class SettingsRepository(context: Context) {
             stampBackground = enumOr(prefs.getString("stampBackground", null), d.stampBackground),
             useLogo = prefs.getBoolean("useLogo", d.useLogo),
             mapType = enumOr(prefs.getString("mapType", null), d.mapType),
+            timer = enumOr(prefs.getString("timer", null), d.timer),
+            volumeShutter = prefs.getBoolean("volumeShutter", d.volumeShutter),
+            showAltitude = prefs.getBoolean("showAltitude", d.showAltitude),
+            showAccuracy = prefs.getBoolean("showAccuracy", d.showAccuracy),
         )
     }
 
@@ -165,6 +182,10 @@ class SettingsRepository(context: Context) {
             .putString("stampBackground", s.stampBackground.name)
             .putBoolean("useLogo", s.useLogo)
             .putString("mapType", s.mapType.name)
+            .putString("timer", s.timer.name)
+            .putBoolean("volumeShutter", s.volumeShutter)
+            .putBoolean("showAltitude", s.showAltitude)
+            .putBoolean("showAccuracy", s.showAccuracy)
             .apply()
     }
 

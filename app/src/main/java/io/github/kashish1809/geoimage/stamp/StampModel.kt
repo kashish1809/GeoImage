@@ -63,6 +63,8 @@ data class StampData(
     val latitude: Double?,
     val longitude: Double?,
     val waitingForLocation: Boolean,
+    /** Optional extra line: altitude, GPS accuracy and compass heading, when turned on. */
+    val details: String = "",
 ) {
     companion object {
         val SAMPLE = StampData(

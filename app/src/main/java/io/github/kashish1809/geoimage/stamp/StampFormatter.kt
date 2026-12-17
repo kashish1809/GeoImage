@@ -49,8 +49,18 @@ object StampFormatter {
             latitude = lat,
             longitude = lng,
             waitingForLocation = !hasCoords && !forFile,
+            details = if (manual) "" else formatDetails(
+                altitude = location?.takeIf { s.showAltitude && it.hasAltitude() }?.altitude,
+                accuracyMeters = location?.takeIf { s.showAccuracy && it.hasAccuracy() }?.accuracy,
+            ),
         )
     }
+
+    /** "Altitude 34 m  •  Accuracy ±5 m"; parts that are null are left out. */
+    fun formatDetails(altitude: Double?, accuracyMeters: Float?): String = listOfNotNull(
+        altitude?.let { String.format(Locale.US, "Altitude %d m", Math.round(it)) },
+        accuracyMeters?.let { String.format(Locale.US, "Accuracy ±%d m", Math.round(it)) },
+    ).joinToString("  •  ")
 
     /** The place name for the log and the photo's description, or "" when it isn't known. */
     fun placeName(s: AppSettings, address: ResolvedAddress?): String =

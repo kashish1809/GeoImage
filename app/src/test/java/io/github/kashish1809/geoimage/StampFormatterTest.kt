@@ -55,4 +55,11 @@ class StampFormatterTest {
             StampFormatter.formatCoordinates(-22.9519, -43.2105, CoordinateFormat.DMS),
         )
     }
+
+    @Test
+    fun detailsLeaveOutMissingParts() {
+        assertEquals("Altitude 35 m  •  Accuracy ±5 m", StampFormatter.formatDetails(34.6, 4.7f))
+        assertEquals("Accuracy ±12 m", StampFormatter.formatDetails(null, 12f))
+        assertEquals("", StampFormatter.formatDetails(null, null))
+    }
 }

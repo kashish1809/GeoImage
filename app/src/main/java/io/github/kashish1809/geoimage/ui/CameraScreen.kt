@@ -2,6 +2,9 @@ package io.github.kashish1809.geoimage.ui
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.OrientationEventListener
@@ -13,6 +16,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,10 +49,15 @@ import androidx.compose.material.icons.filled.GridOff
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Timer10
+import androidx.compose.material.icons.filled.Timer3
+import androidx.compose.material.icons.filled.TimerOff
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,16 +70,19 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,13 +90,18 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import io.github.kashish1809.geoimage.MainActivity
 import io.github.kashish1809.geoimage.MainViewModel
 import io.github.kashish1809.geoimage.camera.CameraController
+import io.github.kashish1809.geoimage.camera.ExposureRange
 import io.github.kashish1809.geoimage.data.AspectOption
 import io.github.kashish1809.geoimage.data.FlashOption
+import io.github.kashish1809.geoimage.data.TimerOption
 import io.github.kashish1809.geoimage.stamp.StampPosition
 import io.github.kashish1809.geoimage.ui.theme.Amber
 import io.github.kashish1809.geoimage.ui.theme.RecordRed
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -103,6 +121,7 @@ fun CameraScreen(
     onOpenSettings: () -> Unit,
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
 
@@ -132,6 +151,9 @@ fun CameraScreen(
     var mode by rememberSaveable { mutableStateOf(CaptureMode.PHOTO) }
     var lensFacing by rememberSaveable { mutableIntStateOf(CameraSelector.LENS_FACING_BACK) }
     var zoom by remember { mutableFloatStateOf(1f) }
+    var exposureRange by remember { mutableStateOf<ExposureRange?>(null) }
+    var exposureIndex by remember { mutableIntStateOf(0) }
+    var showExposure by remember { mutableStateOf(false) }
     var minZoom by remember { mutableFloatStateOf(1f) }
     var maxZoom by remember { mutableFloatStateOf(1f) }
     DisposableEffect(controller) {
@@ -146,17 +168,28 @@ fun CameraScreen(
     var recordedSeconds by remember { mutableLongStateOf(0L) }
     var busy by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<CameraDialog?>(null) }
+    var countdown by remember { mutableIntStateOf(0) }
+    val captureFlash = remember { Animatable(0f) }
+    var countdownJob by remember { mutableStateOf<Job?>(null) }
     val videoMode = mode == CaptureMode.VIDEO
 
     LaunchedEffect(lensFacing, settings.aspectRatio, videoMode) {
         try {
             controller.bind(lifecycleOwner, previewView, lensFacing, settings.aspectRatio, videoMode, settings.flashMode)
             zoom = 1f
+            exposureRange = controller.exposureRange()
+            exposureIndex = 0
         } catch (e: Exception) {
             Toast.makeText(context, "Camera could not start: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
     LaunchedEffect(settings.flashMode) { controller.setFlash(settings.flashMode) }
+    // Switching mode or camera stops a running self-timer.
+    LaunchedEffect(mode, lensFacing) {
+        countdownJob?.cancel()
+        countdownJob = null
+        countdown = 0
+    }
     LaunchedEffect(stampAtTop) { controller.stampAtTop = stampAtTop }
 
     DisposableEffect(controller) {
@@ -176,25 +209,67 @@ fun CameraScreen(
         onDispose { listener.disable() }
     }
 
+    fun takePhotoNow() {
+        if (busy) return
+        busy = true
+        val share = mode == CaptureMode.SHARE_PHOTO
+        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        scope.launch {
+            captureFlash.snapTo(0.8f)
+            captureFlash.animateTo(0f, tween(durationMillis = 220))
+        }
+        scope.launch {
+            try {
+                val photo = controller.takePhoto()
+                val record = vm.savePhoto(photo)
+                if (share) {
+                    shareRecord(context, record)
+                } else {
+                    Toast.makeText(context, "Saved to Pictures/${settings.folderName}", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                Toast.makeText(context, "Photo not saved: ${e.message}", Toast.LENGTH_LONG).show()
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun cancelCountdown() {
+        countdownJob?.cancel()
+        countdownJob = null
+        countdown = 0
+    }
+
     fun onShutter() {
         when (mode) {
             CaptureMode.PHOTO, CaptureMode.SHARE_PHOTO -> {
+                if (countdownJob != null) {
+                    // A second press during the countdown cancels it.
+                    cancelCountdown()
+                    return
+                }
                 if (busy) return
-                busy = true
-                val share = mode == CaptureMode.SHARE_PHOTO
-                scope.launch {
+                val seconds = settings.timer.seconds
+                if (seconds == 0) {
+                    takePhotoNow()
+                    return
+                }
+                countdownJob = scope.launch {
+                    val self = coroutineContext[Job]
                     try {
-                        val photo = controller.takePhoto()
-                        val record = vm.savePhoto(photo)
-                        if (share) {
-                            shareRecord(context, record)
-                        } else {
-                            Toast.makeText(context, "Saved to Pictures/${settings.folderName}", Toast.LENGTH_SHORT).show()
+                        for (left in seconds downTo 1) {
+                            countdown = left
+                            delay(1_000L)
                         }
-                    } catch (e: Exception) {
-                        Toast.makeText(context, "Photo not saved: ${e.message}", Toast.LENGTH_LONG).show()
+                        countdown = 0
+                        takePhotoNow()
                     } finally {
-                        busy = false
+                        // Only clear state that still belongs to this countdown.
+                        if (countdownJob === self) {
+                            countdown = 0
+                            countdownJob = null
+                        }
                     }
                 }
             }
@@ -233,6 +308,21 @@ fun CameraScreen(
         }
     }
 
+    // Volume buttons act as the shutter while this screen is showing.
+    val volumeAction = rememberUpdatedState {
+        if (settings.volumeShutter && dialog == null) {
+            onShutter()
+            true
+        } else {
+            false
+        }
+    }
+    DisposableEffect(context) {
+        val activity = context.findActivity() as? MainActivity
+        activity?.volumeKeyHandler = { volumeAction.value() }
+        onDispose { activity?.volumeKeyHandler = null }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -266,6 +356,17 @@ fun CameraScreen(
                     }
                     it.copy(flashMode = next)
                 }
+            }
+            TopIcon(
+                when (settings.timer) {
+                    TimerOption.OFF -> Icons.Filled.TimerOff
+                    TimerOption.THREE -> Icons.Filled.Timer3
+                    TimerOption.TEN -> Icons.Filled.Timer10
+                },
+                "Self-timer",
+                enabled = !videoMode,
+            ) {
+                vm.updateSettings { it.copy(timer = it.timer.next()) }
             }
             TopIcon(Icons.Filled.EditNote, "Note") { dialog = CameraDialog.NOTE }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -318,6 +419,56 @@ fun CameraScreen(
                         )
                     }
                 }
+                val range = exposureRange
+                if (showExposure && range != null && range.max > range.min) {
+                    Column(
+                        modifier = Modifier
+                            .align(if (stampAtTop) Alignment.BottomCenter else Alignment.TopCenter)
+                            .padding(horizontal = 24.dp, vertical = if (recording) 52.dp else 12.dp)
+                            .background(Color(0x99000000), RoundedCornerShape(16.dp))
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            evLabel(exposureIndex * range.stepEv),
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            modifier = Modifier.clickable {
+                                exposureIndex = 0
+                                controller.setExposure(0)
+                            },
+                        )
+                        Slider(
+                            value = exposureIndex.toFloat(),
+                            onValueChange = { v ->
+                                val next = kotlin.math.round(v).toInt()
+                                if (next != exposureIndex) {
+                                    exposureIndex = next
+                                    controller.setExposure(next)
+                                }
+                            },
+                            valueRange = range.min.toFloat()..range.max.toFloat(),
+                            colors = SliderDefaults.colors(thumbColor = Amber, activeTrackColor = Amber),
+                        )
+                    }
+                }
+                if (captureFlash.value > 0f) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .alpha(captureFlash.value)
+                            .background(Color.White)
+                    )
+                }
+                if (countdown > 0) {
+                    Text(
+                        countdown.toString(),
+                        color = Color.White,
+                        fontSize = 96.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                }
                 if (busy) {
                     CircularProgressIndicator(
                         modifier = Modifier.align(Alignment.Center),
@@ -351,6 +502,24 @@ fun CameraScreen(
                         if (selected) zoomLabel(zoom) else zoomLabel(level),
                         color = if (selected) Color.Black else Color.White,
                         fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            if (exposureRange != null) {
+                Box(
+                    modifier = Modifier
+                        .padding(start = 14.dp)
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(if (showExposure || exposureIndex != 0) Color.White else Color(0x33FFFFFF))
+                        .clickable { showExposure = !showExposure },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "±",
+                        color = if (showExposure || exposureIndex != 0) Color.Black else Color.White,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -564,3 +733,16 @@ private fun ShutterButton(mode: CaptureMode, recording: Boolean, onClick: () -> 
             .clickable(onClick = onClick),
     )
 }
+
+private fun Context.findActivity(): android.app.Activity? {
+    var c: Context? = this
+    while (c is ContextWrapper) {
+        if (c is android.app.Activity) return c
+        c = c.baseContext
+    }
+    return null
+}
+
+/** "0 EV", or "+0.7 EV · tap to reset" once exposure has been changed. */
+private fun evLabel(ev: Float): String =
+    if (kotlin.math.abs(ev) < 0.05f) "0 EV" else String.format(Locale.US, "%+.1f EV · tap to reset", ev)

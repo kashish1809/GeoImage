@@ -83,6 +83,9 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 steps = 6,
             )
 
+            Section("Camera")
+            ToggleRow("Volume buttons take a photo or start a video", s.volumeShutter) { v -> vm.updateSettings { it.copy(volumeShutter = v) } }
+
             Section("Saving")
             ToggleRow("Also keep the photo without the stamp", s.keepOriginal) { v -> vm.updateSettings { it.copy(keepOriginal = v) } }
             Text("Folder: Pictures/${s.folderName} and Movies/${s.folderName}", color = Color.Gray, style = MaterialTheme.typography.bodySmall)

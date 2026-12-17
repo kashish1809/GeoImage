@@ -271,6 +271,8 @@ fun TemplateDialog(
                 ToggleRow("Address", settings.showAddress) { v -> onChange { it.copy(showAddress = v) } }
                 ToggleRow("Plus code", settings.showPlusCode) { v -> onChange { it.copy(showPlusCode = v) } }
                 ToggleRow("Latitude and longitude", settings.showCoordinates) { v -> onChange { it.copy(showCoordinates = v) } }
+                ToggleRow("Altitude", settings.showAltitude) { v -> onChange { it.copy(showAltitude = v) } }
+                ToggleRow("GPS accuracy", settings.showAccuracy) { v -> onChange { it.copy(showAccuracy = v) } }
                 ToggleRow("Date and time", settings.showDateTime) { v -> onChange { it.copy(showDateTime = v) } }
                 ToggleRow("Note", settings.showNote) { v -> onChange { it.copy(showNote = v) } }
                 ToggleRow("Country flag", settings.showFlag) { v -> onChange { it.copy(showFlag = v) } }
