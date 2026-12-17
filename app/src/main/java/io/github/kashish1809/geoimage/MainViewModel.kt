@@ -53,6 +53,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
@@ -337,6 +339,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return withTimeoutOrNull(ADDRESS_WAIT_MS) { lookup.await() }
     }
 
+    private val saveLock = Mutex()
+    private val _photosSaving = MutableStateFlow(0)
+    /** How many photos are still being stamped and saved. */
+    val photosSaving: StateFlow<Int> = _photosSaving.asStateFlow()
+
     /**
      * Stamps and saves a photo taken just now, and logs it. Saving carries on if the caller goes
      * away, so opening another screen right after the shutter doesn't lose the photo.
@@ -347,9 +354,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val loc = _location.value
         val heading = _heading.value
         val map = _mapBitmap.value
+        _photosSaving.value += 1
         return viewModelScope.async {
-            val address = if (s.manualEnabled) null else addressFor(loc)
-            writePhoto(raw, s, loc, address, now, heading, map)
+            try {
+                val address = if (s.manualEnabled) null else addressFor(loc)
+                // One at a time: a full-size photo needs a lot of memory.
+                saveLock.withLock { writePhoto(raw, s, loc, address, now, heading, map) }
+            } finally {
+                _photosSaving.value -= 1
+            }
         }.await()
     }
 

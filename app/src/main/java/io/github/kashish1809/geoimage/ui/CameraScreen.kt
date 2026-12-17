@@ -118,6 +118,9 @@ enum class CaptureMode(val label: String) {
     VIDEO("Video"),
 }
 
+/** More full-size photos than this waiting to be saved could use up the phone's memory. */
+private const val MAX_PHOTOS_WAITING = 2
+
 private enum class CameraDialog { NOTE, ADDRESS, STORAGE, TEMPLATE }
 
 @Composable
@@ -175,6 +178,7 @@ fun CameraScreen(
     var recording by remember { mutableStateOf(false) }
     var recordedSeconds by remember { mutableLongStateOf(0L) }
     var busy by remember { mutableStateOf(false) }
+    val photosSaving by vm.photosSaving.collectAsStateWithLifecycle()
     var dialog by remember { mutableStateOf<CameraDialog?>(null) }
     var countdown by remember { mutableIntStateOf(0) }
     val captureFlash = remember { Animatable(0f) }
@@ -227,7 +231,7 @@ fun CameraScreen(
     }
 
     fun takePhotoNow() {
-        if (busy) return
+        if (busy || photosSaving >= MAX_PHOTOS_WAITING) return
         busy = true
         val share = mode == CaptureMode.SHARE_PHOTO
         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -239,6 +243,8 @@ fun CameraScreen(
         scope.launch {
             try {
                 val photo = controller.takePhoto()
+                // The photo is safe in memory, so the next one can be taken while this one is saved.
+                busy = false
                 val record = vm.savePhoto(photo)
                 if (share) {
                     shareRecord(context, record)
@@ -499,7 +505,7 @@ fun CameraScreen(
                         modifier = Modifier.align(Alignment.Center),
                     )
                 }
-                if (busy) {
+                if (busy || photosSaving >= MAX_PHOTOS_WAITING) {
                     CircularProgressIndicator(
                         modifier = Modifier.align(Alignment.Center),
                         color = Color.White,
