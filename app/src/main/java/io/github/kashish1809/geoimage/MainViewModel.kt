@@ -39,6 +39,10 @@ import io.github.kashish1809.geoimage.stamp.StampData
 import io.github.kashish1809.geoimage.stamp.StampFormatter
 import io.github.kashish1809.geoimage.stamp.StampOptions
 import io.github.kashish1809.geoimage.stamp.StampRenderer
+import io.github.kashish1809.geoimage.weather.WeatherClient
+import io.github.kashish1809.geoimage.weather.WeatherFormat
+import io.github.kashish1809.geoimage.weather.WeatherNow
+import io.github.kashish1809.geoimage.weather.WeatherPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -97,9 +101,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** The user's own logo for the stamp, if they picked one. */
     val logo: StateFlow<Bitmap?> = _logo.asStateFlow()
 
+    private val weatherClient = WeatherClient()
+    private val _weather = MutableStateFlow<WeatherNow?>(null)
+    private var weatherJob: Job? = null
+    private var lastWeatherTry = 0L
+
     val stampData: StateFlow<StampData> =
-        combine(settings, _location, _address, _now, _heading) { s, loc, address, now, heading ->
-            StampFormatter.build(s, loc, address, now, heading)
+        combine(settings, _location, _address, _now, combine(_heading, _weather) { h, w -> h to w }) { s, loc, address, now, (heading, weather) ->
+            StampFormatter.build(s, loc, address, now, heading, weather = weatherLine(s, loc, weather, now))
         }.stateIn(
             viewModelScope,
             SharingStarted.Eagerly,
@@ -140,6 +149,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             settings.map { it.showHeading }.distinctUntilChanged().collect { syncHeading() }
+        }
+        viewModelScope.launch {
+            // Checked each minute and on every move; refreshWeather only asks when it's due.
+            combine(settings, _location, _now) { s, loc, now -> Triple(s.showWeather, coordsFor(s, loc), now) }
+                .collect { (on, coords, now) -> if (on && coords != null) refreshWeather(coords.first, coords.second, now) }
         }
         viewModelScope.launch {
             // Switching between OpenStreetMap and Google looks the address up again straight away.
@@ -267,6 +281,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Where the stamp says the photo is: the manual location when one is set, otherwise the GPS fix. */
+    private fun coordsFor(s: AppSettings, loc: Location?): Pair<Double, Double>? {
+        val lat = (if (s.manualEnabled) s.manualLat else null) ?: loc?.latitude ?: return null
+        val lng = (if (s.manualEnabled) s.manualLng else null) ?: loc?.longitude ?: return null
+        return lat to lng
+    }
+
+    // ------------------------------------------------------------------ weather
+
+    private fun refreshWeather(lat: Double, lng: Double, now: Long) {
+        if (!inForeground || weatherJob?.isActive == true) return
+        if (!WeatherPolicy.needsRefresh(_weather.value, lat, lng, now)) return
+        // Without internet, try again a few minutes later rather than every minute.
+        if (now - lastWeatherTry < WEATHER_RETRY_MS) return
+        lastWeatherTry = now
+        weatherJob = viewModelScope.launch {
+            weatherClient.current(lat, lng)?.let { _weather.value = it }
+        }
+    }
+
+    /** The weather line for the stamp, or "" when it's off, not loaded yet, or from too far away. */
+    private fun weatherLine(s: AppSettings, loc: Location?, w: WeatherNow?, now: Long): String {
+        if (!s.showWeather || w == null) return ""
+        val (lat, lng) = coordsFor(s, loc) ?: return ""
+        return if (WeatherPolicy.usable(w, lat, lng, now)) WeatherFormat.line(w, s.temperatureUnit) else ""
+    }
+
     private fun mapKey(s: AppSettings, loc: Location?): MapKey? {
         if (!s.showMap) return null
         val lat = if (s.manualEnabled && s.manualLat != null) s.manualLat else loc?.latitude
@@ -384,12 +425,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val loc = _location.value
         val heading = _heading.value
         val map = _mapBitmap.value
+        val weather = weatherLine(s, loc, _weather.value, now)
         _photosSaving.value += 1
         return viewModelScope.async {
             try {
                 val address = if (s.manualEnabled) null else addressFor(loc)
                 // One at a time: a full-size photo needs a lot of memory.
-                saveLock.withLock { writePhoto(raw, s, loc, address, now, heading, map) }
+                saveLock.withLock { writePhoto(raw, s, loc, address, now, heading, map, weather) }
             } finally {
                 _photosSaving.value -= 1
             }
@@ -404,9 +446,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         now: Long,
         heading: Float?,
         map: Bitmap?,
+        weather: String,
     ): CaptureRecord = withContext(Dispatchers.Default) {
         val app = getApplication<Application>()
-        val data = StampFormatter.build(s, loc, address, now, heading = heading, forFile = true)
+        val data = StampFormatter.build(s, loc, address, now, heading = heading, forFile = true, weather = weather)
         val place = StampFormatter.placeName(s, address)
         val geo = geoTag(s, data, place, loc, heading)
         val baseName = "GeoImage_${MediaSaver.fileStamp(now)}"
@@ -617,6 +660,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         const val MAX_PICKED_SIDE = 4096
 
         const val MAP_RETRY_MS = 10_000L
+        const val WEATHER_RETRY_MS = 3 * 60_000L
 
         /** How long saving a photo may wait for its address. */
         const val ADDRESS_WAIT_MS = 4_000L

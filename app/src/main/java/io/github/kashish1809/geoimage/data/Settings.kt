@@ -93,6 +93,12 @@ enum class AppBackground(val label: String, val argb: Long) {
     FOREST("Deep green", 0xFF0F1F17),
 }
 
+/** Units for the weather line: temperature, and wind speed to match. */
+enum class TemperatureUnit(val label: String) {
+    CELSIUS("Celsius (°C, km/h)"),
+    FAHRENHEIT("Fahrenheit (°F, mph)"),
+}
+
 /** The kind of map on the stamp. [googleName] is the maptype Google's Static Maps API takes. */
 enum class MapType(val label: String, val googleName: String) {
     STANDARD("Road", "roadmap"),
@@ -145,6 +151,9 @@ data class AppSettings(
     val videoQuality: VideoQuality = VideoQuality.FHD,
     /** Extra lines the user writes for the stamp, like a project name or employee ID. */
     val customFields: List<CustomField> = emptyList(),
+    /** Adds the temperature and sky to the stamp. Off until turned on, since it asks Open-Meteo. */
+    val showWeather: Boolean = false,
+    val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
     /** Open the share menu as soon as a photo or video is saved. */
     val shareAfterCapture: Boolean = false,
     /** The label on the Reporting design. */
@@ -265,6 +274,8 @@ class SettingsRepository(context: Context) {
             videoQuality = enumOr(prefs.getString("videoQuality", null), d.videoQuality),
             shareAfterCapture = prefs.getBoolean("shareAfterCapture", d.shareAfterCapture),
             customFields = CustomField.decode(prefs.getString("customFields", null)),
+            showWeather = prefs.getBoolean("showWeather", d.showWeather),
+            temperatureUnit = enumOr(prefs.getString("temperatureUnit", null), d.temperatureUnit),
             reportLabel = prefs.getString("reportLabel", d.reportLabel) ?: d.reportLabel,
             reportColor = enumOr(prefs.getString("reportColor", null), d.reportColor),
             appFont = enumOr(prefs.getString("appFont", null), d.appFont),
@@ -321,6 +332,8 @@ class SettingsRepository(context: Context) {
             .putString("videoQuality", s.videoQuality.name)
             .putBoolean("shareAfterCapture", s.shareAfterCapture)
             .putString("customFields", CustomField.encode(s.customFields))
+            .putBoolean("showWeather", s.showWeather)
+            .putString("temperatureUnit", s.temperatureUnit.name)
             .putString("reportLabel", s.reportLabel)
             .putString("reportColor", s.reportColor.name)
             .putString("appFont", s.appFont.name)
