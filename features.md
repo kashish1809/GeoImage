@@ -19,6 +19,8 @@ Every feature that is in the code today, grouped by where you find it in the app
 | ⚠️ Self-timer | Top-bar button cycles Off → 3 s → 10 s. A big countdown shows on the viewfinder; press the shutter again to cancel. Photos only |
 | ⚠️ Volume-button shutter | Either volume button takes a photo or starts/stops a video while the camera screen is open. Can be turned off in Settings → Camera |
 | ⚠️ Capture feedback | A quick white flash on the viewfinder and a short vibration when a photo is taken |
+| ⚠️ Shutter sound | The phone's own camera sounds for photos and for starting and stopping a video. Can be turned off in Settings → Camera (some countries' phones always play it) |
+| ⚠️ Level line | Optional line in the middle of the viewfinder that turns green when the phone is level, upright or sideways. Turn it on in Settings → Camera |
 | Flash | Off → On → Auto for photos; On turns the torch on for video |
 | Front / back camera | Switch button; falls back to the back camera if the front one is missing |
 | Aspect ratio | 4:3 or 16:9, used for both the preview and the saved file |
@@ -88,6 +90,8 @@ Set from the Template button, and used for the preview, photos and videos alike.
 | Photo text (EXIF) | Address as the image description, note as the user comment, "GeoImage" as the software |
 | Video GPS | Location written into the MP4 file |
 | Save folder | Photos in `Pictures/<folder>`, videos in `Movies/<folder>` (default folder `GeoImage`) |
+| Photo quality | High (default), Standard or Smaller files, in Settings → Saving |
+| Compass direction (EXIF) | Saved as GPSImgDirection when the compass line is turned on |
 | Keep unstamped copy | Optional second photo without the stamp, saved with `_original` in the name |
 | File names | `GeoImage_yyyyMMdd_HHmmss_SSS.jpg` / `.mp4` |
 | Android 8–9 support | Saves through the public folders and media scanner on older Android versions |
@@ -112,7 +116,7 @@ Set from the Template button, and used for the preview, photos and videos alike.
 | Share | Shares the photo or video to any app |
 | Show on map | Opens the capture's location in your maps app |
 | Delete | Deletes the file from the phone after you confirm, or removes it from the list only |
-| ⚠️ Stamp a gallery photo | Button at the top of the gallery. Pick any photo and GeoImage saves a stamped copy (`..._stamped.jpg`) using the place and time stored in that photo, with the current template, style and logo. Without GPS in the photo it uses your Edit Address location if set, otherwise "Location unknown". Reading a photo's GPS needs the "media location" permission, which the app asks for first; some gallery apps may still hide it |
+| ⚠️ Stamp gallery photos | Button at the top of the gallery. Pick one or several photos and GeoImage saves a stamped copy (`..._stamped.jpg`) using the place and time stored in that photo, with the current template, style and logo. Without GPS in the photo it uses your Edit Address location if set, otherwise "Location unknown". Reading a photo's GPS needs the "media location" permission, which the app asks for first; some gallery apps may still hide it |
 
 ## Reports
 
@@ -176,9 +180,13 @@ Everything from the reference screenshot is now in the code. Still open:
 - A free satellite map by default (needs a provider; see Configuration)
 - Building and testing on a real phone
 
-## Tests
+## Tests and builds
 
-Unit tests (JUnit, in `app/src/test`) cover the plus code encoder, coordinate formatting in
-degrees/minutes/seconds, the altitude/accuracy/compass stamp line, compass angle maths, and the
-time zone in KML exports. Run them with
-`./gradlew testDebugUnitTest`. They haven't been run yet.
+Unit tests (JUnit, in `app/src/test`) cover the plus code encoder, coordinate formatting, the
+stamp's title and extra line, compass and level angle maths, address and GPS rules, the map key,
+picked-photo metadata and the time zone in KML exports. Run them with
+`./gradlew testDebugUnitTest`.
+
+GitHub Actions (`.github/workflows/android.yml`) runs the tests, builds a debug APK and a
+release build on every push to `main` or `fixes`. The debug APK is attached to each run as
+`geoimage-debug-apk`. The build passes as of Dec 17, 2026.

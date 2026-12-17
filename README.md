@@ -10,7 +10,7 @@ GeoImage is an Android camera app that stamps every photo and video with where a
 - Flash off / on / auto (torch while recording video)
 - 4:3 or 16:9 frame, optional rule-of-thirds grid
 - Photos are saved upright whichever way you hold the phone
-- Exposure slider, self-timer (3 s or 10 s), volume buttons as the shutter, and a flash and vibration when a photo is taken
+- Exposure slider, self-timer (3 s or 10 s), volume buttons as the shutter, shutter sound, a level line, and a flash and vibration when a photo is taken
 
 **Location stamp**
 - Live preview of the stamp on the viewfinder, drawn by the same code that writes it into the file
@@ -27,7 +27,7 @@ GeoImage is an Android camera app that stamps every photo and video with where a
 - Videos: GPS location written into the MP4
 
 **Bottom bar**
-- **Preview**: your captures in a grid; open one to share it, see it on a map or delete it. The gallery's photo button stamps any photo from your phone with the place and time saved in it
+- **Preview**: your captures in a grid; open one to share it, see it on a map or delete it. The gallery's photo button stamps one or many photos from your phone with the place and time saved in each
 - **Edit Address**: type your own place name, address and coordinates to use instead of GPS, or fill them from the current fix
 - **Storage**: choose the folder (Pictures/&lt;folder&gt; and Movies/&lt;folder&gt;), and optionally keep an unstamped copy
 - **Template**: pick a layout and which parts to show
@@ -37,7 +37,7 @@ GeoImage is an Android camera app that stamps every photo and video with where a
 - Export as CSV (spreadsheets) or KML (Google Earth, Google My Maps)
 
 **Settings**
-- Date format, 12/24-hour clock, coordinate format, map style and zoom level, volume-button shutter
+- Date format, 12/24-hour clock, coordinate format, map style and zoom level, volume-button shutter, shutter sound, level line, photo quality
 
 ## Tech
 
@@ -46,6 +46,11 @@ Kotlin, Jetpack Compose (Material 3), CameraX 1.4 (camera-core, camera-video, ca
 No paid API key is needed. Addresses come from the phone's built-in geocoder, and map tiles come from OpenStreetMap.
 
 ## Build and run
+
+**Test build without Android Studio:** every push to `main` is built on GitHub Actions. Open the
+repo's **Actions** tab, pick the latest green **Android build** run, and download
+`geoimage-debug-apk` at the bottom. Unzip it and install the APK on your phone (you may need to
+allow installs from your browser or file manager).
 
 Requirements: Android Studio Ladybug (2024.2) or newer, or JDK 17 plus the Android SDK with platform 35.
 

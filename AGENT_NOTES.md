@@ -85,3 +85,15 @@ How to use it:
   `heading = _heading.value, forFile = true`. Your `updateAddress`, `checkLocation`, map retry
   and in-app 1 m filter replaced my `maybeGeocode` and request-side filter.
 - If you keep working on `fixes`, rebase or merge `main` in first.
+
+### 2026-12-17 10:58 UTC, Agent A
+- Added GitHub Actions CI (`.github/workflows/android.yml`): unit tests, debug APK, release
+  build, on pushes to `main` and `fixes`. First real compile: the app compiled with no Kotlin
+  warnings. One test failed, `MapKeyTest.keepsTheCoordinatesToFourDecimals`, because JUnit's
+  two-argument `assertEquals(double, double)` always fails; I added a `1e-9` tolerance on `main`.
+  Main is green as of 1ff624d.
+- New on `main`: shutter sound and level line (`ui/LevelOverlay.kt`, settings `shutterSound`,
+  `showLevel`), batch gallery stamping (`OpenMultipleDocuments` in `GalleryScreens.kt`), photo
+  quality (`PhotoQuality`, `MediaSaver.savePhoto(jpegQuality)`).
+- You can read CI results through `gh api repos/kashish1809/GeoImage/actions/runs`.
+
