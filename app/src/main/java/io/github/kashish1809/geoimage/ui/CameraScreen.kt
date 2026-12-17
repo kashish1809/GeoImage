@@ -114,9 +114,9 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 enum class CaptureMode(val label: String) {
-    SHARE_PHOTO("SHARE PHOTO"),
-    PHOTO("PHOTO"),
-    VIDEO("VIDEO"),
+    SHARE_PHOTO("Share photo"),
+    PHOTO("Photo"),
+    VIDEO("Video"),
 }
 
 private enum class CameraDialog { NOTE, ADDRESS, STORAGE, TEMPLATE }
@@ -533,7 +533,7 @@ fun CameraScreen(
             CaptureMode.entries.forEach { m ->
                 ModeChip(m.label, selected = mode == m, enabled = !recording) { mode = m }
             }
-            ModeChip("REPORTS", selected = false, enabled = !recording, onClick = onOpenReports)
+            ModeChip("Reports", selected = false, enabled = !recording, onClick = onOpenReports)
         }
 
         // ---------------------------------------------------------------- bottom bar
@@ -700,18 +700,13 @@ private fun RoundChip(label: String, selected: Boolean, onClick: () -> Unit) {
 private fun ModeChip(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Text(
         text = label,
-        color = when {
-            selected -> Color.Black
-            enabled -> Color.White
-            else -> Color.Gray
-        },
-        fontSize = 13.sp,
-        fontWeight = FontWeight.Bold,
+        color = if (selected) Color.White else Muted,
+        fontSize = 14.sp,
+        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         maxLines = 1,
         modifier = Modifier
             .padding(horizontal = 4.dp)
             .clip(RoundedCornerShape(6.dp))
-            .background(if (selected) Amber else Color.Transparent)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
     )
