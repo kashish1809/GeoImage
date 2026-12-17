@@ -1,0 +1,293 @@
+package io.github.kashish1809.geoimage.camera
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.PorterDuff
+import android.graphics.RectF
+import android.os.Handler
+import android.os.HandlerThread
+import android.util.Log
+import android.view.Surface
+import androidx.camera.core.AspectRatio
+import androidx.camera.core.Camera
+import androidx.camera.core.CameraEffect
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.Preview
+import androidx.camera.core.UseCaseGroup
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.effects.Frame
+import androidx.camera.effects.OverlayEffect
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.video.FallbackStrategy
+import androidx.camera.video.FileOutputOptions
+import androidx.camera.video.MediaStoreOutputOptions
+import androidx.camera.video.OutputOptions
+import androidx.camera.video.Quality
+import androidx.camera.video.QualitySelector
+import androidx.camera.video.Recorder
+import androidx.camera.video.Recording
+import androidx.camera.video.VideoCapture
+import androidx.camera.video.VideoRecordEvent
+import androidx.camera.view.PreviewView
+import androidx.concurrent.futures.await
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleOwner
+import io.github.kashish1809.geoimage.data.AspectOption
+import io.github.kashish1809.geoimage.data.FlashOption
+import kotlinx.coroutines.suspendCancellableCoroutine
+import java.util.concurrent.Executors
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlin.math.atan2
+import kotlin.math.roundToInt
+
+/**
+ * Wraps CameraX: preview, still capture, video recording with the stamp burned into each
+ * video frame (through an [OverlayEffect]), zoom, flash and tap to focus.
+ */
+class CameraController(private val context: Context) {
+
+    private var provider: ProcessCameraProvider? = null
+    private var camera: Camera? = null
+    private var imageCapture: ImageCapture? = null
+    private var videoCapture: VideoCapture<Recorder>? = null
+    private var overlayEffect: OverlayEffect? = null
+    private var activeRecording: Recording? = null
+    private var flash: FlashOption = FlashOption.OFF
+
+    private val captureExecutor = Executors.newSingleThreadExecutor()
+    private val effectThread = HandlerThread("geoimage-stamp-overlay").apply { start() }
+
+    @Volatile
+    private var targetRotation: Int = Surface.ROTATION_0
+
+    /** Supplies the stamp bitmap for a given upright frame width and short side. */
+    @Volatile
+    var stampProvider: ((width: Int, scaleReference: Int) -> Bitmap?)? = null
+
+    /** False when this device refused the video overlay; videos are then saved without a stamp. */
+    var videoStampActive: Boolean = false
+        private set
+
+    val isRecording: Boolean get() = activeRecording != null
+
+    suspend fun bind(
+        owner: LifecycleOwner,
+        previewView: PreviewView,
+        lensFacing: Int,
+        aspect: AspectOption,
+        videoMode: Boolean,
+        flashOption: FlashOption,
+    ) {
+        val cameraProvider = provider ?: ProcessCameraProvider.getInstance(context).await().also { provider = it }
+        cameraProvider.unbindAll()
+        overlayEffect?.close()
+        overlayEffect = null
+        imageCapture = null
+        videoCapture = null
+        flash = flashOption
+
+        val ratioStrategy = if (aspect == AspectOption.RATIO_16_9) {
+            AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY
+        } else {
+            AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY
+        }
+        val resolution = ResolutionSelector.Builder().setAspectRatioStrategy(ratioStrategy).build()
+
+        var selector = CameraSelector.Builder().requireLensFacing(lensFacing).build()
+        if (!cameraProvider.hasCamera(selector)) selector = CameraSelector.DEFAULT_BACK_CAMERA
+
+        val preview = Preview.Builder().setResolutionSelector(resolution).build()
+        preview.setSurfaceProvider(previewView.surfaceProvider)
+
+        if (!videoMode) {
+            val capture = ImageCapture.Builder()
+                .setResolutionSelector(resolution)
+                .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                .setFlashMode(flashOption.toImageCaptureFlash())
+                .setTargetRotation(targetRotation)
+                .build()
+            imageCapture = capture
+            camera = cameraProvider.bindToLifecycle(owner, selector, preview, capture)
+            videoStampActive = false
+            return
+        }
+
+        val recorder = Recorder.Builder()
+            .setQualitySelector(
+                QualitySelector.from(Quality.FHD, FallbackStrategy.lowerQualityOrHigherThan(Quality.SD))
+            )
+            .setAspectRatio(if (aspect == AspectOption.RATIO_16_9) AspectRatio.RATIO_16_9 else AspectRatio.RATIO_4_3)
+            .build()
+        val video = VideoCapture.Builder(recorder).setTargetRotation(targetRotation).build()
+        videoCapture = video
+
+        camera = try {
+            val effect = OverlayEffect(
+                CameraEffect.VIDEO_CAPTURE,
+                0,
+                Handler(effectThread.looper)
+            ) { error -> Log.w(TAG, "Video stamp overlay error", error) }
+            effect.setOnDrawListener { frame -> drawVideoStamp(frame) }
+            overlayEffect = effect
+            val group = UseCaseGroup.Builder()
+                .addUseCase(preview)
+                .addUseCase(video)
+                .addEffect(effect)
+                .build()
+            cameraProvider.bindToLifecycle(owner, selector, group).also { videoStampActive = true }
+        } catch (e: Exception) {
+            Log.w(TAG, "Overlay effect not supported, recording without burned-in stamp", e)
+            overlayEffect?.close()
+            overlayEffect = null
+            cameraProvider.unbindAll()
+            videoStampActive = false
+            cameraProvider.bindToLifecycle(owner, selector, preview, video)
+        }
+        if (flashOption == FlashOption.ON) camera?.cameraControl?.enableTorch(true)
+    }
+
+    /** Draws the current stamp on a video frame, rotated so it is upright in the saved video. */
+    private fun drawVideoStamp(frame: Frame): Boolean {
+        val canvas = frame.overlayCanvas
+        canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+        val info = camera?.cameraInfo ?: return true
+        val bufferW = frame.size.width
+        val bufferH = frame.size.height
+
+        // How the effect buffer is rotated relative to the sensor.
+        val pts = floatArrayOf(0f, 0f, 1f, 0f)
+        frame.sensorToBufferTransform.mapPoints(pts)
+        val angle = Math.toDegrees(atan2((pts[3] - pts[1]).toDouble(), (pts[2] - pts[0]).toDouble()))
+        val bufferRotation = (((angle / 90.0).roundToInt() * 90) % 360 + 360) % 360
+        val sensorRotation = info.getSensorRotationDegrees(targetRotation)
+        val rotation = ((sensorRotation - bufferRotation) % 360 + 360) % 360
+
+        val uprightW = if (rotation % 180 == 0) bufferW else bufferH
+        val uprightH = if (rotation % 180 == 0) bufferH else bufferW
+        val stamp = stampProvider?.invoke(uprightW, minOf(uprightW, uprightH)) ?: return true
+
+        val m = Matrix()
+        m.setRotate(-rotation.toFloat())
+        val bounds = RectF(0f, 0f, uprightW.toFloat(), uprightH.toFloat())
+        m.mapRect(bounds)
+        m.postTranslate(-bounds.left, -bounds.top)
+        canvas.save()
+        canvas.concat(m)
+        canvas.drawBitmap(stamp, 0f, (uprightH - stamp.height).toFloat(), null)
+        canvas.restore()
+        return true
+    }
+
+    /** Takes a photo and returns it upright. */
+    suspend fun takePhoto(): Bitmap = suspendCancellableCoroutine { cont ->
+        val capture = imageCapture
+        if (capture == null) {
+            cont.resumeWithException(IllegalStateException("Camera is not ready yet"))
+            return@suspendCancellableCoroutine
+        }
+        capture.takePicture(captureExecutor, object : ImageCapture.OnImageCapturedCallback() {
+            override fun onCaptureSuccess(image: ImageProxy) {
+                try {
+                    val bitmap = image.toBitmap()
+                    val rotation = image.imageInfo.rotationDegrees
+                    image.close()
+                    if (cont.isActive) cont.resume(rotate(bitmap, rotation))
+                } catch (t: Throwable) {
+                    image.close()
+                    if (cont.isActive) cont.resumeWithException(t)
+                }
+            }
+
+            override fun onError(exception: ImageCaptureException) {
+                if (cont.isActive) cont.resumeWithException(exception)
+            }
+        })
+    }
+
+    private fun rotate(bitmap: Bitmap, degrees: Int): Bitmap {
+        if (degrees == 0) return bitmap
+        val matrix = Matrix().apply { postRotate(degrees.toFloat()) }
+        val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        if (rotated !== bitmap) bitmap.recycle()
+        return rotated
+    }
+
+    @SuppressLint("MissingPermission")
+    fun startRecording(output: OutputOptions, withAudio: Boolean, onEvent: (VideoRecordEvent) -> Unit): Boolean {
+        val video = videoCapture ?: return false
+        if (activeRecording != null) return false
+        val pending = when (output) {
+            is MediaStoreOutputOptions -> video.output.prepareRecording(context, output)
+            is FileOutputOptions -> video.output.prepareRecording(context, output)
+            else -> return false
+        }
+        val prepared = if (withAudio) pending.withAudioEnabled() else pending
+        activeRecording = prepared.start(ContextCompat.getMainExecutor(context)) { event ->
+            if (event is VideoRecordEvent.Finalize) activeRecording = null
+            onEvent(event)
+        }
+        return true
+    }
+
+    fun stopRecording() {
+        activeRecording?.stop()
+    }
+
+    fun setFlash(option: FlashOption) {
+        flash = option
+        imageCapture?.flashMode = option.toImageCaptureFlash()
+        if (videoCapture != null) camera?.cameraControl?.enableTorch(option == FlashOption.ON)
+    }
+
+    fun setTargetRotation(rotation: Int) {
+        if (rotation == targetRotation) return
+        targetRotation = rotation
+        imageCapture?.targetRotation = rotation
+        // Rotation for a running recording is fixed when it starts.
+        if (activeRecording == null) videoCapture?.targetRotation = rotation
+    }
+
+    /** Sets zoom and returns the ratio actually applied. */
+    fun setZoom(ratio: Float): Float {
+        val state = camera?.cameraInfo?.zoomState?.value ?: return 1f
+        val clamped = ratio.coerceIn(state.minZoomRatio, state.maxZoomRatio)
+        camera?.cameraControl?.setZoomRatio(clamped)
+        return clamped
+    }
+
+    fun maxZoom(): Float = camera?.cameraInfo?.zoomState?.value?.maxZoomRatio ?: 1f
+
+    fun focusAt(previewView: PreviewView, x: Float, y: Float) {
+        val point = previewView.meteringPointFactory.createPoint(x, y)
+        camera?.cameraControl?.startFocusAndMetering(FocusMeteringAction.Builder(point).build())
+    }
+
+    fun release() {
+        activeRecording?.stop()
+        activeRecording = null
+        provider?.unbindAll()
+        overlayEffect?.close()
+        overlayEffect = null
+        captureExecutor.shutdown()
+        effectThread.quitSafely()
+    }
+
+    private fun FlashOption.toImageCaptureFlash(): Int = when (this) {
+        FlashOption.OFF -> ImageCapture.FLASH_MODE_OFF
+        FlashOption.ON -> ImageCapture.FLASH_MODE_ON
+        FlashOption.AUTO -> ImageCapture.FLASH_MODE_AUTO
+    }
+
+    private companion object {
+        const val TAG = "GeoImageCamera"
+    }
+}
