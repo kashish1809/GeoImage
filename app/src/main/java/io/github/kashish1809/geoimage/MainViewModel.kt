@@ -406,7 +406,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             note = data.note,
         )
         recordStore.add(record)
-        record
     }
 
     /**
@@ -479,7 +478,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             note = data.note,
         )
         recordStore.add(record)
-        record
     }
 
     /** How far a batch of picked photos has got. */
@@ -556,8 +554,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             address = data.address,
             note = data.note,
         )
-        withContext(Dispatchers.IO) { recordStore.add(record) }
-        return record
+        return withContext(Dispatchers.IO) { recordStore.add(record) }
     }
 
     // ------------------------------------------------------------------ gallery & reports

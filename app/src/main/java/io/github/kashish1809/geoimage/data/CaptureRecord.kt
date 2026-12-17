@@ -33,9 +33,14 @@ class RecordStore(context: Context) {
     val state: StateFlow<List<CaptureRecord>> = _state.asStateFlow()
 
     @Synchronized
-    fun add(record: CaptureRecord) {
-        _state.value = _state.value + record
+    fun add(record: CaptureRecord): CaptureRecord {
+        // Ids come from the clock. The gallery needs each one to be different.
+        var id = record.id
+        while (_state.value.any { it.id == id }) id++
+        val added = record.copy(id = id)
+        _state.value = _state.value + added
         persist()
+        return added
     }
 
     @Synchronized
