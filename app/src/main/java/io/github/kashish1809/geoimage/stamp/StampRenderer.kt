@@ -71,7 +71,15 @@ object StampRenderer {
         val t: Float = s * o.textSize.scale
         val text: Int = o.textColor.argb
         val dim: Int = Color.argb(215, Color.red(text), Color.green(text), Color.blue(text))
-        val panel: Int = Color.argb(o.background.alpha, 20, 20, 20)
+        val panel: Int = panelShade(o, o.background.alpha)
+        val tag: Int = panelShade(o, 215)
+        val shadowColor: Int = panelShade(o, 200)
+
+        private fun panelShade(o: StampOptions, alpha: Int): Int {
+            val v = o.textColor.panel
+            return Color.argb(alpha, v, v, v)
+        }
+
         /** Text gets a shadow when the panel is too faint to read it against. */
         val shadow: Float = if (o.background.alpha < 120) 3f * s else 0f
         val atTop: Boolean = o.position == StampPosition.TOP
@@ -94,9 +102,9 @@ object StampRenderer {
         val panelW = (width - panelLeft - margin).coerceAtLeast(40f)
         val textW = (panelW - 2 * pad - if (logo != null) logoSize + gap else 0f).roundToInt().coerceAtLeast(10)
 
-        val title = layout(titleText(data, o), textPaint(44f * t, st.text, shadow = st.shadow), textW)
+        val title = layout(titleText(data, o), textPaint(44f * t, st.text, shadow = st.shadow, shadowColor = st.shadowColor), textW)
         val body = bodyLines(data, o).map { (text, dim) ->
-            layout(text, textPaint(30f * t, if (dim) st.dim else st.text, shadow = st.shadow), textW)
+            layout(text, textPaint(30f * t, if (dim) st.dim else st.text, shadow = st.shadow, shadowColor = st.shadowColor), textW)
         }
         val contentH = title.height + body.sumOf { it.height } + lineGap * body.size
         val panelH = maxOf(contentH + 2 * pad, if (o.showMap) mapW * 0.9f else 0f, if (logo != null) logoSize + 2 * pad else 0f)
@@ -137,22 +145,22 @@ object StampRenderer {
         val textW = (width - textLeft - pad - if (logo != null) logoSize + pad else 0f).roundToInt().coerceAtLeast(10)
 
         val layouts = mutableListOf<StaticLayout>()
-        layouts += layout(titleText(data, o), textPaint(36f * t, st.text, bold = true, shadow = st.shadow), textW, maxLines = 1)
+        layouts += layout(titleText(data, o), textPaint(36f * t, st.text, bold = true, shadow = st.shadow, shadowColor = st.shadowColor), textW, maxLines = 1)
         if (data.waitingForLocation) {
-            layouts += layout("Waiting for GPS signal…", textPaint(27f * t, st.text, shadow = st.shadow), textW, maxLines = 1)
+            layouts += layout("Waiting for GPS signal…", textPaint(27f * t, st.text, shadow = st.shadow, shadowColor = st.shadowColor), textW, maxLines = 1)
         }
         val address = addressText(data, o)
         if (address.isNotBlank()) {
-            layouts += layout(address, textPaint(27f * t, st.text, shadow = st.shadow), textW, maxLines = 2)
+            layouts += layout(address, textPaint(27f * t, st.text, shadow = st.shadow, shadowColor = st.shadowColor), textW, maxLines = 2)
         }
         val meta = listOfNotNull(
             data.coordinates.takeIf { o.showCoordinates && it.isNotBlank() },
             data.details.takeIf { it.isNotBlank() },
             data.dateTime.takeIf { o.showDateTime && it.isNotBlank() },
         ).joinToString("  •  ")
-        if (meta.isNotBlank()) layouts += layout(meta, textPaint(27f * t, st.text, shadow = st.shadow), textW, maxLines = 2)
+        if (meta.isNotBlank()) layouts += layout(meta, textPaint(27f * t, st.text, shadow = st.shadow, shadowColor = st.shadowColor), textW, maxLines = 2)
         if (o.showNote && data.note.isNotBlank()) {
-            layouts += layout("Note : ${data.note}", textPaint(25f * t, st.dim, shadow = st.shadow), textW, maxLines = 1)
+            layouts += layout("Note : ${data.note}", textPaint(25f * t, st.dim, shadow = st.shadow, shadowColor = st.shadowColor), textW, maxLines = 1)
         }
         val contentH = layouts.sumOf { it.height } + lineGap * (layouts.size - 1)
         val brandH = if (o.showBrand) 30f * s else 0f
@@ -164,7 +172,7 @@ object StampRenderer {
         var y = pad
         layouts.forEach { y = drawLayout(c, it, textLeft, y) + lineGap }
         if (o.showBrand) {
-            val p = textPaint(22f * s, st.dim, shadow = st.shadow)
+            val p = textPaint(22f * s, st.dim, shadow = st.shadow, shadowColor = st.shadowColor)
             c.drawText(BRAND, width - pad - p.measureText(BRAND), h - pad * 0.8f, p)
         }
         if (logo != null) {
@@ -188,12 +196,12 @@ object StampRenderer {
         val align = Layout.Alignment.ALIGN_OPPOSITE
         val logoSize = if (logo != null) 90f * t else 0f
         val layouts = mutableListOf<StaticLayout>()
-        layouts += layout(titleText(data, o), textPaint(36f * t, st.text, bold = true, shadow = textShadow), textW, align)
+        layouts += layout(titleText(data, o), textPaint(36f * t, st.text, bold = true, shadow = textShadow, shadowColor = st.shadowColor), textW, align)
         bodyLines(data, o).forEach { (text, _) ->
-            layouts += layout(text, textPaint(28f * t, st.text, shadow = textShadow), textW, align)
+            layouts += layout(text, textPaint(28f * t, st.text, shadow = textShadow, shadowColor = st.shadowColor), textW, align)
         }
         if (o.showBrand) {
-            layouts += layout(BRAND, textPaint(22f * t, st.dim, shadow = textShadow), textW, align)
+            layouts += layout(BRAND, textPaint(22f * t, st.dim, shadow = textShadow, shadowColor = st.shadowColor), textW, align)
         }
         val logoBlock = if (logo != null) logoSize + lineGap * 3 else 0f
         val textH = layouts.sumOf { it.height } + lineGap * layouts.size
@@ -334,12 +342,12 @@ object StampRenderer {
         .setEllipsize(TextUtils.TruncateAt.END)
         .build()
 
-    private fun textPaint(size: Float, color: Int, bold: Boolean = false, shadow: Float = 0f) =
+    private fun textPaint(size: Float, color: Int, bold: Boolean = false, shadow: Float = 0f, shadowColor: Int = Color.BLACK) =
         TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = size
             this.color = color
             typeface = if (bold) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            if (shadow > 0f) setShadowLayer(shadow, 0f, shadow / 2f, Color.argb(200, 0, 0, 0))
+            if (shadow > 0f) setShadowLayer(shadow, 0f, shadow / 2f, shadowColor)
         }
 
     private fun fill(color: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }

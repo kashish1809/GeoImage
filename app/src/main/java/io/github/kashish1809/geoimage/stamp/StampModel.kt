@@ -17,21 +17,18 @@ enum class StampTextSize(val label: String, val scale: Float) {
     LARGE("Large", 1.25f),
 }
 
-/** Text colours offered for the stamp, as ARGB. */
-enum class StampTextColor(val label: String, val argb: Int) {
-    WHITE("White", 0xFFFFFFFF.toInt()),
-    YELLOW("Yellow", 0xFFFFD54F.toInt()),
-    CYAN("Cyan", 0xFF80DEEA.toInt()),
-    GREEN("Green", 0xFFA5D6A7.toInt()),
-    ORANGE("Orange", 0xFFFFB74D.toInt()),
+/** Stamp text colour, as ARGB. The panel behind it takes the opposite shade. */
+enum class StampTextColor(val label: String, val argb: Int, val panel: Int) {
+    WHITE("White", argb = 0xFFFFFFFF.toInt(), panel = 0),
+    BLACK("Black", argb = 0xFF000000.toInt(), panel = 255),
 }
 
-/** How dark the panel behind the stamp text is. */
+/** How solid the panel behind the stamp text is. */
 enum class StampBackground(val label: String, val alpha: Int) {
     NONE("None", 0),
     LIGHT("Light", 90),
     MEDIUM("Medium", 150),
-    DARK("Dark", 210),
+    DARK("Strong", 210),
 }
 
 /** Which parts of the stamp are drawn, and how it looks. */
