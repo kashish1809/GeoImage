@@ -179,9 +179,9 @@ fun CameraScreen(
     var countdownJob by remember { mutableStateOf<Job?>(null) }
     val videoMode = mode == CaptureMode.VIDEO
 
-    LaunchedEffect(lensFacing, settings.aspectRatio, videoMode) {
+    LaunchedEffect(lensFacing, settings.aspectRatio, videoMode, settings.videoQuality) {
         try {
-            controller.bind(lifecycleOwner, previewView, lensFacing, settings.aspectRatio, videoMode, settings.flashMode)
+            controller.bind(lifecycleOwner, previewView, lensFacing, settings.aspectRatio, videoMode, settings.flashMode, settings.videoQuality)
             zoom = 1f
             exposureRange = controller.exposureRange()
             exposureIndex = 0

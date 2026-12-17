@@ -45,6 +45,13 @@ enum class PhotoQuality(val label: String, val jpegQuality: Int) {
     SMALL("Smaller files", 75),
 }
 
+/** Video resolution. The camera drops to the next lower size it supports. */
+enum class VideoQuality(val label: String) {
+    HD("720p (HD)"),
+    FHD("1080p (Full HD)"),
+    UHD("2160p (4K), if the camera supports it"),
+}
+
 enum class MapType(val label: String) {
     STANDARD("Standard"),
     SATELLITE("Satellite"),
@@ -89,6 +96,7 @@ data class AppSettings(
     val shutterSound: Boolean = true,
     val showLevel: Boolean = false,
     val photoQuality: PhotoQuality = PhotoQuality.HIGH,
+    val videoQuality: VideoQuality = VideoQuality.FHD,
 ) {
     fun toStampOptions() = StampOptions(
         template = template,
@@ -162,6 +170,7 @@ class SettingsRepository(context: Context) {
             shutterSound = prefs.getBoolean("shutterSound", d.shutterSound),
             showLevel = prefs.getBoolean("showLevel", d.showLevel),
             photoQuality = enumOr(prefs.getString("photoQuality", null), d.photoQuality),
+            videoQuality = enumOr(prefs.getString("videoQuality", null), d.videoQuality),
         )
     }
 
@@ -205,6 +214,7 @@ class SettingsRepository(context: Context) {
             .putBoolean("shutterSound", s.shutterSound)
             .putBoolean("showLevel", s.showLevel)
             .putString("photoQuality", s.photoQuality.name)
+            .putString("videoQuality", s.videoQuality.name)
             .apply()
     }
 

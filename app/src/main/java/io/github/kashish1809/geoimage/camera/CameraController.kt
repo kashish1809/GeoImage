@@ -42,6 +42,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import io.github.kashish1809.geoimage.data.AspectOption
 import io.github.kashish1809.geoimage.data.FlashOption
+import io.github.kashish1809.geoimage.data.VideoQuality
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.concurrent.Executors
 import kotlin.coroutines.resume
@@ -93,6 +94,7 @@ class CameraController(private val context: Context) {
         aspect: AspectOption,
         videoMode: Boolean,
         flashOption: FlashOption,
+        videoQuality: VideoQuality = VideoQuality.FHD,
     ) {
         val cameraProvider = provider ?: ProcessCameraProvider.getInstance(context).await().also { provider = it }
         camera?.cameraInfo?.zoomState?.removeObservers(owner)
@@ -132,7 +134,7 @@ class CameraController(private val context: Context) {
 
         val recorder = Recorder.Builder()
             .setQualitySelector(
-                QualitySelector.from(Quality.FHD, FallbackStrategy.lowerQualityOrHigherThan(Quality.SD))
+                QualitySelector.from(videoQuality.toCameraQuality(), FallbackStrategy.lowerQualityOrHigherThan(Quality.SD))
             )
             .setAspectRatio(if (aspect == AspectOption.RATIO_16_9) AspectRatio.RATIO_16_9 else AspectRatio.RATIO_4_3)
             .build()
@@ -329,3 +331,9 @@ class CameraController(private val context: Context) {
 
 /** Exposure compensation limits in camera steps; one step is [stepEv] EV. */
 data class ExposureRange(val min: Int, val max: Int, val stepEv: Float)
+
+private fun VideoQuality.toCameraQuality(): Quality = when (this) {
+    VideoQuality.HD -> Quality.HD
+    VideoQuality.FHD -> Quality.FHD
+    VideoQuality.UHD -> Quality.UHD
+}
