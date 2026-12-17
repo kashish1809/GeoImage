@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -62,7 +64,10 @@ class MapThumbnailProvider(context: Context) {
 
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
-        canvas.drawColor(Color.rgb(230, 226, 218))
+        canvas.drawColor(Color.rgb(226, 226, 226))
+        val grey = Paint().apply {
+            colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+        }
         var drewAny = false
         for (ty in firstY..lastY) {
             if (ty < 0 || ty >= n) continue
@@ -73,7 +78,7 @@ class MapThumbnailProvider(context: Context) {
                     tile,
                     (tx * tileSize - left).toFloat(),
                     (ty * tileSize - top).toFloat(),
-                    null
+                    grey
                 )
                 tile.recycle()
                 drewAny = true
