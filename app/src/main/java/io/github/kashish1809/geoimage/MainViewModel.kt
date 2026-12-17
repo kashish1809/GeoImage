@@ -255,13 +255,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return bitmap
     }
 
-    private fun geoTag(s: AppSettings, data: StampData, loc: Location?): GeoTag {
+    private fun geoTag(s: AppSettings, data: StampData, place: String, loc: Location?): GeoTag {
         val manualCoords = s.manualEnabled && s.manualLat != null && s.manualLng != null
         return GeoTag(
             latitude = data.latitude,
             longitude = data.longitude,
             altitude = if (manualCoords) null else loc?.takeIf { it.hasAltitude() }?.altitude,
-            description = listOf(data.title, data.address).filter { it.isNotBlank() }.joinToString(", "),
+            description = listOf(place, data.address).filter { it.isNotBlank() }.joinToString(", "),
             note = data.note,
         )
     }
@@ -296,7 +296,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     ): CaptureRecord = withContext(Dispatchers.Default) {
         val app = getApplication<Application>()
         val data = StampFormatter.build(s, loc, address, now, forFile = true)
-        val geo = geoTag(s, data, loc)
+        val place = StampFormatter.placeName(s, address)
+        val geo = geoTag(s, data, place, loc)
         val baseName = "GeoImage_${MediaSaver.fileStamp(now)}"
         if (s.keepOriginal) {
             MediaSaver.savePhoto(app, raw, s.folderName, "${baseName}_original.jpg", geo, now)
@@ -315,7 +316,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             timestamp = now,
             latitude = data.latitude,
             longitude = data.longitude,
-            title = data.title,
+            title = place,
             address = data.address,
             note = data.note,
         )

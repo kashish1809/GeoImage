@@ -52,6 +52,10 @@ object StampFormatter {
         )
     }
 
+    /** The place name for the log and the photo's description, or "" when it isn't known. */
+    fun placeName(s: AppSettings, address: ResolvedAddress?): String =
+        if (s.manualEnabled) s.manualTitle else address?.title.orEmpty()
+
     internal fun placeTitle(address: ResolvedAddress?, hasCoords: Boolean, forFile: Boolean): String = when {
         address != null && address.title.isNotBlank() -> address.title
         hasCoords -> if (forFile) "Address not available" else "Locating address…"
