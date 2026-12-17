@@ -15,6 +15,7 @@ import io.github.kashish1809.geoimage.data.MapType
 import io.github.kashish1809.geoimage.data.MediaType
 import io.github.kashish1809.geoimage.data.RecordStore
 import io.github.kashish1809.geoimage.data.SettingsRepository
+import io.github.kashish1809.geoimage.location.AddressPolicy
 import io.github.kashish1809.geoimage.location.AddressResolver
 import io.github.kashish1809.geoimage.location.LocationTracker
 import io.github.kashish1809.geoimage.location.ResolvedAddress
@@ -82,7 +83,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private var locationJob: Job? = null
     private var geocodeJob: Job? = null
-    private var lastGeocoded: Location? = null
+
+    /** Where the current address was looked up. */
+    private var addressFrom: Location? = null
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -115,18 +118,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .catch { /* permission revoked or provider unavailable */ }
                 .collect { loc ->
                     _location.value = loc
-                    maybeGeocode(loc)
+                    updateAddress(loc)
                 }
         }
     }
 
-    private fun maybeGeocode(loc: Location) {
-        val last = lastGeocoded
-        if (last != null && last.distanceTo(loc) < 30f && _address.value != null) return
+    private fun updateAddress(loc: Location) {
+        var moved = addressFrom?.distanceTo(loc)
+        if (AddressPolicy.isWrong(moved)) {
+            _address.value = null
+            addressFrom = null
+            moved = null
+        }
+        if (!AddressPolicy.needsLookup(moved)) return
         if (geocodeJob?.isActive == true) return
-        lastGeocoded = loc
         geocodeJob = viewModelScope.launch {
-            resolver.resolve(loc.latitude, loc.longitude)?.let { _address.value = it }
+            val address = resolver.resolve(loc.latitude, loc.longitude) ?: return@launch
+            _address.value = address
+            addressFrom = loc
         }
     }
 
