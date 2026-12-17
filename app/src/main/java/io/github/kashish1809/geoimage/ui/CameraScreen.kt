@@ -25,6 +25,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.automirrored.outlined.VolumeOff
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
@@ -125,10 +127,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+/** Listed in the order they show on screen: Video, Photo, then Reports after them. */
 enum class CaptureMode(val label: String) {
-    SHARE_PHOTO("Share photo"),
-    PHOTO("Photo"),
     VIDEO("Video"),
+    PHOTO("Photo"),
 }
 
 /** More full-size photos than this waiting to be saved could use up the phone's memory. */
@@ -256,7 +258,7 @@ fun CameraScreen(
     fun takePhotoNow() {
         if (busy || photosSaving >= MAX_PHOTOS_WAITING) return
         busy = true
-        val share = mode == CaptureMode.SHARE_PHOTO
+        val share = settings.shareAfterCapture
         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         playSound(MediaActionSound.SHUTTER_CLICK)
         scope.launch {
@@ -304,6 +306,13 @@ fun CameraScreen(
         }
     }
 
+    fun toggleShare() {
+        val on = !settings.shareAfterCapture
+        vm.updateSettings { it.copy(shareAfterCapture = on) }
+        val text = if (on) "Share is on: each photo or video opens the share menu once it's saved" else "Share is off"
+        Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    }
+
     fun switchCamera() {
         lensFacing = if (lensFacing == CameraSelector.LENS_FACING_BACK) {
             CameraSelector.LENS_FACING_FRONT
@@ -320,7 +329,7 @@ fun CameraScreen(
 
     fun onShutter() {
         when (mode) {
-            CaptureMode.PHOTO, CaptureMode.SHARE_PHOTO -> {
+            CaptureMode.PHOTO -> {
                 if (countdownJob != null) {
                     // A second press during the countdown cancels it.
                     cancelCountdown()
@@ -370,10 +379,12 @@ fun CameraScreen(
                             playSound(MediaActionSound.STOP_VIDEO_RECORDING)
                             recording = false
                             if (event.hasUsableVideo()) {
+                                val share = settings.shareAfterCapture
                                 scope.launch {
-                                    vm.onVideoSaved(event.outputResults.outputUri)
+                                    val record = vm.onVideoSaved(event.outputResults.outputUri)
                                     val note = if (controller.videoStampActive) "" else " (stamp not supported on this device)"
                                     Toast.makeText(context, "Video saved to Movies/${settings.folderName}$note", Toast.LENGTH_SHORT).show()
+                                    if (share) shareRecord(context, record)
                                 }
                             } else {
                                 Toast.makeText(context, "Video not saved: ${event.problem()}", Toast.LENGTH_LONG).show()
@@ -417,6 +428,7 @@ fun CameraScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TopIcon(flashIcon(settings.flashMode), flashLabel(settings.flashMode), enabled = hasFlash) { cycleFlash() }
+            ShareToggle(on = settings.shareAfterCapture) { toggleShare() }
             TopIcon(
                 if (menuOpen) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                 if (menuOpen) "Close menu" else "Open menu",
@@ -578,6 +590,7 @@ fun CameraScreen(
                             if (settings.shutterSound) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff,
                             active = settings.shutterSound,
                         ) { vm.updateSettings { it.copy(shutterSound = !it.shutterSound) } },
+                        QuickTile("Share", Icons.Outlined.Share, active = settings.shareAfterCapture) { toggleShare() },
                         QuickTile("Map", Icons.Outlined.Map, active = settings.showMap) {
                             vm.updateSettings { it.copy(showMap = !it.showMap) }
                         },
@@ -774,6 +787,24 @@ private fun GridOverlay() {
             drawLine(color, Offset(x, 0f), Offset(x, size.height), stroke)
             drawLine(color, Offset(0f, y), Offset(size.width, y), stroke)
         }
+    }
+}
+
+/** Turns sharing right after capture on and off. It shows in red while on. */
+@Composable
+private fun ShareToggle(on: Boolean, onClick: () -> Unit) {
+    val tint = if (on) ActiveRed else Color.White
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .border(1.dp, if (on) ActiveRed else Color(0x66FFFFFF), RoundedCornerShape(20.dp))
+            .toggleable(value = on, role = Role.Switch, onValueChange = { onClick() })
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Share, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(if (on) "Share on" else "Share", color = tint, fontSize = 14.sp, maxLines = 1)
     }
 }
 
