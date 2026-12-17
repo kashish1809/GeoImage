@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.ContextWrapper
+import android.media.MediaActionSound
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
@@ -170,6 +171,11 @@ fun CameraScreen(
     var dialog by remember { mutableStateOf<CameraDialog?>(null) }
     var countdown by remember { mutableIntStateOf(0) }
     val captureFlash = remember { Animatable(0f) }
+    val shutterSound = remember { MediaActionSound().apply { load(MediaActionSound.SHUTTER_CLICK) } }
+    DisposableEffect(shutterSound) { onDispose { shutterSound.release() } }
+    fun playSound(sound: Int) {
+        if (settings.shutterSound) shutterSound.play(sound)
+    }
     var countdownJob by remember { mutableStateOf<Job?>(null) }
     val videoMode = mode == CaptureMode.VIDEO
 
@@ -214,6 +220,7 @@ fun CameraScreen(
         busy = true
         val share = mode == CaptureMode.SHARE_PHOTO
         view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        playSound(MediaActionSound.SHUTTER_CLICK)
         scope.launch {
             captureFlash.snapTo(0.8f)
             captureFlash.animateTo(0f, tween(durationMillis = 220))
@@ -282,6 +289,7 @@ fun CameraScreen(
                 val started = controller.startRecording(vm.createVideoOutput(), withAudio) { event ->
                     when (event) {
                         is VideoRecordEvent.Start -> {
+                            playSound(MediaActionSound.START_VIDEO_RECORDING)
                             recording = true
                             recordedSeconds = 0
                         }
@@ -289,6 +297,7 @@ fun CameraScreen(
                             recordedSeconds = event.recordingStats.recordedDurationNanos / 1_000_000_000L
                         }
                         is VideoRecordEvent.Finalize -> {
+                            playSound(MediaActionSound.STOP_VIDEO_RECORDING)
                             recording = false
                             if (!event.hasError()) {
                                 scope.launch {
@@ -397,6 +406,7 @@ fun CameraScreen(
             Box(modifier = Modifier.aspectRatio(settings.aspectRatio.portraitRatio)) {
                 CameraPreview(previewView, controller)
                 if (settings.gridEnabled) GridOverlay()
+                if (settings.showLevel) LevelOverlay()
                 StampOverlay(vm, settings)
                 if (recording) {
                     Row(

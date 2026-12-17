@@ -85,6 +85,8 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
 
             Section("Camera")
             ToggleRow("Volume buttons take a photo or start a video", s.volumeShutter) { v -> vm.updateSettings { it.copy(volumeShutter = v) } }
+            ToggleRow("Shutter sound", s.shutterSound) { v -> vm.updateSettings { it.copy(shutterSound = v) } }
+            ToggleRow("Show a level line on the viewfinder", s.showLevel) { v -> vm.updateSettings { it.copy(showLevel = v) } }
 
             Section("Saving")
             ToggleRow("Also keep the photo without the stamp", s.keepOriginal) { v -> vm.updateSettings { it.copy(keepOriginal = v) } }
