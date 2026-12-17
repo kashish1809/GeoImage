@@ -44,6 +44,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.kashish1809.geoimage.data.AppSettings
 import io.github.kashish1809.geoimage.location.ResolvedAddress
+import io.github.kashish1809.geoimage.stamp.ReportColor
 import io.github.kashish1809.geoimage.stamp.StampBackground
 import io.github.kashish1809.geoimage.stamp.StampData
 import io.github.kashish1809.geoimage.stamp.StampPosition
@@ -268,6 +269,32 @@ fun TemplateDialog(
                         } ?: Spacer(Modifier.height(72.dp))
                     }
                 }
+                if (settings.template == StampTemplate.REPORTING) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("Reporting label", style = MaterialTheme.typography.titleSmall)
+                    ChoiceRow("Quick pick", REPORT_LABELS, settings.reportLabel.takeIf { it in REPORT_LABELS }, { it }) { v ->
+                        onChange { it.copy(reportLabel = v) }
+                    }
+                    OutlinedTextField(
+                        value = settings.reportLabel,
+                        onValueChange = { v -> onChange { it.copy(reportLabel = v.take(MAX_REPORT_LABEL)) } },
+                        label = { Text("Label text") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    ChoiceRow("Label colour", ReportColor.entries, settings.reportColor, { it.label }, { Color(it.argb) }) { v ->
+                        onChange { it.copy(reportColor = v) }
+                    }
+                }
+                if (settings.template == StampTemplate.SCAN_LOCATION) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Anyone who scans the QR code on the photo can open the place in a maps app.",
+                        color = Muted,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+
                 Spacer(Modifier.height(8.dp))
                 Text("Show on the stamp", style = MaterialTheme.typography.titleSmall)
                 ToggleRow("Map", settings.showMap) { v -> onChange { it.copy(showMap = v) } }
@@ -325,12 +352,15 @@ fun TemplateDialog(
     )
 }
 
+private val REPORT_LABELS = listOf("Check In", "Check Out", "Site Visit", "Delivered", "Inspection")
+private const val MAX_REPORT_LABEL = 24
+
 /** A label and a row of options to pick one from. [swatch] adds a colour dot to each option. */
 @Composable
 fun <T> ChoiceRow(
     label: String,
     options: List<T>,
-    selected: T,
+    selected: T?,
     optionLabel: (T) -> String,
     swatch: ((T) -> Color)? = null,
     onSelect: (T) -> Unit,
