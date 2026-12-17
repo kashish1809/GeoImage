@@ -83,6 +83,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -191,6 +192,14 @@ fun CameraScreen(
     }
     var countdownJob by remember { mutableStateOf<Job?>(null) }
     val videoMode = mode == CaptureMode.VIDEO
+    // Where the last tap was, with its time so that tapping the same spot again shows it again.
+    var focusMark by remember { mutableStateOf<Pair<Offset, Long>?>(null) }
+    LaunchedEffect(focusMark) {
+        if (focusMark != null) {
+            delay(800L)
+            focusMark = null
+        }
+    }
 
     LaunchedEffect(lensFacing, settings.aspectRatio, videoMode) {
         try {
@@ -432,7 +441,8 @@ fun CameraScreen(
             contentAlignment = Alignment.Center,
         ) {
             Box(modifier = Modifier.aspectRatio(settings.aspectRatio.portraitRatio)) {
-                CameraPreview(previewView, controller)
+                CameraPreview(previewView, controller, onFocus = { focusMark = it to System.nanoTime() })
+                focusMark?.let { (point, _) -> FocusRing(point) }
                 if (settings.gridEnabled) GridOverlay()
                 if (settings.showLevel) LevelOverlay()
                 StampOverlay(vm, settings)
@@ -651,7 +661,7 @@ internal fun zoomLabel(ratio: Float): String {
 
 @SuppressLint("ClickableViewAccessibility")
 @Composable
-private fun CameraPreview(previewView: PreviewView, controller: CameraController) {
+private fun CameraPreview(previewView: PreviewView, controller: CameraController, onFocus: (Offset) -> Unit) {
     AndroidView(
         factory = { ctx ->
             // Pinch to zoom; a tap (with no pinch in the same gesture) focuses.
@@ -673,6 +683,7 @@ private fun CameraPreview(previewView: PreviewView, controller: CameraController
                         MotionEvent.ACTION_DOWN -> pinched = false
                         MotionEvent.ACTION_UP -> if (!pinched) {
                             controller.focusAt(previewView, event.x, event.y)
+                            onFocus(Offset(event.x, event.y))
                             view.performClick()
                         }
                     }
@@ -682,6 +693,13 @@ private fun CameraPreview(previewView: PreviewView, controller: CameraController
         },
         modifier = Modifier.fillMaxSize(),
     )
+}
+
+@Composable
+private fun FocusRing(point: Offset) {
+    Canvas(Modifier.fillMaxSize()) {
+        drawCircle(Color.White, radius = 30.dp.toPx(), center = point, style = Stroke(width = 1.5.dp.toPx()))
+    }
 }
 
 @Composable
