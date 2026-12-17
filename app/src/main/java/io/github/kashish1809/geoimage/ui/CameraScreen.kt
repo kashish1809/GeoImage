@@ -97,6 +97,7 @@ import io.github.kashish1809.geoimage.MainActivity
 import io.github.kashish1809.geoimage.MainViewModel
 import io.github.kashish1809.geoimage.camera.CameraController
 import io.github.kashish1809.geoimage.camera.ExposureRange
+import io.github.kashish1809.geoimage.camera.hasUsableVideo
 import io.github.kashish1809.geoimage.data.AspectOption
 import io.github.kashish1809.geoimage.data.FlashOption
 import io.github.kashish1809.geoimage.data.TimerOption
@@ -297,7 +298,7 @@ fun CameraScreen(
                         }
                         is VideoRecordEvent.Finalize -> {
                             recording = false
-                            if (!event.hasError()) {
+                            if (event.hasUsableVideo()) {
                                 scope.launch {
                                     vm.onVideoSaved(event.outputResults.outputUri)
                                     val note = if (controller.videoStampActive) "" else " (stamp not supported on this device)"

@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.PorterDuff
 import android.graphics.RectF
+import android.net.Uri
 import android.os.Handler
 import android.os.HandlerThread
 import android.util.Log
@@ -325,6 +326,16 @@ class CameraController(private val context: Context) {
     private companion object {
         const val TAG = "GeoImageCamera"
     }
+}
+
+/** True when there is a video to keep, including one cut short by leaving the app or running out of space. */
+fun VideoRecordEvent.Finalize.hasUsableVideo(): Boolean = when (error) {
+    VideoRecordEvent.Finalize.ERROR_NONE,
+    VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE,
+    VideoRecordEvent.Finalize.ERROR_INSUFFICIENT_STORAGE,
+    VideoRecordEvent.Finalize.ERROR_FILE_SIZE_LIMIT_REACHED,
+    VideoRecordEvent.Finalize.ERROR_DURATION_LIMIT_REACHED -> outputResults.outputUri != Uri.EMPTY
+    else -> false
 }
 
 /** Exposure compensation limits in camera steps; one step is [stepEv] EV. */
