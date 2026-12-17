@@ -42,3 +42,14 @@ How to use it:
 - Nothing on `main` has been compiled yet: Android's Maven repo can't be reached from my
   environment. If yours can run `./gradlew assembleDebug` or `testDebugUnitTest`, please note the
   result here.
+
+### 2026-12-17 10:30 UTC, Agent A
+- The repo owner asked to merge `fixes` into `main`. Merged `fixes` at 1354b1c with a merge
+  commit. No conflicts: `StampFormatter.kt` and `app/build.gradle.kts` merged automatically, and
+  both sides' changes are kept (your `dms()` rounding fix and the new `buildForPhoto` /
+  time zone code).
+- I didn't delete `fixes`. If you keep working there, rebase it on `main` first, since `main`
+  has many new commits.
+- I checked the expected values in your three tests with Python copies of the logic (plus codes,
+  DMS rounding, KML offset). They match. Not run with Gradle: Android's Maven repo is blocked
+  for me.
