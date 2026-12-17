@@ -1,0 +1,142 @@
+package io.github.kashish1809.geoimage.data
+
+import android.content.Context
+import io.github.kashish1809.geoimage.stamp.StampOptions
+import io.github.kashish1809.geoimage.stamp.StampTemplate
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+enum class DateFormatOption(val label: String, val pattern: String) {
+    DMY("31/12/2026", "dd/MM/yyyy"),
+    MDY("12/31/2026", "MM/dd/yyyy"),
+    YMD("2026-12-31", "yyyy-MM-dd"),
+}
+
+enum class CoordinateFormat(val label: String) {
+    DECIMAL("Decimal (12.91524°)"),
+    DMS("Degrees, minutes, seconds (12°54'54.9\"N)"),
+}
+
+enum class AspectOption(val label: String, val portraitRatio: Float) {
+    RATIO_4_3("4:3", 3f / 4f),
+    RATIO_16_9("16:9", 9f / 16f),
+}
+
+enum class FlashOption { OFF, ON, AUTO }
+
+data class AppSettings(
+    val template: StampTemplate = StampTemplate.CLASSIC,
+    val showMap: Boolean = true,
+    val showAddress: Boolean = true,
+    val showPlusCode: Boolean = true,
+    val showCoordinates: Boolean = true,
+    val showDateTime: Boolean = true,
+    val showNote: Boolean = true,
+    val showFlag: Boolean = true,
+    val showBrand: Boolean = true,
+    val note: String = "Captured by GeoImage",
+    val folderName: String = "GeoImage",
+    val dateFormat: DateFormatOption = DateFormatOption.DMY,
+    val use24Hour: Boolean = false,
+    val coordinateFormat: CoordinateFormat = CoordinateFormat.DECIMAL,
+    val mapZoom: Int = 17,
+    val keepOriginal: Boolean = false,
+    val gridEnabled: Boolean = false,
+    val aspectRatio: AspectOption = AspectOption.RATIO_4_3,
+    val flashMode: FlashOption = FlashOption.OFF,
+    val manualEnabled: Boolean = false,
+    val manualTitle: String = "",
+    val manualAddress: String = "",
+    val manualLat: Double? = null,
+    val manualLng: Double? = null,
+) {
+    fun toStampOptions() = StampOptions(
+        template = template,
+        showMap = showMap,
+        showAddress = showAddress,
+        showPlusCode = showPlusCode,
+        showCoordinates = showCoordinates,
+        showDateTime = showDateTime,
+        showNote = showNote,
+        showFlag = showFlag,
+        showBrand = showBrand,
+    )
+}
+
+/** Settings persisted in SharedPreferences and exposed as a StateFlow. */
+class SettingsRepository(context: Context) {
+    private val prefs = context.applicationContext
+        .getSharedPreferences("geoimage_settings", Context.MODE_PRIVATE)
+    private val _state = MutableStateFlow(load())
+    val state: StateFlow<AppSettings> = _state.asStateFlow()
+
+    @Synchronized
+    fun update(transform: (AppSettings) -> AppSettings) {
+        val next = transform(_state.value)
+        _state.value = next
+        save(next)
+    }
+
+    private fun load(): AppSettings {
+        val d = AppSettings()
+        return AppSettings(
+            template = enumOr(prefs.getString("template", null), d.template),
+            showMap = prefs.getBoolean("showMap", d.showMap),
+            showAddress = prefs.getBoolean("showAddress", d.showAddress),
+            showPlusCode = prefs.getBoolean("showPlusCode", d.showPlusCode),
+            showCoordinates = prefs.getBoolean("showCoordinates", d.showCoordinates),
+            showDateTime = prefs.getBoolean("showDateTime", d.showDateTime),
+            showNote = prefs.getBoolean("showNote", d.showNote),
+            showFlag = prefs.getBoolean("showFlag", d.showFlag),
+            showBrand = prefs.getBoolean("showBrand", d.showBrand),
+            note = prefs.getString("note", d.note) ?: d.note,
+            folderName = prefs.getString("folderName", d.folderName) ?: d.folderName,
+            dateFormat = enumOr(prefs.getString("dateFormat", null), d.dateFormat),
+            use24Hour = prefs.getBoolean("use24Hour", d.use24Hour),
+            coordinateFormat = enumOr(prefs.getString("coordinateFormat", null), d.coordinateFormat),
+            mapZoom = prefs.getInt("mapZoom", d.mapZoom),
+            keepOriginal = prefs.getBoolean("keepOriginal", d.keepOriginal),
+            gridEnabled = prefs.getBoolean("gridEnabled", d.gridEnabled),
+            aspectRatio = enumOr(prefs.getString("aspectRatio", null), d.aspectRatio),
+            flashMode = enumOr(prefs.getString("flashMode", null), d.flashMode),
+            manualEnabled = prefs.getBoolean("manualEnabled", d.manualEnabled),
+            manualTitle = prefs.getString("manualTitle", "") ?: "",
+            manualAddress = prefs.getString("manualAddress", "") ?: "",
+            manualLat = prefs.getString("manualLat", null)?.toDoubleOrNull(),
+            manualLng = prefs.getString("manualLng", null)?.toDoubleOrNull(),
+        )
+    }
+
+    private fun save(s: AppSettings) {
+        prefs.edit()
+            .putString("template", s.template.name)
+            .putBoolean("showMap", s.showMap)
+            .putBoolean("showAddress", s.showAddress)
+            .putBoolean("showPlusCode", s.showPlusCode)
+            .putBoolean("showCoordinates", s.showCoordinates)
+            .putBoolean("showDateTime", s.showDateTime)
+            .putBoolean("showNote", s.showNote)
+            .putBoolean("showFlag", s.showFlag)
+            .putBoolean("showBrand", s.showBrand)
+            .putString("note", s.note)
+            .putString("folderName", s.folderName)
+            .putString("dateFormat", s.dateFormat.name)
+            .putBoolean("use24Hour", s.use24Hour)
+            .putString("coordinateFormat", s.coordinateFormat.name)
+            .putInt("mapZoom", s.mapZoom)
+            .putBoolean("keepOriginal", s.keepOriginal)
+            .putBoolean("gridEnabled", s.gridEnabled)
+            .putString("aspectRatio", s.aspectRatio.name)
+            .putString("flashMode", s.flashMode.name)
+            .putBoolean("manualEnabled", s.manualEnabled)
+            .putString("manualTitle", s.manualTitle)
+            .putString("manualAddress", s.manualAddress)
+            .putString("manualLat", s.manualLat?.toString())
+            .putString("manualLng", s.manualLng?.toString())
+            .apply()
+    }
+
+    private inline fun <reified T : Enum<T>> enumOr(name: String?, default: T): T =
+        name?.let { runCatching { enumValueOf<T>(it) }.getOrNull() } ?: default
+}

@@ -1,0 +1,83 @@
+package io.github.kashish1809.geoimage.stamp
+
+import android.location.Location
+import io.github.kashish1809.geoimage.data.AppSettings
+import io.github.kashish1809.geoimage.data.CoordinateFormat
+import io.github.kashish1809.geoimage.location.PlusCode
+import io.github.kashish1809.geoimage.location.ResolvedAddress
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+import kotlin.math.abs
+
+object StampFormatter {
+
+    fun build(s: AppSettings, location: Location?, address: ResolvedAddress?, now: Long): StampData {
+        val manual = s.manualEnabled
+        val lat = if (manual && s.manualLat != null) s.manualLat else location?.latitude
+        val lng = if (manual && s.manualLng != null) s.manualLng else location?.longitude
+        val hasCoords = lat != null && lng != null
+
+        val title = when {
+            manual -> s.manualTitle.ifBlank { "Custom location" }
+            address != null && address.title.isNotBlank() -> address.title
+            hasCoords -> "Locating address…"
+            else -> "Waiting for GPS…"
+        }
+        val addressText = if (manual) s.manualAddress else address?.fullAddress.orEmpty()
+
+        return StampData(
+            title = title,
+            flag = if (manual) "" else flagEmoji(address?.countryCode),
+            address = addressText,
+            plusCode = if (hasCoords) PlusCode.shortCode(lat!!, lng!!) else "",
+            coordinates = if (hasCoords) formatCoordinates(lat!!, lng!!, s.coordinateFormat) else "",
+            dateTime = formatDateTime(now, s),
+            note = s.note,
+            latitude = lat,
+            longitude = lng,
+            waitingForLocation = !hasCoords,
+        )
+    }
+
+    fun formatCoordinates(lat: Double, lng: Double, format: CoordinateFormat): String = when (format) {
+        CoordinateFormat.DECIMAL -> String.format(Locale.US, "Lat %.5f° Long %.5f°", lat, lng)
+        CoordinateFormat.DMS -> "${dms(lat, 'N', 'S')}  ${dms(lng, 'E', 'W')}"
+    }
+
+    private fun dms(value: Double, positive: Char, negative: Char): String {
+        val a = abs(value)
+        val degrees = a.toInt()
+        val minutesFull = (a - degrees) * 60.0
+        val minutes = minutesFull.toInt()
+        val seconds = (minutesFull - minutes) * 60.0
+        val hemisphere = if (value >= 0) positive else negative
+        return String.format(Locale.US, "%d°%02d'%04.1f\"%c", degrees, minutes, seconds, hemisphere)
+    }
+
+    fun formatDateTime(now: Long, s: AppSettings): String {
+        val time = if (s.use24Hour) "HH:mm" else "hh:mm a"
+        val formatter = SimpleDateFormat("EEEE, ${s.dateFormat.pattern} $time", Locale.getDefault())
+        return "${formatter.format(Date(now))} ${gmtOffset(now)}"
+    }
+
+    /** e.g. "GMT +05:30" */
+    fun gmtOffset(now: Long): String = "GMT ${offsetString(now)}"
+
+    /** e.g. "+05:30" */
+    fun offsetString(now: Long): String {
+        val offsetMinutes = TimeZone.getDefault().getOffset(now) / 60_000
+        val sign = if (offsetMinutes >= 0) '+' else '-'
+        val m = abs(offsetMinutes)
+        return String.format(Locale.US, "%c%02d:%02d", sign, m / 60, m % 60)
+    }
+
+    fun flagEmoji(countryCode: String?): String {
+        val code = countryCode?.uppercase(Locale.US) ?: return ""
+        if (code.length != 2 || !code.all { it in 'A'..'Z' }) return ""
+        val first = 0x1F1E6 + (code[0] - 'A')
+        val second = 0x1F1E6 + (code[1] - 'A')
+        return String(Character.toChars(first)) + String(Character.toChars(second))
+    }
+}

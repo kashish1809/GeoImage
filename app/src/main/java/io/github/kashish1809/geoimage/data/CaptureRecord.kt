@@ -1,0 +1,88 @@
+package io.github.kashish1809.geoimage.data
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+enum class MediaType { PHOTO, VIDEO }
+
+/** One photo or video taken in the app, used by the gallery and the reports screen. */
+data class CaptureRecord(
+    val id: Long,
+    val uri: String,
+    val type: MediaType,
+    val timestamp: Long,
+    val latitude: Double?,
+    val longitude: Double?,
+    val title: String,
+    val address: String,
+    val note: String,
+)
+
+/** Keeps the capture log in a small JSON file in app storage. */
+class RecordStore(context: Context) {
+    private val file = File(context.applicationContext.filesDir, "captures.json")
+    private val _state = MutableStateFlow(load())
+    val state: StateFlow<List<CaptureRecord>> = _state.asStateFlow()
+
+    @Synchronized
+    fun add(record: CaptureRecord) {
+        _state.value = _state.value + record
+        persist()
+    }
+
+    @Synchronized
+    fun remove(id: Long) {
+        _state.value = _state.value.filterNot { it.id == id }
+        persist()
+    }
+
+    fun find(id: Long): CaptureRecord? = _state.value.firstOrNull { it.id == id }
+
+    private fun load(): List<CaptureRecord> = runCatching {
+        if (!file.exists()) return emptyList()
+        val array = JSONArray(file.readText())
+        (0 until array.length()).map { i ->
+            val o = array.getJSONObject(i)
+            CaptureRecord(
+                id = o.getLong("id"),
+                uri = o.getString("uri"),
+                type = runCatching { MediaType.valueOf(o.getString("type")) }.getOrDefault(MediaType.PHOTO),
+                timestamp = o.getLong("timestamp"),
+                latitude = if (o.isNull("latitude")) null else o.getDouble("latitude"),
+                longitude = if (o.isNull("longitude")) null else o.getDouble("longitude"),
+                title = o.optString("title"),
+                address = o.optString("address"),
+                note = o.optString("note"),
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    private fun persist() {
+        val array = JSONArray()
+        _state.value.forEach { r ->
+            array.put(
+                JSONObject()
+                    .put("id", r.id)
+                    .put("uri", r.uri)
+                    .put("type", r.type.name)
+                    .put("timestamp", r.timestamp)
+                    .put("latitude", r.latitude ?: JSONObject.NULL)
+                    .put("longitude", r.longitude ?: JSONObject.NULL)
+                    .put("title", r.title)
+                    .put("address", r.address)
+                    .put("note", r.note)
+            )
+        }
+        val tmp = File(file.parentFile, "${file.name}.tmp")
+        tmp.writeText(array.toString())
+        if (!tmp.renameTo(file)) {
+            file.writeText(array.toString())
+            tmp.delete()
+        }
+    }
+}
