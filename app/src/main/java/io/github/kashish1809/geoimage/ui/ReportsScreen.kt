@@ -44,6 +44,16 @@ import io.github.kashish1809.geoimage.data.MediaType
 import kotlinx.coroutines.launch
 import java.util.Locale
 import io.github.kashish1809.geoimage.ui.theme.Muted
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.luminance
+import io.github.kashish1809.geoimage.ui.theme.LocalHighlight
 
 /** Log of every capture with place and time, exportable as CSV or KML. */
 @Composable
@@ -55,10 +65,26 @@ fun ReportsScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
     val photos = records.count { it.type == MediaType.PHOTO }
     val videos = records.count { it.type == MediaType.VIDEO }
     val places = records.mapNotNull { it.title.takeIf { t -> t.isNotBlank() } }.distinct().size
+    val placed = records.count { it.latitude != null && it.longitude != null }
+    var showMap by rememberSaveable { mutableStateOf(false) }
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text("Reports") }, navigationIcon = { BackButton(onBack) })
+            TopAppBar(
+                title = { Text("Reports") },
+                navigationIcon = { BackButton(onBack) },
+                actions = {
+                    if (placed > 0) {
+                        IconButton(onClick = { showMap = !showMap }) {
+                            Icon(
+                                if (showMap) Icons.AutoMirrored.Outlined.List else Icons.Outlined.Map,
+                                contentDescription = if (showMap) "Show as list" else "Show on a map",
+                            )
+                        }
+                    }
+                },
+            )
         }
     ) { padding ->
         Column(
@@ -105,7 +131,24 @@ fun ReportsScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
                     modifier = Modifier.weight(1f),
                 ) { Text("Export KML") }
             }
-            if (sorted.isEmpty()) {
+            if (showMap && placed > 0) {
+                Text(
+                    "$placed of ${records.size} on the map. Tap a pin to open it.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Muted,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+                CapturesMap(
+                    records = sorted,
+                    pinColor = LocalHighlight.current,
+                    dark = dark,
+                    onOpen = onOpen,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+                        .clip(RoundedCornerShape(16.dp)),
+                )
+            } else if (sorted.isEmpty()) {
                 EmptyState("Your captures and where they were taken will be listed here.")
             } else {
                 LazyColumn(
