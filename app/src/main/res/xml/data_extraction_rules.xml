@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same as backup_rules.xml, for Android 12 and newer. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="captures.json" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="captures.json" />
+    </device-transfer>
+</data-extraction-rules>
