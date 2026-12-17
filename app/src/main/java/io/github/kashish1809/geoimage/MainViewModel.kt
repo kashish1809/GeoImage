@@ -313,7 +313,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return bitmap
     }
 
-    private fun geoTag(s: AppSettings, data: StampData, place: String, loc: Location?): GeoTag {
+    private fun geoTag(s: AppSettings, data: StampData, place: String, loc: Location?, heading: Float?): GeoTag {
         val manualCoords = s.manualEnabled && s.manualLat != null && s.manualLng != null
         return GeoTag(
             latitude = data.latitude,
@@ -321,7 +321,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             altitude = if (manualCoords) null else loc?.takeIf { it.hasAltitude() }?.altitude,
             description = listOf(place, data.address).filter { it.isNotBlank() }.joinToString(", "),
             note = data.note,
-            heading = if (s.showHeading) _heading.value else null,
+            heading = heading.takeIf { s.showHeading },
         )
     }
 
@@ -345,9 +345,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val s = settings.value
         val now = System.currentTimeMillis()
         val loc = _location.value
+        val heading = _heading.value
+        val map = _mapBitmap.value
         return viewModelScope.async {
             val address = if (s.manualEnabled) null else addressFor(loc)
-            writePhoto(raw, s, loc, address, now)
+            writePhoto(raw, s, loc, address, now, heading, map)
         }.await()
     }
 
@@ -357,16 +359,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         loc: Location?,
         address: ResolvedAddress?,
         now: Long,
+        heading: Float?,
+        map: Bitmap?,
     ): CaptureRecord = withContext(Dispatchers.Default) {
         val app = getApplication<Application>()
-        val data = StampFormatter.build(s, loc, address, now, heading = _heading.value, forFile = true)
+        val data = StampFormatter.build(s, loc, address, now, heading = heading, forFile = true)
         val place = StampFormatter.placeName(s, address)
-        val geo = geoTag(s, data, place, loc)
+        val geo = geoTag(s, data, place, loc, heading)
         val baseName = "GeoImage_${MediaSaver.fileStamp(now)}"
         if (s.keepOriginal) {
             MediaSaver.savePhoto(app, raw, s.folderName, "${baseName}_original.jpg", geo, now, s.photoQuality.jpegQuality)
         }
-        val stamped = StampRenderer.stampOnto(raw, data, s.toStampOptions(), _mapBitmap.value, activeLogo())
+        val stamped = StampRenderer.stampOnto(raw, data, s.toStampOptions(), map, activeLogo())
         val uri = try {
             MediaSaver.savePhoto(app, stamped, s.folderName, "$baseName.jpg", geo, now, s.photoQuality.jpegQuality)
         } finally {
