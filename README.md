@@ -6,7 +6,7 @@ GeoImage is an Android camera app that stamps every photo and video with where a
 
 **Camera**
 - Photo, Video and Share Photo modes (Share Photo opens the share sheet right after the shot)
-- 1x / 2x zoom, tap to focus, front/back camera switch
+- Pinch to zoom and zoom buttons (0.5x on ultra-wide phones, 1x, 2x, 5x, 10x as the camera allows), tap to focus, front/back camera switch
 - Flash off / on / auto (torch while recording video)
 - 4:3 or 16:9 frame, optional rule-of-thirds grid
 - Photos are saved upright whichever way you hold the phone
