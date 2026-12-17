@@ -148,7 +148,7 @@ object StampRenderer {
         val meta = listOfNotNull(
             data.coordinates.takeIf { o.showCoordinates && it.isNotBlank() },
             data.details.takeIf { it.isNotBlank() },
-            data.dateTime.takeIf { o.showDateTime },
+            data.dateTime.takeIf { o.showDateTime && it.isNotBlank() },
         ).joinToString("  •  ")
         if (meta.isNotBlank()) layouts += layout(meta, textPaint(27f * t, st.text, shadow = st.shadow), textW, maxLines = 2)
         if (o.showNote && data.note.isNotBlank()) {

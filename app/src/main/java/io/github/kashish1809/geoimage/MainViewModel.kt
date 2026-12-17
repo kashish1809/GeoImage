@@ -390,7 +390,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             null
         }
-        val takenAt = meta?.takenAt ?: System.currentTimeMillis()
+        val takenAt = meta?.takenAt
         val data = StampFormatter.buildForPhoto(s, lat, lng, address, takenAt, meta?.offsetMinutes)
 
         val now = System.currentTimeMillis()
@@ -415,7 +415,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             id = now,
             uri = saved.toString(),
             type = MediaType.PHOTO,
-            timestamp = takenAt,
+            // The log sorts by time, so a photo without a date goes under when it was stamped.
+            timestamp = takenAt ?: now,
             latitude = lat,
             longitude = lng,
             title = data.title,

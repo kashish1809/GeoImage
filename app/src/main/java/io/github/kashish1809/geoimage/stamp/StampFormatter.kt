@@ -92,7 +92,7 @@ object StampFormatter {
         latitude: Double?,
         longitude: Double?,
         address: ResolvedAddress?,
-        takenAt: Long,
+        takenAt: Long?,
         offsetMinutes: Int?,
     ): StampData {
         val hasCoords = latitude != null && longitude != null
@@ -107,7 +107,7 @@ object StampFormatter {
             address = address?.fullAddress.orEmpty(),
             plusCode = if (hasCoords) PlusCode.shortCode(latitude!!, longitude!!) else "",
             coordinates = if (hasCoords) formatCoordinates(latitude!!, longitude!!, s.coordinateFormat) else "",
-            dateTime = formatDateTime(takenAt, s, offsetMinutes),
+            dateTime = if (takenAt != null) formatDateTime(takenAt, s, offsetMinutes) else "",
             note = s.note,
             latitude = latitude,
             longitude = longitude,

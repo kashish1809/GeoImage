@@ -48,7 +48,7 @@ object MediaSaver {
         folder: String,
         displayName: String,
         geo: GeoTag?,
-        timestamp: Long,
+        timestamp: Long?,
     ): Uri = withContext(Dispatchers.IO) {
         val tmp = File(context.cacheDir, "pending_${System.nanoTime()}.jpg")
         try {
@@ -70,12 +70,12 @@ object MediaSaver {
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
-    private fun insertWithMediaStore(context: Context, file: File, folder: String, name: String, timestamp: Long): Uri {
+    private fun insertWithMediaStore(context: Context, file: File, folder: String, name: String, timestamp: Long?): Uri {
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
-            put(MediaStore.Images.ImageColumns.DATE_TAKEN, timestamp)
+            if (timestamp != null) put(MediaStore.Images.ImageColumns.DATE_TAKEN, timestamp)
             put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/$folder")
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
@@ -94,7 +94,7 @@ object MediaSaver {
         return uri
     }
 
-    private fun writeExif(file: File, geo: GeoTag?, timestamp: Long) {
+    private fun writeExif(file: File, geo: GeoTag?, timestamp: Long?) {
         val exif = ExifInterface(file.absolutePath)
         if (geo != null) {
             if (geo.latitude != null && geo.longitude != null) exif.setLatLong(geo.latitude, geo.longitude)
@@ -106,13 +106,15 @@ object MediaSaver {
             if (geo.description.isNotBlank()) exif.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, geo.description)
             if (geo.note.isNotBlank()) exif.setAttribute(ExifInterface.TAG_USER_COMMENT, geo.note)
         }
-        val dateTime = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).format(Date(timestamp))
-        val offset = StampFormatter.offsetString(timestamp)
-        exif.setAttribute(ExifInterface.TAG_DATETIME, dateTime)
-        exif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, dateTime)
-        exif.setAttribute(ExifInterface.TAG_DATETIME_DIGITIZED, dateTime)
-        exif.setAttribute(ExifInterface.TAG_OFFSET_TIME, offset)
-        exif.setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, offset)
+        if (timestamp != null) {
+            val dateTime = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).format(Date(timestamp))
+            val offset = StampFormatter.offsetString(timestamp)
+            exif.setAttribute(ExifInterface.TAG_DATETIME, dateTime)
+            exif.setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, dateTime)
+            exif.setAttribute(ExifInterface.TAG_DATETIME_DIGITIZED, dateTime)
+            exif.setAttribute(ExifInterface.TAG_OFFSET_TIME, offset)
+            exif.setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, offset)
+        }
         exif.setAttribute(ExifInterface.TAG_SOFTWARE, "GeoImage")
         exif.setAttribute(ExifInterface.TAG_MAKE, Build.MANUFACTURER)
         exif.setAttribute(ExifInterface.TAG_MODEL, Build.MODEL)
