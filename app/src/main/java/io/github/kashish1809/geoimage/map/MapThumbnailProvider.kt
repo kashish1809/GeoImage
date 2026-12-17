@@ -241,8 +241,11 @@ class MapThumbnailProvider(context: Context) {
     companion object {
         const val GOOGLE_CREDIT = "© Google"
 
-        /** The pin is the one red thing on the grey map, so the spot is easy to find. */
-        private val PIN_RED = Color.rgb(229, 57, 53)
+        /**
+         * The pin is the one red thing on the grey map, so the spot is easy to find. This is
+         * 0xFFE53935 written as a plain number, because Android's Color can't run in unit tests.
+         */
+        private const val PIN_RED: Int = -0x1ac6cb
 
         /** True when a satellite tile server has been set in gradle.properties. */
         val satelliteAvailable: Boolean get() = BuildConfig.SATELLITE_TILE_URL_TEMPLATE.isNotBlank()
