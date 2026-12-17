@@ -11,6 +11,8 @@ val tileAttribution: String = (project.findProperty("geoimage.tileAttribution") 
 // Satellite tiles have no free default; leave empty to hide the option.
 val satelliteTileUrl: String = (project.findProperty("geoimage.satelliteTileUrl") as String?) ?: ""
 val satelliteAttribution: String = (project.findProperty("geoimage.satelliteAttribution") as String?) ?: ""
+// The GitHub repository whose releases the app checks for updates.
+val updateRepo: String = (project.findProperty("geoimage.updateRepo") as String?) ?: "kashish1809/GeoImage"
 // Terrain maps come from OpenTopoMap, which is free and needs no key.
 val terrainTileUrl: String = (project.findProperty("geoimage.terrainTileUrl") as String?)
     ?: "https://tile.opentopomap.org/{z}/{x}/{y}.png"
@@ -34,6 +36,7 @@ android {
         buildConfigField("String", "SATELLITE_ATTRIBUTION", "\"$satelliteAttribution\"")
         buildConfigField("String", "TERRAIN_TILE_URL_TEMPLATE", "\"$terrainTileUrl\"")
         buildConfigField("String", "TERRAIN_ATTRIBUTION", "\"$terrainAttribution\"")
+        buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
     }
 
     buildTypes {
