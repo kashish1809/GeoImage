@@ -53,6 +53,7 @@ import io.github.kashish1809.geoimage.stamp.StampTextSize
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import io.github.kashish1809.geoimage.ui.theme.Muted
 
 @Composable
 fun NoteDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
@@ -107,7 +108,7 @@ fun EditAddressDialog(
                     if (enabled) "The stamp and photo location use what you type here."
                     else "The stamp uses your live GPS location.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.Gray,
+                    color = Muted,
                 )
                 Spacer(Modifier.height(8.dp))
                 TextButton(onClick = {
@@ -144,7 +145,7 @@ fun EditAddressDialog(
                 Text(
                     "Leave latitude and longitude empty to keep using GPS coordinates.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.Gray,
+                    color = Muted,
                 )
             }
         },
@@ -200,7 +201,7 @@ fun StorageDialog(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Also keep the photo without the stamp")
-                        Text("Saved next to it with _original in the name", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                        Text("Saved next to it with _original in the name", style = MaterialTheme.typography.bodySmall, color = Muted)
                     }
                     Switch(checked = keep, onCheckedChange = { keep = it })
                 }
@@ -252,7 +253,7 @@ fun TemplateDialog(
                             .padding(8.dp),
                     ) {
                         Text(template.label, color = Color.White, style = MaterialTheme.typography.titleSmall)
-                        Text(template.description, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                        Text(template.description, color = Muted, style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(6.dp))
                         preview?.let {
                             Image(
@@ -310,7 +311,7 @@ fun TemplateDialog(
                 } else {
                     Text(
                         "Add your own logo or picture to the corner of the stamp.",
-                        color = Color.LightGray,
+                        color = Muted,
                         style = MaterialTheme.typography.bodySmall,
                     )
                     TextButton(onClick = onPickLogo) { Text("Choose a picture") }

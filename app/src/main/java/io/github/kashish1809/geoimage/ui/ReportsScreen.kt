@@ -43,6 +43,7 @@ import io.github.kashish1809.geoimage.data.CaptureRecord
 import io.github.kashish1809.geoimage.data.MediaType
 import kotlinx.coroutines.launch
 import java.util.Locale
+import io.github.kashish1809.geoimage.ui.theme.Muted
 
 /** Log of every capture with place and time, exportable as CSV or KML. */
 @Composable
@@ -123,7 +124,7 @@ fun ReportsScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
 private fun Stat(label: String, value: Int) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value.toString(), style = MaterialTheme.typography.headlineMedium)
-        Text(label, style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = Muted)
     }
 }
 
@@ -155,11 +156,11 @@ private fun ReportRow(record: CaptureRecord, onClick: () -> Unit) {
                     Text(
                         String.format(Locale.US, "%.5f, %.5f", record.latitude, record.longitude),
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.Gray,
+                        color = Muted,
                     )
                 }
                 if (record.address.isNotBlank()) {
-                    Text(record.address, style = MaterialTheme.typography.bodySmall, color = Color.Gray, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(record.address, style = MaterialTheme.typography.bodySmall, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

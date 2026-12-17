@@ -41,6 +41,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.kashish1809.geoimage.MainViewModel
 import kotlinx.coroutines.delay
+import io.github.kashish1809.geoimage.ui.theme.Muted
 
 sealed interface Screen {
     data object Camera : Screen
@@ -169,7 +170,7 @@ private fun PermissionScreen(asked: Boolean, onRequest: () -> Unit, onOpenSettin
         Text(
             "Camera access takes the photos. Location adds the address, map and coordinates to each one. " +
                 "Microphone is only used for video sound.",
-            color = Color.LightGray,
+            color = Muted,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(24.dp))

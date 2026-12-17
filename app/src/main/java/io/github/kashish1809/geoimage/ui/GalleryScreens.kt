@@ -60,6 +60,7 @@ import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+import io.github.kashish1809.geoimage.ui.theme.Muted
 
 @Composable
 fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord) -> Unit) {
@@ -230,12 +231,12 @@ fun ViewerScreen(vm: MainViewModel, recordId: Long, onBack: () -> Unit) {
             }
             Column(Modifier.padding(16.dp)) {
                 Text(formatTime(record.timestamp), style = MaterialTheme.typography.bodyMedium)
-                if (record.address.isNotBlank()) Text(record.address, style = MaterialTheme.typography.bodySmall, color = Color.LightGray)
+                if (record.address.isNotBlank()) Text(record.address, style = MaterialTheme.typography.bodySmall, color = Muted)
                 if (record.latitude != null && record.longitude != null) {
                     Text(
                         String.format(Locale.US, "%.6f, %.6f", record.latitude, record.longitude),
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.LightGray,
+                        color = Muted,
                     )
                 }
             }
@@ -283,7 +284,7 @@ fun BackButton(onBack: () -> Unit) {
 @Composable
 fun EmptyState(text: String, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = Color.Gray, textAlign = TextAlign.Center)
+        Text(text, color = Muted, textAlign = TextAlign.Center)
     }
 }
 

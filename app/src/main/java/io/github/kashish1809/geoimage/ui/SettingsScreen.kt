@@ -34,6 +34,7 @@ import io.github.kashish1809.geoimage.data.DateFormatOption
 import io.github.kashish1809.geoimage.data.MapType
 import io.github.kashish1809.geoimage.map.MapThumbnailProvider
 import kotlin.math.roundToInt
+import io.github.kashish1809.geoimage.ui.theme.Muted
 
 @Composable
 fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
@@ -70,7 +71,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             if (!satelliteReady) {
                 Text(
                     "Satellite needs a satellite map provider set in gradle.properties (geoimage.satelliteTileUrl). See the README.",
-                    color = Color.Gray,
+                    color = Muted,
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -88,15 +89,15 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
 
             Section("Saving")
             ToggleRow("Also keep the photo without the stamp", s.keepOriginal) { v -> vm.updateSettings { it.copy(keepOriginal = v) } }
-            Text("Folder: Pictures/${s.folderName} and Movies/${s.folderName}", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+            Text("Folder: Pictures/${s.folderName} and Movies/${s.folderName}", color = Muted, style = MaterialTheme.typography.bodySmall)
 
             Section("About")
             Text("GeoImage ${BuildConfig.VERSION_NAME}")
-            Text("Map data ${BuildConfig.TILE_ATTRIBUTION}", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+            Text("Map data ${BuildConfig.TILE_ATTRIBUTION}", color = Muted, style = MaterialTheme.typography.bodySmall)
             if (BuildConfig.SATELLITE_ATTRIBUTION.isNotBlank()) {
-                Text("Satellite imagery ${BuildConfig.SATELLITE_ATTRIBUTION}", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                Text("Satellite imagery ${BuildConfig.SATELLITE_ATTRIBUTION}", color = Muted, style = MaterialTheme.typography.bodySmall)
             }
-            Text("Addresses come from your phone's built-in geocoder.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+            Text("Addresses come from your phone's built-in geocoder.", color = Muted, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
