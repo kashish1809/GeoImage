@@ -101,6 +101,9 @@ dependencies {
     // Builds the QR code on the Scan Location stamp. Only the encoder, no camera scanning.
     implementation("com.google.zxing:core:3.5.3")
 
+    // Pannable map of all captures on the Reports screen (OpenStreetMap, no key)
+    implementation("org.osmdroid:osmdroid-android:6.1.20")
+
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.coil-kt:coil-video:2.7.0")
 

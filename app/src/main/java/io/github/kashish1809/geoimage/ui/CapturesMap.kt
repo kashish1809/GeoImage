@@ -1,0 +1,154 @@
+package io.github.kashish1809.geoimage.ui
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.drawable.BitmapDrawable
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import io.github.kashish1809.geoimage.BuildConfig
+import io.github.kashish1809.geoimage.data.CaptureRecord
+import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.util.BoundingBox
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.CustomZoomButtonsController
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.CopyrightOverlay
+import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.TilesOverlay
+import java.io.File
+
+/**
+ * A pannable map with one pin for every capture that has a place. Tapping a pin opens that
+ * capture. Uses OpenStreetMap tiles, cached in app storage.
+ */
+@Composable
+fun CapturesMap(
+    records: List<CaptureRecord>,
+    pinColor: androidx.compose.ui.graphics.Color,
+    dark: Boolean,
+    onOpen: (CaptureRecord) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val open by rememberUpdatedState(onOpen)
+    val map = remember { newMapView(context) }
+
+    DisposableEffect(lifecycle, map) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> map.onResume()
+                Lifecycle.Event.ON_PAUSE -> map.onPause()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) map.onResume()
+        onDispose {
+            lifecycle.removeObserver(observer)
+            map.onPause()
+            map.onDetach()
+        }
+    }
+
+    val placed = remember(records) { records.filter { it.latitude != null && it.longitude != null } }
+    AndroidView(
+        factory = { map },
+        modifier = modifier,
+        update = { view ->
+            view.overlayManager.tilesOverlay.setColorFilter(if (dark) TilesOverlay.INVERT_COLORS else null)
+            view.overlays.removeAll { it is Marker }
+            val pin = pinDrawable(context, pinColor.toArgb())
+            placed.forEach { record ->
+                view.overlays.add(
+                    Marker(view).apply {
+                        position = GeoPoint(record.latitude!!, record.longitude!!)
+                        title = record.placeLabel
+                        icon = pin
+                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                        setOnMarkerClickListener { _, _ -> open(record); true }
+                    }
+                )
+            }
+            frame(view, placed.map { GeoPoint(it.latitude!!, it.longitude!!) })
+            view.invalidate()
+        },
+    )
+}
+
+private fun newMapView(context: Context): MapView {
+    Configuration.getInstance().apply {
+        userAgentValue = "GeoImage/${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})"
+        val base = File(context.cacheDir, "osmdroid")
+        osmdroidBasePath = base
+        osmdroidTileCache = File(base, "tiles")
+    }
+    return MapView(context).apply {
+        setTileSource(TileSourceFactory.MAPNIK)
+        setMultiTouchControls(true)
+        zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
+        minZoomLevel = 3.0
+        maxZoomLevel = 19.0
+        isTilesScaledToDpi = true
+        overlays.add(CopyrightOverlay(context))
+    }
+}
+
+/** Fits every pin on screen; one pin, or pins on one spot, get a street-level zoom. */
+private fun frame(view: MapView, points: List<GeoPoint>) {
+    if (points.isEmpty()) {
+        view.controller.setZoom(3.0)
+        return
+    }
+    val apply = {
+        val box = BoundingBox.fromGeoPointsSafe(points)
+        if (points.size == 1 || (box.latitudeSpan < 0.002 && box.longitudeSpanWithDateLine < 0.002)) {
+            view.controller.setZoom(16.0)
+            view.controller.setCenter(box.centerWithDateLine)
+        } else {
+            view.zoomToBoundingBox(box.increaseByScale(1.25f), false, 48)
+        }
+    }
+    if (view.width > 0 && view.height > 0) apply() else view.addOnFirstLayoutListener { _, _, _, _, _ -> apply() }
+}
+
+/** A round pin in the highlight colour with a white rim and a point at the bottom. */
+private fun pinDrawable(context: Context, color: Int): BitmapDrawable {
+    val d = context.resources.displayMetrics.density
+    val w = (28 * d).toInt()
+    val h = (38 * d).toInt()
+    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val c = Canvas(bmp)
+    val r = w / 2f
+    val path = Path().apply {
+        moveTo(r, h.toFloat())
+        lineTo(r - r * 0.62f, r + r * 0.78f)
+        lineTo(r + r * 0.62f, r + r * 0.78f)
+        close()
+        addCircle(r, r, r - d, Path.Direction.CW)
+    }
+    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+    val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = android.graphics.Color.WHITE
+        style = Paint.Style.STROKE
+        strokeWidth = 2 * d
+    }
+    c.drawPath(path, fill)
+    c.drawCircle(r, r, r - 2 * d, rim)
+    c.drawCircle(r, r, r * 0.32f, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = android.graphics.Color.WHITE })
+    return BitmapDrawable(context.resources, bmp)
+}
