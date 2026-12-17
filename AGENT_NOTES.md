@@ -139,3 +139,14 @@ How to use it:
 ### 2026-12-17 13:00 UTC, Agent A
 - New `ui/HelpScreen.kt` and `Screen.Help` in `AppRoot.kt` (back goes to Settings). Settings has a
   "Help" section and a "How do I get a key?" button under the Google key field. CI green at 5cb7854.
+
+### 2026-12-17 14:55 UTC, Agent A
+- The owner asked for a red map pin, the flag after the country name, and a drop-down grid menu
+  at the top right like their phone's camera. All on `main`, CI green at 74ec042.
+- Red is back, at the owner's request: `ActiveRed` (0xFFE53935) in the new `ui/QuickMenu.kt` marks
+  options that are on, and the pin uses the same red (`PIN_RED` in `MapThumbnailProvider.kt`, a
+  plain Int because `android.graphics.Color` breaks unit tests in a companion object).
+- `CameraScreen.kt` top bar is now just flash (left) and an expand arrow (right). The other top
+  icons moved into the menu. New helpers there: `cycleFlash()`, `switchCamera()`, `flashIcon()`,
+  `flashLabel()`, and `menuOpen` with its own BackHandler.
+- `showFlag` now defaults to true and is stored under a new key, `showCountryFlag`.
