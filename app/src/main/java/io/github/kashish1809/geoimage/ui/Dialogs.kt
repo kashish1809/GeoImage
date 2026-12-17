@@ -50,7 +50,6 @@ import io.github.kashish1809.geoimage.stamp.StampRenderer
 import io.github.kashish1809.geoimage.stamp.StampTemplate
 import io.github.kashish1809.geoimage.stamp.StampTextColor
 import io.github.kashish1809.geoimage.stamp.StampTextSize
-import io.github.kashish1809.geoimage.ui.theme.Amber
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -247,12 +246,12 @@ fun TemplateDialog(
                             .fillMaxWidth()
                             .padding(vertical = 6.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .border(2.dp, if (selected) Amber else Color(0x33FFFFFF), RoundedCornerShape(10.dp))
-                            .background(Color(0xFF3A4A3F))
+                            .border(1.dp, if (selected) Color.White else Color(0x33FFFFFF), RoundedCornerShape(10.dp))
+                            .background(Color(0xFF6E6E6E))
                             .clickable { onChange { it.copy(template = template) } }
                             .padding(8.dp),
                     ) {
-                        Text(template.label, color = if (selected) Amber else Color.White, style = MaterialTheme.typography.titleSmall)
+                        Text(template.label, color = Color.White, style = MaterialTheme.typography.titleSmall)
                         Text(template.description, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(6.dp))
                         preview?.let {
@@ -346,7 +345,7 @@ fun <T> ChoiceRow(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(16.dp))
-                        .background(if (isSelected) Amber else Color(0x22FFFFFF))
+                        .background(if (isSelected) Color.White else Color(0x22FFFFFF))
                         .clickable { onSelect(option) }
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
