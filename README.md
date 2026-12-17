@@ -16,6 +16,8 @@ GeoImage is an Android camera app that stamps every photo and video with where a
 - Map thumbnail with a pin (OpenStreetMap tiles, cached for a week)
 - City, state, country and flag; full address and plus code (Open Location Code); coordinates in decimal or degrees/minutes/seconds; date and time in your chosen format with GMT offset; custom note
 - Three templates: **Classic** (map beside a details card), **Banner** (full-width strip) and **Minimal** (text only); every part can be switched on or off
+- Style: top or bottom of the frame, small / medium / large text, five text colours, four background strengths, and your own logo in the corner
+- Optional satellite map style when a satellite tile provider is configured
 - Burned into the saved photo, and into every video frame through a CameraX overlay effect
 
 **Metadata**
