@@ -398,7 +398,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             latitude = lat,
             longitude = lng,
             altitude = null,
-            description = listOf(data.title, data.address).filter { it.isNotBlank() }.joinToString(", "),
+            description = listOf(address?.title.orEmpty(), data.address).filter { it.isNotBlank() }.joinToString(", "),
             note = data.note,
             // The compass says where the phone points now, not when this photo was taken.
             heading = null,
@@ -419,7 +419,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             timestamp = takenAt ?: now,
             latitude = lat,
             longitude = lng,
-            title = data.title,
+            title = address?.title.orEmpty(),
             address = data.address,
             note = data.note,
         )
