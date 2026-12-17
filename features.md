@@ -49,6 +49,18 @@ Every feature that is in the code today, grouped by where you find it in the app
 
 Each part can be switched on or off: map, address, plus code, coordinates, date and time, note, flag and the GeoImage tag. The template screen shows a live preview of each layout.
 
+### Stamp style
+
+Set from the Template button, and used for the preview, photos and videos alike.
+
+| Option | Choices |
+|---|---|
+| Position | Bottom or top of the photo |
+| Text size | Small, Medium or Large |
+| Text colour | White, Yellow, Cyan, Green or Orange |
+| Background | None, Light, Medium or Dark panel behind the text (text gets a shadow when the panel is faint) |
+| Logo | Pick any picture from your phone to show in the corner of the stamp; switch it off, change it or remove it later. Stored inside the app at up to 512 px |
+
 ## Saving and metadata
 
 | Feature | Details |
