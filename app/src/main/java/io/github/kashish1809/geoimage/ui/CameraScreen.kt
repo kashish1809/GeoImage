@@ -85,6 +85,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -738,6 +741,11 @@ private fun BottomAction(
 
 @Composable
 private fun ShutterButton(mode: CaptureMode, recording: Boolean, onClick: () -> Unit) {
+    val action = when {
+        recording -> "Stop recording"
+        mode == CaptureMode.VIDEO -> "Start recording"
+        else -> "Take photo"
+    }
     Box(
         modifier = Modifier
             .size(76.dp)
@@ -745,7 +753,8 @@ private fun ShutterButton(mode: CaptureMode, recording: Boolean, onClick: () -> 
             .padding(8.dp)
             .clip(if (recording) RoundedCornerShape(8.dp) else CircleShape)
             .background(if (mode == CaptureMode.VIDEO) RecordRed else Amber)
-            .clickable(onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = action },
     )
 }
 
