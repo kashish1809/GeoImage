@@ -743,13 +743,19 @@ private fun ShutterButton(mode: CaptureMode, recording: Boolean, onClick: () -> 
     Box(
         modifier = Modifier
             .size(76.dp)
-            .border(4.dp, Color.White, CircleShape)
-            .padding(8.dp)
-            .clip(if (recording) RoundedCornerShape(8.dp) else CircleShape)
-            .background(if (mode == CaptureMode.VIDEO) RecordRed else Amber)
+            .border(2.dp, Color.White, CircleShape)
+            .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = action },
-    )
+        contentAlignment = Alignment.Center,
+    ) {
+        // Full disc for a photo, small disc for video, square while recording.
+        Box(
+            Modifier
+                .size(if (mode == CaptureMode.VIDEO) 28.dp else 62.dp)
+                .background(Color.White, if (recording) RoundedCornerShape(6.dp) else CircleShape)
+        )
+    }
 }
 
 private fun Context.findActivity(): android.app.Activity? {
