@@ -5,10 +5,11 @@ GeoImage is an Android camera app that stamps every photo and video with where a
 ## Features
 
 **Camera**
-- Photo, Video and Share Photo modes (Share Photo opens the share sheet right after the shot)
+- Video, Photo and Reports modes, and a Share switch that opens the share menu as soon as a photo or video is saved
+- Options menu at the top right with flash, timer, exposure, level, grid, note, camera flip, sound, share, map and flag
 - Pinch to zoom and zoom buttons (0.5x on ultra-wide phones, 1x, 2x, 5x, 10x as the camera allows), tap to focus, front/back camera switch
 - Flash off / on / auto (torch while recording video)
-- 4:3 or 16:9 frame, optional rule-of-thirds grid
+- 4:3 or 16:9 frame (16:9 fills the screen with the buttons over the picture), optional rule-of-thirds grid
 - Photos are saved upright whichever way you hold the phone
 - Exposure slider, self-timer (3 s or 10 s), volume buttons as the shutter, shutter sound, a level line, and a flash and vibration when a photo is taken
 
@@ -16,10 +17,14 @@ GeoImage is an Android camera app that stamps every photo and video with where a
 - Live preview of the stamp on the viewfinder, drawn by the same code that writes it into the file
 - Map thumbnail with a pin (OpenStreetMap tiles, cached for a week)
 - City, state, country and flag; full address and plus code (Open Location Code); coordinates in decimal or degrees/minutes/seconds; date and time in your chosen format with GMT offset; custom note
-- Three templates: **Classic** (map beside a details card), **Banner** (full-width strip) and **Minimal** (text only); every part can be switched on or off
-- Style: top or bottom of the frame, small / medium / large text, white or black text, four background strengths, and your own logo in the corner
-- Optional satellite map style when a satellite tile provider is configured
+- Five designs: **Classic** (map beside a details card), **Scan Location** (with a QR code to the place), **Reporting** (with a label such as Check In), **Banner** (full-width strip) and **Minimal** (text only); every part can be switched on or off
+- Style: top or bottom of the frame, small / medium / large text, white or black text and four background strengths
+- Your sign: a road sign, logo or any picture in the stamp, small, medium or large, top right or bottom right, switched on or off in Settings
+- Up to five custom fields such as Project, Site or Employee ID
+- Optional weather line (temperature, sky, wind and humidity from Open-Meteo), off by default
+- Map types: Road, Satellite, Terrain and Hybrid, picked with previews (Hybrid needs Google Maps)
 - Optional extra line with altitude, GPS accuracy and compass direction (all off by default)
+- GeoImage mark and name above the stamp; in landscape the stamp keeps to about the width of a portrait shot
 - Burned into the saved photo, and into every video frame through a CameraX overlay effect
 
 **Metadata**
@@ -30,20 +35,23 @@ GeoImage is an Android camera app that stamps every photo and video with where a
 - **Preview**: your captures in a grid; open one to share it, see it on a map or delete it. The gallery's photo button stamps one or many photos from your phone with the place and time saved in each
 - **Address**: type your own place name, address and coordinates to use instead of GPS, or fill them from the current fix
 - **Storage**: choose the folder (Pictures/&lt;folder&gt; and Movies/&lt;folder&gt;), and optionally keep an unstamped copy
-- **Template**: pick a layout and which parts to show
+- **Design**: pick a layout and which parts to show
 
 **Reports**
 - Log of every capture with place, time and coordinates
 - Export as CSV (spreadsheets) or KML (Google Earth, Google My Maps)
+- Map of all captures with a pin for each; tap a pin to open it
 
 **Settings**
-- Date format, 12/24-hour clock, coordinate format, map style and zoom level, volume-button shutter, shutter sound, level line, photo quality
+- Grouped into Stamp, Map, Camera, Saving, Look, Updates, and Help and about, one line per setting
+- Theme: font, colour palette (including a custom colour) and background
+- Automatic update check against GitHub releases, with Download, Skip this version and Later
 
 ## Tech
 
-Kotlin, Jetpack Compose (Material 3), CameraX 1.4 (camera-core, camera-video, camera-effects), Google Play services fused location, Android `Geocoder`, AndroidX ExifInterface and Coil. Min SDK 26 (Android 8.0), target SDK 35.
+Kotlin, Jetpack Compose (Material 3), CameraX 1.4 (camera-core, camera-video, camera-effects), Google Play services fused location, Android `Geocoder`, AndroidX ExifInterface, Coil, ZXing (QR codes) and osmdroid (the captures map). Min SDK 26 (Android 8.0), target SDK 35.
 
-No paid API key is needed. Addresses come from the phone's built-in geocoder, and map tiles come from OpenStreetMap.
+No paid API key is needed. Addresses come from the phone's built-in geocoder, map tiles come from OpenStreetMap (terrain from OpenTopoMap), and weather comes from [Open-Meteo](https://open-meteo.com/), which is free without a key for non-commercial use.
 
 ### Google Maps instead
 
@@ -98,19 +106,31 @@ geoimage.satelliteAttribution=© Your imagery provider
 
 `{z}`, `{x}` and `{y}` can be in any order the provider uses.
 
+The **Terrain** type uses OpenTopoMap by default; change it with `geoimage.terrainTileUrl` and `geoimage.terrainAttribution`.
+
+## Updates
+
+GeoImage checks the newest release of `kashish1809/GeoImage` on GitHub once a day (Settings → Updates). Set `geoimage.updateRepo` in `gradle.properties` to check another repo. Two things are needed before it works:
+
+- The releases must be readable without signing in, so the repo (or a separate releases repo) must be public.
+- Each release APK must be signed with the same key as the installed app, or Android won't install it over the old one.
+
 ## Project layout
 
 ```
 app/src/main/java/io/github/kashish1809/geoimage/
 ├── MainActivity.kt, GeoImageApp.kt, MainViewModel.kt
 ├── camera/   CameraController.kt     CameraX binding, capture, recording, video overlay
-├── data/     Settings.kt, CaptureRecord.kt   settings and capture log
+├── data/     Settings.kt, CaptureRecord.kt, CustomField.kt   settings, capture log, custom fields
 ├── location/ LocationTracker.kt, AddressResolver.kt, PlusCode.kt
-├── map/      MapThumbnailProvider.kt  OSM tiles to a pinned thumbnail
+├── map/      MapThumbnailProvider.kt, MapKey.kt   map tiles to a pinned thumbnail
 ├── media/    MediaSaver.kt, ReportExporter.kt, ImageLoading.kt, PhotoMetadata.kt
 │                                      saving, EXIF read/write, CSV/KML, picked photos
 ├── stamp/    StampRenderer.kt, StampFormatter.kt, StampModel.kt
-└── ui/       CameraScreen.kt, Dialogs.kt, GalleryScreens.kt, ReportsScreen.kt, SettingsScreen.kt
+├── update/   Updates.kt, UpdateChecker.kt     GitHub release check
+├── weather/  Weather.kt, WeatherClient.kt     Open-Meteo weather line
+└── ui/       CameraScreen.kt, QuickMenu.kt, Dialogs.kt, GalleryScreens.kt, ReportsScreen.kt,
+              CapturesMap.kt, SettingsScreen.kt, SettingsParts.kt, MapTypeDialog.kt, UpdateDialog.kt, ...
 ```
 
 ## Known limits
