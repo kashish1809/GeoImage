@@ -400,7 +400,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             altitude = null,
             description = listOf(data.title, data.address).filter { it.isNotBlank() }.joinToString(", "),
             note = data.note,
-            heading = if (s.showHeading) _heading.value else null,
+            // The compass says where the phone points now, not when this photo was taken.
+            heading = null,
         )
         val stamped = StampRenderer.stampOnto(upright, data, s.toStampOptions(), map, activeLogo())
         val saved = try {
