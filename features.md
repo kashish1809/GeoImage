@@ -45,7 +45,7 @@ Every feature that is in the code today, grouped by where you find it in the app
 | Country flag | Flag emoji after the country name, e.g. `India 🇮🇳` (on by default) |
 | Full address | Street address from the phone's geocoder, or from Google when Google Maps is picked |
 | Plus code | Open Location Code (e.g. `WR8H+3MW`), calculated on the phone, no network needed |
-| Coordinates | Latitude and longitude, decimal (`12.91524°`) or degrees/minutes/seconds (`12°54'54.9"N`) |
+| Coordinates | Latitude and longitude, decimal (`18.92198°`) or degrees/minutes/seconds (`18°55'19.1"N`) |
 | Date and time | Day name, date, time and GMT offset, e.g. `Thursday, 17/12/2026 03:19 PM GMT +05:30` |
 | Note | Your own text line, set from the note button in the top bar (up to 120 characters) |
 | GeoImage tag | Small app label above the stamp, with the GeoImage camera-and-pin mark beside the name (the Banner design shows the mark too) |

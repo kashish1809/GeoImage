@@ -13,8 +13,8 @@ class LocationQrTest {
             // German writes 12,5 with a comma, which would break the link.
             java.util.Locale.setDefault(java.util.Locale.GERMANY)
             assertEquals(
-                "https://www.google.com/maps/search/?api=1&query=12.915273,74.830173",
-                LocationQr.link(12.915273, 74.830173),
+                "https://www.google.com/maps/search/?api=1&query=18.921980,72.834650",
+                LocationQr.link(18.92198, 72.83465),
             )
         } finally {
             java.util.Locale.setDefault(default)
@@ -28,7 +28,7 @@ class LocationQrTest {
 
     @Test
     fun theCodeIsSquareWithNoBorder() {
-        val m = LocationQr.encode(LocationQr.link(12.915273, 74.830173))
+        val m = LocationQr.encode(LocationQr.link(18.92198, 72.83465))
         assertEquals(m.width, m.height)
         // A QR code's top-left corner is always a dark finder square.
         assertTrue(m.get(0, 0))

@@ -99,15 +99,15 @@ data class StampData(
 ) {
     companion object {
         val SAMPLE = StampData(
-            title = "Mangaluru, Karnataka, India",
+            title = "Mumbai, Maharashtra, India",
             flag = "\uD83C\uDDEE\uD83C\uDDF3",
-            address = "Kodikal, Mangaluru, Karnataka 575006, India",
-            plusCode = "WR8H+3MW",
-            coordinates = "Lat 12.91524° Long 74.82921°",
+            address = "Gateway of India, Apollo Bandar, Colaba, Mumbai, Maharashtra 400001, India",
+            plusCode = "WRCM+QVR",
+            coordinates = "Lat 18.92198° Long 72.83465°",
             dateTime = "Thursday, 17/12/2026 03:19 PM GMT +05:30",
             note = "Captured by GeoImage",
-            latitude = 12.91524,
-            longitude = 74.82921,
+            latitude = 18.92198,
+            longitude = 72.83465,
             waitingForLocation = false,
         )
     }
