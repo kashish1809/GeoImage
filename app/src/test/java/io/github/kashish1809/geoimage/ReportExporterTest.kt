@@ -9,6 +9,40 @@ import java.time.Instant
 import java.util.TimeZone
 
 class ReportExporterTest {
+    private fun record(title: String = "Mumbai", note: String = "", latitude: Double? = -22.9519) = CaptureRecord(
+        id = 1, uri = "content://media/1", type = MediaType.PHOTO, timestamp = 0,
+        latitude = latitude, longitude = latitude, title = title, address = "", note = note,
+    )
+
+    @Test
+    fun csvStartsWithTheUtf8Mark() {
+        assertTrue(ReportExporter.buildCsv(emptyList()).startsWith("\uFEFFtype,"))
+    }
+
+    @Test
+    fun notesNeverBecomeFormulas() {
+        val csv = ReportExporter.buildCsv(listOf(record(note = "=1+1")))
+        assertTrue(csv, csv.contains(",'=1+1,"))
+    }
+
+    @Test
+    fun negativeCoordinatesStayNumbers() {
+        val csv = ReportExporter.buildCsv(listOf(record()))
+        assertTrue(csv, csv.contains(",-22.951900,-22.951900,"))
+    }
+
+    @Test
+    fun commasAndQuotesAreEscaped() {
+        val csv = ReportExporter.buildCsv(listOf(record(title = "Colaba, \"Mumbai\"")))
+        assertTrue(csv, csv.contains("\"Colaba, \"\"Mumbai\"\"\""))
+    }
+
+    @Test
+    fun kmlNamesACaptureWithoutAnAddress() {
+        val kml = ReportExporter.buildKml(listOf(record(title = "")))
+        assertTrue(kml, kml.contains("<name>No address</name>"))
+    }
+
     @Test
     fun kmlTimesCarryTheirUtcOffset() {
         val previous = TimeZone.getDefault()
