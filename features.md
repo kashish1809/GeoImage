@@ -153,4 +153,6 @@ Everything from the reference screenshot is now in the code. Still open:
 
 ## Tests
 
-Unit tests for the plus code, coordinates and KML export are being added on the `fixes` branch by the other agent working on this repo (see `AGENT_NOTES.md`). They are not on `main` yet.
+Unit tests (JUnit, in `app/src/test`) cover the plus code encoder, coordinate formatting in
+degrees/minutes/seconds, and the time zone in KML exports. Run them with
+`./gradlew testDebugUnitTest`. They haven't been run yet.

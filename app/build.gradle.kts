@@ -31,7 +31,12 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 shrinks and optimises the code; release builds run much smoother than debug ones.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            // Signed with the debug key so `./gradlew installRelease` works for testing.
+            // Use your own signing key before publishing.
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -85,6 +90,9 @@ dependencies {
 
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.coil-kt:coil-video:2.7.0")
+
+    // Applies the Compose libraries' baseline profiles at install time, so screens start faster.
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 
     testImplementation("junit:junit:4.13.2")
 }

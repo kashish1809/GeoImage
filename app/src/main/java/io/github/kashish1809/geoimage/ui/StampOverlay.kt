@@ -1,0 +1,56 @@
+package io.github.kashish1809.geoimage.ui
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.kashish1809.geoimage.MainViewModel
+import io.github.kashish1809.geoimage.data.AppSettings
+import io.github.kashish1809.geoimage.stamp.StampPosition
+import io.github.kashish1809.geoimage.stamp.StampRenderer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * The live stamp on the viewfinder. It collects the stamp data itself, so a GPS update redraws
+ * only this overlay and not the whole camera screen, and it draws the bitmap off the main thread.
+ * The previous stamp stays on screen until the new one is ready, so it never flickers.
+ */
+@Composable
+fun StampOverlay(vm: MainViewModel, settings: AppSettings, modifier: Modifier = Modifier) {
+    val stamp by vm.stampData.collectAsStateWithLifecycle()
+    val map by vm.mapBitmap.collectAsStateWithLifecycle()
+    val logo by vm.logo.collectAsStateWithLifecycle()
+    val activeLogo = logo.takeIf { settings.useLogo }
+    val options = settings.toStampOptions()
+
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val widthPx = constraints.maxWidth
+        val bitmap by produceState<Bitmap?>(null, stamp, options, map, activeLogo, widthPx) {
+            if (widthPx > 0) {
+                value = withContext(Dispatchers.Default) {
+                    StampRenderer.render(widthPx, stamp, options, map, logo = activeLogo)
+                }
+            }
+        }
+        bitmap?.let {
+            Image(
+                bitmap = it.asImageBitmap(),
+                contentDescription = "Location stamp preview",
+                contentScale = ContentScale.FillWidth,
+                modifier = Modifier
+                    .align(if (options.position == StampPosition.TOP) Alignment.TopCenter else Alignment.BottomCenter)
+                    .fillMaxWidth(),
+            )
+        }
+    }
+}

@@ -30,6 +30,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,6 +51,8 @@ import io.github.kashish1809.geoimage.stamp.StampTemplate
 import io.github.kashish1809.geoimage.stamp.StampTextColor
 import io.github.kashish1809.geoimage.stamp.StampTextSize
 import io.github.kashish1809.geoimage.ui.theme.Amber
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 @Composable
@@ -227,14 +230,17 @@ fun TemplateDialog(
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 StampTemplate.entries.forEach { template ->
                     val selected = settings.template == template
-                    val preview = remember(template, settings, map, activeLogo) {
-                        StampRenderer.render(
-                            720,
-                            StampData.SAMPLE.copy(note = settings.note),
-                            settings.copy(template = template, stampPosition = StampPosition.BOTTOM).toStampOptions(),
-                            map,
-                            logo = activeLogo,
-                        )
+                    // Drawn in the background so the dialog opens and scrolls without stutter.
+                    val preview by produceState<Bitmap?>(null, template, settings, map, activeLogo) {
+                        value = withContext(Dispatchers.Default) {
+                            StampRenderer.render(
+                                720,
+                                StampData.SAMPLE.copy(note = settings.note),
+                                settings.copy(template = template, stampPosition = StampPosition.BOTTOM).toStampOptions(),
+                                map,
+                                logo = activeLogo,
+                            )
+                        }
                     }
                     Column(
                         modifier = Modifier
@@ -249,12 +255,14 @@ fun TemplateDialog(
                         Text(template.label, color = if (selected) Amber else Color.White, style = MaterialTheme.typography.titleSmall)
                         Text(template.description, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(6.dp))
-                        Image(
-                            bitmap = preview.asImageBitmap(),
-                            contentDescription = "${template.label} preview",
-                            contentScale = ContentScale.FillWidth,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        preview?.let {
+                            Image(
+                                bitmap = it.asImageBitmap(),
+                                contentDescription = "${template.label} preview",
+                                contentScale = ContentScale.FillWidth,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        } ?: Spacer(Modifier.height(72.dp))
                     }
                 }
                 Spacer(Modifier.height(8.dp))

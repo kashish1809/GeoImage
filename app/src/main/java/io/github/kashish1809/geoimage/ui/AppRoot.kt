@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +34,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.kashish1809.geoimage.MainViewModel
 
@@ -72,8 +76,21 @@ fun GeoImageRoot(vm: MainViewModel = viewModel()) {
         if (context.hasLocationPermission()) vm.startLocationUpdates()
     }
 
+    // GPS runs only while the app is on screen.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> if (context.hasLocationPermission()) vm.startLocationUpdates()
+                Lifecycle.Event.ON_STOP -> vm.stopLocationUpdates()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     LaunchedEffect(Unit) {
-        if (context.hasLocationPermission()) vm.startLocationUpdates()
         val missing = requestedPermissions.filterNot { context.hasPermission(it) }
         if (missing.isNotEmpty()) launcher.launch(missing.toTypedArray()) else asked = true
     }
