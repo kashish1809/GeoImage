@@ -16,6 +16,7 @@ import io.github.kashish1809.geoimage.data.MediaType
 import io.github.kashish1809.geoimage.data.RecordStore
 import io.github.kashish1809.geoimage.data.SettingsRepository
 import io.github.kashish1809.geoimage.location.AddressResolver
+import io.github.kashish1809.geoimage.location.HeadingTracker
 import io.github.kashish1809.geoimage.location.LocationTracker
 import io.github.kashish1809.geoimage.location.ResolvedAddress
 import io.github.kashish1809.geoimage.map.MapThumbnailProvider
@@ -38,6 +39,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -53,6 +55,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val records: StateFlow<List<CaptureRecord>> = recordStore.state
 
     private val tracker = LocationTracker(app)
+    private val headingTracker = HeadingTracker(app)
     private val resolver = AddressResolver(app)
     private val mapProvider = MapThumbnailProvider(app)
 
@@ -66,14 +69,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _now = MutableStateFlow(System.currentTimeMillis())
 
+    /** Compass heading, only tracked while the stamp shows it and the app is open. */
+    private val _heading = MutableStateFlow<Float?>(null)
+
     private val logoFile = File(app.filesDir, "stamp_logo.png")
     private val _logo = MutableStateFlow<Bitmap?>(null)
     /** The user's own logo for the stamp, if they picked one. */
     val logo: StateFlow<Bitmap?> = _logo.asStateFlow()
 
     val stampData: StateFlow<StampData> =
-        combine(settings, _location, _address, _now) { s, loc, address, now ->
-            StampFormatter.build(s, loc, address, now)
+        combine(settings, _location, _address, _now, _heading) { s, loc, address, now, heading ->
+            StampFormatter.build(s, loc, address, now, heading)
         }.stateIn(
             viewModelScope,
             SharingStarted.Eagerly,
@@ -81,6 +87,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
 
     private var locationJob: Job? = null
+    private var headingJob: Job? = null
+    private var inForeground = false
     private var geocodeJob: Job? = null
     private var lastGeocoded: Location? = null
 
@@ -97,6 +105,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch {
+            settings.map { it.showHeading }.distinctUntilChanged().collect { syncHeading() }
+        }
+        viewModelScope.launch {
             combine(settings, _location) { s, loc -> mapKey(s, loc) }
                 .distinctUntilChanged()
                 .collect { key ->
@@ -111,11 +122,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Pauses GPS while the app is in the background, to save battery. */
     fun stopLocationUpdates() {
+        inForeground = false
         locationJob?.cancel()
         locationJob = null
+        syncHeading()
     }
 
     fun startLocationUpdates() {
+        inForeground = true
+        syncHeading()
         if (locationJob?.isActive == true) return
         locationJob = viewModelScope.launch {
             tracker.updates()
@@ -124,6 +139,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     _location.value = loc
                     maybeGeocode(loc)
                 }
+        }
+    }
+
+    /** Runs the compass only while it is needed, since the sensor costs battery. */
+    private fun syncHeading() {
+        val wanted = inForeground && settings.value.showHeading
+        if (wanted && headingJob?.isActive != true) {
+            headingJob = viewModelScope.launch {
+                headingTracker.updates()
+                    .catch { /* no compass on this device */ }
+                    .collect { _heading.value = it }
+            }
+        } else if (!wanted) {
+            headingJob?.cancel()
+            headingJob = null
+            _heading.value = null
         }
     }
 
@@ -210,6 +241,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             altitude = if (manualCoords) null else _location.value?.takeIf { it.hasAltitude() }?.altitude,
             description = listOf(data.title, data.address).filter { it.isNotBlank() }.joinToString(", "),
             note = data.note,
+            heading = if (s.showHeading) _heading.value else null,
         )
     }
 
@@ -291,6 +323,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             altitude = null,
             description = listOf(data.title, data.address).filter { it.isNotBlank() }.joinToString(", "),
             note = data.note,
+            heading = if (s.showHeading) _heading.value else null,
         )
         val stamped = StampRenderer.stampOnto(upright, data, s.toStampOptions(), map, activeLogo())
         val saved = try {

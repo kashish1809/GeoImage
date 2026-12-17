@@ -15,7 +15,13 @@ import kotlin.math.roundToLong
 
 object StampFormatter {
 
-    fun build(s: AppSettings, location: Location?, address: ResolvedAddress?, now: Long): StampData {
+    fun build(
+        s: AppSettings,
+        location: Location?,
+        address: ResolvedAddress?,
+        now: Long,
+        heading: Float? = null,
+    ): StampData {
         val manual = s.manualEnabled
         val lat = if (manual && s.manualLat != null) s.manualLat else location?.latitude
         val lng = if (manual && s.manualLng != null) s.manualLng else location?.longitude
@@ -43,15 +49,25 @@ object StampFormatter {
             details = if (manual) "" else formatDetails(
                 altitude = location?.takeIf { s.showAltitude && it.hasAltitude() }?.altitude,
                 accuracyMeters = location?.takeIf { s.showAccuracy && it.hasAccuracy() }?.accuracy,
+                heading = heading?.takeIf { s.showHeading },
             ),
         )
     }
 
-    /** "Altitude 34 m  •  Accuracy ±5 m"; parts that are null are left out. */
-    fun formatDetails(altitude: Double?, accuracyMeters: Float?): String = listOfNotNull(
+    /** "Altitude 34 m  •  Accuracy ±5 m  •  Facing 245° SW"; parts that are null are left out. */
+    fun formatDetails(altitude: Double?, accuracyMeters: Float?, heading: Float? = null): String = listOfNotNull(
         altitude?.let { String.format(Locale.US, "Altitude %d m", Math.round(it)) },
         accuracyMeters?.let { String.format(Locale.US, "Accuracy ±%d m", Math.round(it)) },
+        heading?.let { formatHeading(it) },
     ).joinToString("  •  ")
+
+    /** "Facing 245° SW". */
+    fun formatHeading(degrees: Float): String {
+        val d = Math.round(((degrees % 360f) + 360f) % 360f) % 360
+        val points = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+        val point = points[Math.round(d / 45f) % 8]
+        return "Facing $d° $point"
+    }
 
     /**
      * Stamp text for a photo taken earlier, from its own location and time. [offsetMinutes] is

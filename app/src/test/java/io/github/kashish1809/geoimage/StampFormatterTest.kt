@@ -28,4 +28,12 @@ class StampFormatterTest {
         assertEquals("Accuracy ±12 m", StampFormatter.formatDetails(null, 12f))
         assertEquals("", StampFormatter.formatDetails(null, null))
     }
+
+    @Test
+    fun headingUsesTheNearestCompassPoint() {
+        assertEquals("Facing 245° SW", StampFormatter.formatHeading(245.4f))
+        assertEquals("Facing 350° N", StampFormatter.formatHeading(350f))
+        assertEquals("Facing 0° N", StampFormatter.formatHeading(359.7f))
+        assertEquals("Facing 90° E", StampFormatter.formatHeading(-270f))
+    }
 }

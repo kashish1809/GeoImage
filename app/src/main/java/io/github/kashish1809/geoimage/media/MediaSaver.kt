@@ -32,6 +32,8 @@ data class GeoTag(
     val altitude: Double?,
     val description: String,
     val note: String,
+    /** Direction the camera faced, degrees from magnetic north. */
+    val heading: Float? = null,
 )
 
 /** Saves photos and videos to the shared Pictures / Movies folders. */
@@ -97,6 +99,10 @@ object MediaSaver {
         if (geo != null) {
             if (geo.latitude != null && geo.longitude != null) exif.setLatLong(geo.latitude, geo.longitude)
             geo.altitude?.let { exif.setAltitude(it) }
+            geo.heading?.let {
+                exif.setAttribute(ExifInterface.TAG_GPS_IMG_DIRECTION, "${Math.round(it * 100)}/100")
+                exif.setAttribute(ExifInterface.TAG_GPS_IMG_DIRECTION_REF, "M")
+            }
             if (geo.description.isNotBlank()) exif.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, geo.description)
             if (geo.note.isNotBlank()) exif.setAttribute(ExifInterface.TAG_USER_COMMENT, geo.note)
         }

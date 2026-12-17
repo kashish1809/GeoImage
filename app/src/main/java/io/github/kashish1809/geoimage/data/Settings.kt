@@ -78,6 +78,7 @@ data class AppSettings(
     val volumeShutter: Boolean = true,
     val showAltitude: Boolean = false,
     val showAccuracy: Boolean = false,
+    val showHeading: Boolean = false,
 ) {
     fun toStampOptions() = StampOptions(
         template = template,
@@ -147,6 +148,7 @@ class SettingsRepository(context: Context) {
             volumeShutter = prefs.getBoolean("volumeShutter", d.volumeShutter),
             showAltitude = prefs.getBoolean("showAltitude", d.showAltitude),
             showAccuracy = prefs.getBoolean("showAccuracy", d.showAccuracy),
+            showHeading = prefs.getBoolean("showHeading", d.showHeading),
         )
     }
 
@@ -186,6 +188,7 @@ class SettingsRepository(context: Context) {
             .putBoolean("volumeShutter", s.volumeShutter)
             .putBoolean("showAltitude", s.showAltitude)
             .putBoolean("showAccuracy", s.showAccuracy)
+            .putBoolean("showHeading", s.showHeading)
             .apply()
     }
 
