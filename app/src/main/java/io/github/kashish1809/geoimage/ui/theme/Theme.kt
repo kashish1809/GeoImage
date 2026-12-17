@@ -5,19 +5,43 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-val Amber = Color(0xFFFFC400)
 /** For anything secondary: labels, hints and options that aren't selected. */
 val Muted = Color(0xFF9E9E9E)
 
-val RecordRed = Color(0xFFE53935)
+private val Panel = Color(0xFF1A1A1A)
+private val Line = Color(0xFF3D3D3D)
 
+/**
+ * Black and white only. Every role is set, because Material fills in the ones left out with
+ * purple-tinted greys.
+ */
 private val colors = darkColorScheme(
-    primary = Amber,
+    primary = Color.White,
     onPrimary = Color.Black,
-    secondary = Color(0xFF81C784),
+    primaryContainer = Color.White,
+    onPrimaryContainer = Color.Black,
+    secondary = Color.White,
+    onSecondary = Color.Black,
+    secondaryContainer = Line,
+    onSecondaryContainer = Color.White,
+    tertiary = Color.White,
+    onTertiary = Color.Black,
     background = Color.Black,
-    surface = Color(0xFF161616),
+    onBackground = Color.White,
+    surface = Color.Black,
     onSurface = Color.White,
+    surfaceVariant = Panel,
+    onSurfaceVariant = Muted,
+    surfaceTint = Color.White,
+    error = Color.White,
+    onError = Color.Black,
+    outline = Muted,
+    outlineVariant = Line,
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Panel,
+    surfaceContainer = Panel,
+    surfaceContainerHigh = Panel,
+    surfaceContainerHighest = Line,
 )
 
 @Composable
