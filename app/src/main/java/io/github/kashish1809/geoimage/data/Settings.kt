@@ -2,6 +2,7 @@ package io.github.kashish1809.geoimage.data
 
 import android.content.Context
 import io.github.kashish1809.geoimage.map.MapThumbnailProvider
+import io.github.kashish1809.geoimage.stamp.ReportColor
 import io.github.kashish1809.geoimage.stamp.StampBackground
 import io.github.kashish1809.geoimage.stamp.StampOptions
 import io.github.kashish1809.geoimage.stamp.StampPosition
@@ -106,6 +107,9 @@ data class AppSettings(
     val videoQuality: VideoQuality = VideoQuality.FHD,
     /** Open the share menu as soon as a photo or video is saved. */
     val shareAfterCapture: Boolean = false,
+    /** The label on the Reporting design. */
+    val reportLabel: String = "Check In",
+    val reportColor: ReportColor = ReportColor.GREEN,
     val mapSource: MapSource = MapSource.OPEN_STREET_MAP,
     /** Kept in its own file, which is left out of backups. */
     val googleApiKey: String = "",
@@ -136,6 +140,8 @@ data class AppSettings(
         textColor = stampTextColor,
         background = stampBackground,
         mapCredit = if (usesGoogle) MapThumbnailProvider.GOOGLE_CREDIT else MapThumbnailProvider.credit(satelliteMap),
+        reportLabel = reportLabel,
+        reportColor = reportColor,
     )
 }
 
@@ -201,6 +207,8 @@ class SettingsRepository(context: Context) {
             photoQuality = enumOr(prefs.getString("photoQuality", null), d.photoQuality),
             videoQuality = enumOr(prefs.getString("videoQuality", null), d.videoQuality),
             shareAfterCapture = prefs.getBoolean("shareAfterCapture", d.shareAfterCapture),
+            reportLabel = prefs.getString("reportLabel", d.reportLabel) ?: d.reportLabel,
+            reportColor = enumOr(prefs.getString("reportColor", null), d.reportColor),
             mapSource = enumOr(prefs.getString("mapSource", null), d.mapSource),
             googleApiKey = keys.getString("googleApiKey", "") ?: "",
         )
@@ -248,6 +256,8 @@ class SettingsRepository(context: Context) {
             .putString("photoQuality", s.photoQuality.name)
             .putString("videoQuality", s.videoQuality.name)
             .putBoolean("shareAfterCapture", s.shareAfterCapture)
+            .putString("reportLabel", s.reportLabel)
+            .putString("reportColor", s.reportColor.name)
             .putString("mapSource", s.mapSource.name)
             .apply()
         if (keys.getString("googleApiKey", "") != s.googleApiKey) {

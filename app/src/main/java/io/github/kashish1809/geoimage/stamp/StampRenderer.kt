@@ -44,6 +44,11 @@ object StampRenderer {
         val usableLogo = logo?.takeIf { !it.isRecycled }
         return when (options.template) {
             StampTemplate.CLASSIC -> classic(w, style, data, options, map, usableLogo)
+            StampTemplate.SCAN_LOCATION -> classic(w, style, data, options, map, usableLogo, withQr = true)
+            StampTemplate.REPORTING -> classic(
+                w, style, data, options, map, usableLogo,
+                status = options.reportLabel.trim().ifBlank { "Check In" },
+            )
             StampTemplate.BANNER -> banner(w, style, data, options, map, usableLogo)
             StampTemplate.MINIMAL -> minimal(w, style, data, options, usableLogo)
         }
@@ -87,7 +92,20 @@ object StampRenderer {
 
     // ---------------------------------------------------------------- templates
 
-    private fun classic(width: Int, st: Style, data: StampData, o: StampOptions, map: Bitmap?, logo: Bitmap?): Bitmap {
+    /**
+     * Map on the left and a details card beside it. Scan Location adds a QR code at the
+     * card's right end ([withQr]); Reporting puts a coloured [status] label above the map.
+     */
+    private fun classic(
+        width: Int,
+        st: Style,
+        data: StampData,
+        o: StampOptions,
+        map: Bitmap?,
+        logo: Bitmap?,
+        withQr: Boolean = false,
+        status: String? = null,
+    ): Bitmap {
         val s = st.s
         val t = st.t
         val margin = 24f * s
@@ -95,19 +113,32 @@ object StampRenderer {
         val pad = 20f * t
         val radius = 18f * s
         val lineGap = 4f * t
-        val mapW = if (o.showMap) 260f * s else 0f
+        // Reporting keeps the left column for its label even when the map is off.
+        val leftColumn = o.showMap || status != null
+        val mapW = if (leftColumn) 260f * s else 0f
         val logoSize = if (logo != null) 84f * t else 0f
+        val qrSize = if (withQr) 200f * s else 0f
 
-        val panelLeft = margin + if (o.showMap) mapW + gap else 0f
+        val panelLeft = margin + if (leftColumn) mapW + gap else 0f
         val panelW = (width - panelLeft - margin).coerceAtLeast(40f)
-        val textW = (panelW - 2 * pad - if (logo != null) logoSize + gap else 0f).roundToInt().coerceAtLeast(10)
+        val textW = (
+            panelW - 2 * pad -
+                (if (logo != null) logoSize + gap else 0f) -
+                (if (withQr) qrSize + gap else 0f)
+            ).roundToInt().coerceAtLeast(10)
 
         val title = layout(titleText(data, o), textPaint(44f * t, st.text, shadow = st.shadow, shadowColor = st.shadowColor), textW)
         val body = bodyLines(data, o).map { (text, dim) ->
             layout(text, textPaint(30f * t, if (dim) st.dim else st.text, shadow = st.shadow, shadowColor = st.shadowColor), textW)
         }
         val contentH = title.height + body.sumOf { it.height } + lineGap * body.size
-        val panelH = maxOf(contentH + 2 * pad, if (o.showMap) mapW * 0.9f else 0f, if (logo != null) logoSize + 2 * pad else 0f)
+        val statusH = if (status != null) 52f * s else 0f
+        val panelH = maxOf(
+            contentH + 2 * pad,
+            if (o.showMap) mapW * 0.9f + statusH else statusH,
+            if (logo != null) logoSize + 2 * pad else 0f,
+            if (withQr) qrSize + 2 * gap else 0f,
+        )
         val brandH = if (o.showBrand) 44f * s else 0f
         val totalH = (brandH + panelH + margin).roundToInt()
 
@@ -125,11 +156,20 @@ object StampRenderer {
         y = drawLayout(c, title, panelLeft + pad, y) + lineGap
         body.forEach { y = drawLayout(c, it, panelLeft + pad, y) + lineGap }
 
+        var right = panelRight
+        if (withQr) {
+            val qrTop = panelTop + (panelH - qrSize) / 2f
+            drawQr(c, RectF(right - gap - qrSize, qrTop, right - gap, qrTop + qrSize), data, radius * 0.6f, s)
+            right -= qrSize + gap
+        }
         if (logo != null) {
-            drawLogo(c, logo, RectF(panelRight - pad - logoSize, panelTop + pad, panelRight - pad, panelTop + pad + logoSize))
+            drawLogo(c, logo, RectF(right - pad - logoSize, panelTop + pad, right - pad, panelTop + pad + logoSize))
+        }
+        if (status != null) {
+            drawStatus(c, RectF(margin, panelTop, margin + mapW, panelTop + statusH - 8f * s), status, o.reportColor.argb, radius * 0.6f, s)
         }
         if (o.showMap) {
-            drawMap(c, RectF(margin, panelTop, margin + mapW, panelTop + panelH), radius, map, s, o.mapCredit)
+            drawMap(c, RectF(margin, panelTop + statusH, margin + mapW, panelTop + panelH), radius, map, s, o.mapCredit)
         }
         return bmp
     }
@@ -261,6 +301,44 @@ object StampRenderer {
         val cy = top + tagH / 2f
         val baseline = cy - (p.ascent() + p.descent()) / 2f
         c.drawText(BRAND, right - tagW + padH, baseline, p)
+    }
+
+    /** A white tile holding the location's QR code, or a note while there's no GPS fix. */
+    private fun drawQr(c: Canvas, box: RectF, data: StampData, radius: Float, s: Float) {
+        c.drawRoundRect(box, radius, radius, fill(Color.WHITE))
+        val lat = data.latitude
+        val lng = data.longitude
+        if (lat == null || lng == null) {
+            val p = textPaint(24f * s, Color.DKGRAY)
+            val text = "No GPS yet"
+            c.drawText(text, box.centerX() - p.measureText(text) / 2f, box.centerY() - (p.ascent() + p.descent()) / 2f, p)
+            return
+        }
+        val matrix = LocationQr.forPoint(lat, lng)
+        // The white border around the code is the quiet zone scanners need.
+        val inner = box.width() - 2 * 14f * s
+        val cell = inner / matrix.width
+        val left = box.left + (box.width() - cell * matrix.width) / 2f
+        val top = box.top + (box.height() - cell * matrix.height) / 2f
+        // Plain squares with no smoothing, so neighbouring modules join without hairline gaps.
+        val dark = Paint().apply { color = Color.BLACK }
+        for (y in 0 until matrix.height) {
+            for (x in 0 until matrix.width) {
+                if (matrix.get(x, y)) {
+                    c.drawRect(left + x * cell, top + y * cell, left + (x + 1) * cell + 0.5f, top + (y + 1) * cell + 0.5f, dark)
+                }
+            }
+        }
+    }
+
+    /** The coloured label at the top of the Reporting design, e.g. "Check In". */
+    private fun drawStatus(c: Canvas, box: RectF, label: String, color: Int, radius: Float, s: Float) {
+        c.drawRoundRect(box, radius, radius, fill(color))
+        val p = textPaint(28f * s, Color.WHITE, bold = true)
+        val room = box.width() - 16f * s
+        val wanted = p.measureText(label)
+        if (wanted > room) p.textSize = p.textSize * room / wanted
+        c.drawText(label, box.centerX() - p.measureText(label) / 2f, box.centerY() - (p.ascent() + p.descent()) / 2f, p)
     }
 
     private fun drawMap(c: Canvas, dst: RectF, radius: Float, map: Bitmap?, s: Float, credit: String) {

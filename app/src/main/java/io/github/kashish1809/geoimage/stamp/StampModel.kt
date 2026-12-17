@@ -2,6 +2,8 @@ package io.github.kashish1809.geoimage.stamp
 
 enum class StampTemplate(val label: String, val description: String) {
     CLASSIC("Classic", "Map thumbnail beside a details card"),
+    SCAN_LOCATION("Scan Location", "Adds a QR code that opens the spot in a maps app"),
+    REPORTING("Reporting", "A coloured label such as Check In above the map"),
     BANNER("Banner", "Full-width strip along the bottom"),
     MINIMAL("Minimal", "Text only, bottom right"),
 }
@@ -21,6 +23,14 @@ enum class StampTextSize(val label: String, val scale: Float) {
 enum class StampTextColor(val label: String, val argb: Int, val panel: Int) {
     WHITE("White", argb = 0xFFFFFFFF.toInt(), panel = 0),
     BLACK("Black", argb = 0xFF000000.toInt(), panel = 255),
+}
+
+/** Colour of the label on the Reporting design. */
+enum class ReportColor(val label: String, val argb: Int) {
+    GREEN("Green", 0xFF1FA83F.toInt()),
+    RED("Red", 0xFFE53935.toInt()),
+    BLUE("Blue", 0xFF1E88E5.toInt()),
+    ORANGE("Orange", 0xFFF57C00.toInt()),
 }
 
 /** How solid the panel behind the stamp text is. */
@@ -48,6 +58,9 @@ data class StampOptions(
     val background: StampBackground = StampBackground.MEDIUM,
     /** Credit for the map's provider, shown on the map. */
     val mapCredit: String = "",
+    /** The label on the Reporting design, e.g. "Check In". */
+    val reportLabel: String = "Check In",
+    val reportColor: ReportColor = ReportColor.GREEN,
 )
 
 /** Already-formatted text for the stamp. */
