@@ -25,6 +25,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.Straighten
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -280,10 +290,33 @@ fun CameraScreen(
         countdown = 0
     }
 
+    var menuOpen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(recording) { if (recording) menuOpen = false }
+
+    fun cycleFlash() {
+        vm.updateSettings {
+            val next = when (it.flashMode) {
+                FlashOption.OFF -> FlashOption.ON
+                FlashOption.ON -> if (videoMode) FlashOption.OFF else FlashOption.AUTO
+                FlashOption.AUTO -> FlashOption.OFF
+            }
+            it.copy(flashMode = next)
+        }
+    }
+
+    fun switchCamera() {
+        lensFacing = if (lensFacing == CameraSelector.LENS_FACING_BACK) {
+            CameraSelector.LENS_FACING_FRONT
+        } else {
+            CameraSelector.LENS_FACING_BACK
+        }
+    }
+
     // Back would close the app, cutting a recording short.
     BackHandler(enabled = recording || countdownJob != null) {
         if (recording) controller.stopRecording() else cancelCountdown()
     }
+    BackHandler(enabled = menuOpen) { menuOpen = false }
 
     fun onShutter() {
         when (mode) {
@@ -383,59 +416,11 @@ fun CameraScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TopIcon(if (settings.gridEnabled) Icons.Filled.GridOn else Icons.Filled.GridOff, if (settings.gridEnabled) "Grid on" else "Grid off") {
-                vm.updateSettings { it.copy(gridEnabled = !it.gridEnabled) }
-            }
+            TopIcon(flashIcon(settings.flashMode), flashLabel(settings.flashMode), enabled = hasFlash) { cycleFlash() }
             TopIcon(
-                when (settings.flashMode) {
-                    FlashOption.OFF -> Icons.Filled.FlashOff
-                    FlashOption.ON -> Icons.Filled.FlashOn
-                    FlashOption.AUTO -> Icons.Filled.FlashAuto
-                },
-                when (settings.flashMode) {
-                    FlashOption.OFF -> "Flash off"
-                    FlashOption.ON -> "Flash on"
-                    FlashOption.AUTO -> "Flash automatic"
-                },
-                enabled = hasFlash,
-            ) {
-                vm.updateSettings {
-                    val next = when (it.flashMode) {
-                        FlashOption.OFF -> FlashOption.ON
-                        FlashOption.ON -> if (videoMode) FlashOption.OFF else FlashOption.AUTO
-                        FlashOption.AUTO -> FlashOption.OFF
-                    }
-                    it.copy(flashMode = next)
-                }
-            }
-            TopIcon(
-                when (settings.timer) {
-                    TimerOption.OFF -> Icons.Filled.TimerOff
-                    TimerOption.THREE -> Icons.Filled.Timer3
-                    TimerOption.TEN -> Icons.Filled.Timer10
-                },
-                if (settings.timer == TimerOption.OFF) "Self-timer off" else "Self-timer ${settings.timer.seconds} seconds",
-                enabled = !videoMode,
-            ) {
-                vm.updateSettings { it.copy(timer = it.timer.next()) }
-            }
-            TopIcon(Icons.Filled.EditNote, "Note") { dialog = CameraDialog.NOTE }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TopIcon(Icons.Filled.AspectRatio, "Aspect ratio", enabled = !recording) {
-                    vm.updateSettings {
-                        it.copy(aspectRatio = if (it.aspectRatio == AspectOption.RATIO_4_3) AspectOption.RATIO_16_9 else AspectOption.RATIO_4_3)
-                    }
-                }
-                Text(settings.aspectRatio.label, color = Color.White, fontSize = 12.sp)
-            }
-            TopIcon(Icons.Outlined.Cameraswitch, "Switch camera", enabled = !recording) {
-                lensFacing = if (lensFacing == CameraSelector.LENS_FACING_BACK) {
-                    CameraSelector.LENS_FACING_FRONT
-                } else {
-                    CameraSelector.LENS_FACING_BACK
-                }
-            }
-            TopIcon(Icons.Outlined.Settings, "Settings", enabled = !recording, onClick = onOpenSettings)
+                if (menuOpen) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                if (menuOpen) "Close menu" else "Open menu",
+            ) { menuOpen = !menuOpen }
         }
 
         // ---------------------------------------------------------------- viewfinder
@@ -537,6 +522,77 @@ fun CameraScreen(
                         color = Color.White,
                     )
                 }
+            }
+            if (menuOpen) {
+                // A tap anywhere outside the menu closes it.
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) { detectTapGestures { menuOpen = false } }
+                )
+                QuickMenu(
+                    tiles = listOf(
+                        QuickTile(
+                            "Flash",
+                            flashIcon(settings.flashMode),
+                            active = settings.flashMode != FlashOption.OFF,
+                            enabled = hasFlash,
+                        ) { cycleFlash() },
+                        QuickTile(
+                            if (settings.timer == TimerOption.OFF) "Timer" else "Timer ${settings.timer.seconds}s",
+                            when (settings.timer) {
+                                TimerOption.OFF -> Icons.Filled.TimerOff
+                                TimerOption.THREE -> Icons.Filled.Timer3
+                                TimerOption.TEN -> Icons.Filled.Timer10
+                            },
+                            active = settings.timer != TimerOption.OFF,
+                            enabled = !videoMode,
+                        ) { vm.updateSettings { it.copy(timer = it.timer.next()) } },
+                        QuickTile(
+                            "Exposure",
+                            Icons.Outlined.WbSunny,
+                            active = showExposure || exposureIndex != 0,
+                            enabled = exposureRange.let { it != null && it.max > it.min },
+                        ) {
+                            showExposure = true
+                            menuOpen = false
+                        },
+                        QuickTile("Level", Icons.Outlined.Straighten, active = settings.showLevel) {
+                            vm.updateSettings { it.copy(showLevel = !it.showLevel) }
+                        },
+                        QuickTile("Grid", if (settings.gridEnabled) Icons.Filled.GridOn else Icons.Filled.GridOff, active = settings.gridEnabled) {
+                            vm.updateSettings { it.copy(gridEnabled = !it.gridEnabled) }
+                        },
+                        QuickTile(settings.aspectRatio.label, Icons.Filled.AspectRatio, enabled = !recording) {
+                            vm.updateSettings {
+                                it.copy(aspectRatio = if (it.aspectRatio == AspectOption.RATIO_4_3) AspectOption.RATIO_16_9 else AspectOption.RATIO_4_3)
+                            }
+                        },
+                        QuickTile("Note", Icons.Filled.EditNote) {
+                            menuOpen = false
+                            dialog = CameraDialog.NOTE
+                        },
+                        QuickTile("Switch camera", Icons.Outlined.Cameraswitch, enabled = !recording) { switchCamera() },
+                        QuickTile(
+                            "Sound",
+                            if (settings.shutterSound) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff,
+                            active = settings.shutterSound,
+                        ) { vm.updateSettings { it.copy(shutterSound = !it.shutterSound) } },
+                        QuickTile("Map", Icons.Outlined.Map, active = settings.showMap) {
+                            vm.updateSettings { it.copy(showMap = !it.showMap) }
+                        },
+                        QuickTile("Flag", Icons.Outlined.Flag, active = settings.showFlag) {
+                            vm.updateSettings { it.copy(showFlag = !it.showFlag) }
+                        },
+                        QuickTile("More settings", Icons.Outlined.Settings, enabled = !recording) {
+                            menuOpen = false
+                            onOpenSettings()
+                        },
+                    ),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(8.dp),
+                )
             }
         }
 
@@ -818,3 +874,15 @@ private fun Context.findActivity(): android.app.Activity? {
 /** "0 EV", or "+0.7 EV · tap to reset" once exposure has been changed. */
 private fun evLabel(ev: Float): String =
     if (kotlin.math.abs(ev) < 0.05f) "0 EV" else String.format(Locale.US, "%+.1f EV · tap to reset", ev)
+
+private fun flashIcon(mode: FlashOption): ImageVector = when (mode) {
+    FlashOption.OFF -> Icons.Filled.FlashOff
+    FlashOption.ON -> Icons.Filled.FlashOn
+    FlashOption.AUTO -> Icons.Filled.FlashAuto
+}
+
+private fun flashLabel(mode: FlashOption): String = when (mode) {
+    FlashOption.OFF -> "Flash off"
+    FlashOption.ON -> "Flash on"
+    FlashOption.AUTO -> "Flash automatic"
+}
