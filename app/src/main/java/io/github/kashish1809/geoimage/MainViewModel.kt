@@ -89,6 +89,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var addressFrom: Location? = null
     private var lastLookupAt: Long? = null
 
+    /** Counts up to load the map again after it failed. */
+    private val mapAttempt = MutableStateFlow(0)
+    private var mapRetryJob: Job? = null
+
     init {
         viewModelScope.launch(Dispatchers.IO) {
             if (logoFile.exists()) _logo.value = BitmapFactory.decodeFile(logoFile.absolutePath)
@@ -101,13 +105,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch {
-            combine(settings, _location) { s, loc -> mapKey(s, loc) }
+            combine(settings, _location, mapAttempt) { s, loc, attempt -> mapKey(s, loc) to attempt }
                 .distinctUntilChanged()
-                .collect { key ->
+                .collect { (key, _) ->
                     // Null when the tiles can't be loaded. The stamp then shows a placeholder, not the last place's map.
                     _mapBitmap.value = key?.let {
                         mapProvider.thumbnail(it.latitude, it.longitude, it.zoom, useSatellite = it.satellite)
                     }
+                    if (key != null && _mapBitmap.value == null) retryMapLater()
                 }
         }
     }
@@ -142,6 +147,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val address = resolver.resolve(loc.latitude, loc.longitude) ?: return@launch
             _address.value = address
             addressFrom = loc
+        }
+    }
+
+    private fun retryMapLater() {
+        if (mapRetryJob?.isActive == true) return
+        mapRetryJob = viewModelScope.launch {
+            delay(MAP_RETRY_MS)
+            mapAttempt.value += 1
         }
     }
 
@@ -379,5 +392,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         /** Picked photos are stamped at up to this many pixels on the long side. */
         const val MAX_PICKED_SIDE = 4096
+
+        const val MAP_RETRY_MS = 10_000L
     }
 }
