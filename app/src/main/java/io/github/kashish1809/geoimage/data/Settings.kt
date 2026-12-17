@@ -1,6 +1,7 @@
 package io.github.kashish1809.geoimage.data
 
 import android.content.Context
+import io.github.kashish1809.geoimage.map.MapThumbnailProvider
 import io.github.kashish1809.geoimage.stamp.StampBackground
 import io.github.kashish1809.geoimage.stamp.StampOptions
 import io.github.kashish1809.geoimage.stamp.StampPosition
@@ -94,6 +95,7 @@ data class AppSettings(
         textSize = stampTextSize,
         textColor = stampTextColor,
         background = stampBackground,
+        mapCredit = MapThumbnailProvider.credit(mapType == MapType.SATELLITE),
     )
 }
 

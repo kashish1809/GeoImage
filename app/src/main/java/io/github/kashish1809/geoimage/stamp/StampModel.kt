@@ -49,6 +49,8 @@ data class StampOptions(
     val textSize: StampTextSize = StampTextSize.MEDIUM,
     val textColor: StampTextColor = StampTextColor.WHITE,
     val background: StampBackground = StampBackground.MEDIUM,
+    /** Credit for the map's provider, shown on the map. */
+    val mapCredit: String = "",
 )
 
 /** Already-formatted text for the stamp. */

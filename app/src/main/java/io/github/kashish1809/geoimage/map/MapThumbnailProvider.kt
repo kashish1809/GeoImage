@@ -84,7 +84,6 @@ class MapThumbnailProvider(context: Context) {
             return null
         }
         drawPin(canvas, size / 2f, size / 2f, size / 320f)
-        drawAttribution(canvas, source.attribution, size, size / 320f)
         return out
     }
 
@@ -137,21 +136,12 @@ class MapThumbnailProvider(context: Context) {
         canvas.drawCircle(cx, headY, radius * 0.42f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
     }
 
-    private fun drawAttribution(canvas: Canvas, text: String, size: Int, s: Float) {
-        if (text.isBlank()) return
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(40, 40, 40)
-            textSize = 13f * s
-        }
-        val w = paint.measureText(text)
-        val pad = 4f * s
-        val bg = Paint().apply { color = Color.argb(190, 255, 255, 255) }
-        canvas.drawRect(size - w - 2 * pad, size - paint.textSize - 2 * pad, size.toFloat(), size.toFloat(), bg)
-        canvas.drawText(text, size - w - pad, size - pad - paint.descent(), paint)
-    }
-
     companion object {
         /** True when a satellite tile server has been set in gradle.properties. */
         val satelliteAvailable: Boolean get() = BuildConfig.SATELLITE_TILE_URL_TEMPLATE.isNotBlank()
+
+        /** The credit the map provider asks for. The stamp draws it over the map. */
+        fun credit(satellite: Boolean): String =
+            if (satellite && satelliteAvailable) BuildConfig.SATELLITE_ATTRIBUTION else BuildConfig.TILE_ATTRIBUTION
     }
 }

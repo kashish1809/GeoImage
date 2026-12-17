@@ -121,7 +121,7 @@ object StampRenderer {
             drawLogo(c, logo, RectF(panelRight - pad - logoSize, panelTop + pad, panelRight - pad, panelTop + pad + logoSize))
         }
         if (o.showMap) {
-            drawMap(c, RectF(margin, panelTop, margin + mapW, panelTop + panelH), radius, map, s)
+            drawMap(c, RectF(margin, panelTop, margin + mapW, panelTop + panelH), radius, map, s, o.mapCredit)
         }
         return bmp
     }
@@ -173,7 +173,7 @@ object StampRenderer {
         }
         if (o.showMap) {
             val top = (h - mapSize) / 2f
-            drawMap(c, RectF(pad, top, pad + mapSize, top + mapSize), 12f * s, map, s)
+            drawMap(c, RectF(pad, top, pad + mapSize, top + mapSize), 12f * s, map, s, o.mapCredit)
         }
         return bmp
     }
@@ -256,11 +256,12 @@ object StampRenderer {
         c.drawText(BRAND, right - tagW + padH + dot * 2 + 8f * s, baseline, p)
     }
 
-    private fun drawMap(c: Canvas, dst: RectF, radius: Float, map: Bitmap?, s: Float) {
+    private fun drawMap(c: Canvas, dst: RectF, radius: Float, map: Bitmap?, s: Float, credit: String) {
         c.save()
         c.clipPath(Path().apply { addRoundRect(dst, radius, radius, Path.Direction.CW) })
         if (map != null && !map.isRecycled) {
             c.drawBitmap(map, centerCrop(map.width, map.height, dst.width(), dst.height()), dst, Paint(Paint.FILTER_BITMAP_FLAG))
+            drawMapCredit(c, dst, credit, s)
         } else {
             c.drawRect(dst, fill(Color.rgb(55, 71, 79)))
             val p = textPaint(24f * s, DIM_TEXT)
@@ -273,6 +274,18 @@ object StampRenderer {
             strokeWidth = 2f * s
             color = Color.argb(140, 255, 255, 255)
         })
+    }
+
+    /** Drawn after the map is cropped, and shrunk if needed, so the credit is always complete. */
+    private fun drawMapCredit(c: Canvas, dst: RectF, credit: String, s: Float) {
+        if (credit.isBlank()) return
+        val pad = 5f * s
+        val p = textPaint(15f * s, Color.rgb(40, 40, 40))
+        val room = dst.width() - 4 * pad
+        val wanted = p.measureText(credit)
+        if (wanted > room) p.textSize = p.textSize * room / wanted
+        c.drawRect(dst.left, dst.bottom - p.textSize - 2 * pad, dst.right, dst.bottom, fill(Color.argb(190, 255, 255, 255)))
+        c.drawText(credit, dst.centerX() - p.measureText(credit) / 2f, dst.bottom - pad - p.descent() / 2f, p)
     }
 
     /** Draws [logo] fitted inside [box], keeping its shape. */
