@@ -4,7 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.kashish1809.geoimage.MainViewModel
 import io.github.kashish1809.geoimage.data.AppSettings
@@ -34,7 +35,9 @@ fun StampOverlay(vm: MainViewModel, settings: AppSettings, modifier: Modifier = 
     val options = settings.toStampOptions()
 
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val widthPx = constraints.maxWidth
+        // Held sideways, the stamp stops short of the far end, as it does on the saved photo.
+        val widthPx = StampRenderer.stampWidth(constraints.maxWidth, constraints.maxHeight)
+        val widthDp = with(LocalDensity.current) { widthPx.toDp() }
         // Text is sized from the frame's short side, as on the saved photo, so it stays the
         // same size when the phone is turned and the stamp runs along the long side.
         val scalePx = minOf(constraints.maxWidth, constraints.maxHeight)
@@ -51,8 +54,8 @@ fun StampOverlay(vm: MainViewModel, settings: AppSettings, modifier: Modifier = 
                 contentDescription = "Location stamp preview",
                 contentScale = ContentScale.FillWidth,
                 modifier = Modifier
-                    .align(if (options.position == StampPosition.TOP) Alignment.TopCenter else Alignment.BottomCenter)
-                    .fillMaxWidth(),
+                    .align(if (options.position == StampPosition.TOP) Alignment.TopStart else Alignment.BottomStart)
+                    .width(widthDp),
             )
         }
     }

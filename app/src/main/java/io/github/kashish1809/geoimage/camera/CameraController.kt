@@ -42,6 +42,7 @@ import androidx.concurrent.futures.await
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import io.github.kashish1809.geoimage.data.AspectOption
+import io.github.kashish1809.geoimage.stamp.StampRenderer
 import io.github.kashish1809.geoimage.data.FlashOption
 import io.github.kashish1809.geoimage.data.VideoQuality
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -192,7 +193,7 @@ class CameraController(private val context: Context) {
 
         val uprightW = if (rotation % 180 == 0) bufferW else bufferH
         val uprightH = if (rotation % 180 == 0) bufferH else bufferW
-        val stamp = stampProvider?.invoke(uprightW, minOf(uprightW, uprightH)) ?: return true
+        val stamp = stampProvider?.invoke(StampRenderer.stampWidth(uprightW, uprightH), minOf(uprightW, uprightH)) ?: return true
 
         val m = Matrix()
         m.setRotate(-rotation.toFloat())

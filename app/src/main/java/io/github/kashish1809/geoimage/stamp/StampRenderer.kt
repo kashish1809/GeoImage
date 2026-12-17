@@ -54,6 +54,16 @@ object StampRenderer {
         }
     }
 
+    /** On a sideways frame the stamp stops at this many times the short side, instead of running the full length. */
+    const val MAX_LENGTH_OF_SHORT_SIDE = 1.1f
+
+    /**
+     * How wide the stamp is on a frame of this size: the full width of an upright frame, but on a
+     * sideways one only a little more than the short side, kept to the left like the map.
+     */
+    fun stampWidth(frameW: Int, frameH: Int): Int =
+        min(frameW, (min(frameW, frameH) * MAX_LENGTH_OF_SHORT_SIDE).roundToInt())
+
     /** Draws the stamp along the bottom (or top) of [photo] and returns the stamped (mutable) bitmap. */
     fun stampOnto(
         photo: Bitmap,
@@ -63,7 +73,7 @@ object StampRenderer {
         logo: Bitmap? = null,
     ): Bitmap {
         val out = if (photo.isMutable) photo else photo.copy(Bitmap.Config.ARGB_8888, true)
-        val stamp = render(out.width, data, options, map, min(out.width, out.height), logo)
+        val stamp = render(stampWidth(out.width, out.height), data, options, map, min(out.width, out.height), logo)
         val top = if (options.position == StampPosition.TOP) 0f else (out.height - stamp.height).toFloat()
         Canvas(out).drawBitmap(stamp, 0f, top, null)
         stamp.recycle()
