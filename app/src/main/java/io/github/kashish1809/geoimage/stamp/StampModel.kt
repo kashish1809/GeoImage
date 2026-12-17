@@ -33,6 +33,19 @@ enum class ReportColor(val label: String, val argb: Int) {
     ORANGE("Orange", 0xFFF57C00.toInt()),
 }
 
+/** How big the user's own sign or logo is drawn on the stamp. */
+enum class LogoSize(val label: String, val scale: Float) {
+    SMALL("Small", 0.75f),
+    MEDIUM("Medium", 1f),
+    LARGE("Large", 1.4f),
+}
+
+/** Where the sign sits on the Classic, Scan Location and Reporting designs. */
+enum class LogoPlacement(val label: String) {
+    TOP_RIGHT("Top right"),
+    BOTTOM_RIGHT("Bottom right"),
+}
+
 /** How solid the panel behind the stamp text is. */
 enum class StampBackground(val label: String, val alpha: Int) {
     NONE("None", 0),
@@ -61,6 +74,8 @@ data class StampOptions(
     /** The label on the Reporting design, e.g. "Check In". */
     val reportLabel: String = "Check In",
     val reportColor: ReportColor = ReportColor.GREEN,
+    val logoSize: LogoSize = LogoSize.MEDIUM,
+    val logoPlacement: LogoPlacement = LogoPlacement.BOTTOM_RIGHT,
 )
 
 /** Already-formatted text for the stamp. */

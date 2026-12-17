@@ -116,7 +116,7 @@ object StampRenderer {
         // Reporting keeps the left column for its label even when the map is off.
         val leftColumn = o.showMap || status != null
         val mapW = if (leftColumn) 260f * s else 0f
-        val logoSize = if (logo != null) 84f * t else 0f
+        val logoSize = if (logo != null) 84f * t * o.logoSize.scale else 0f
         val qrSize = if (withQr) 200f * s else 0f
 
         val panelLeft = margin + if (leftColumn) mapW + gap else 0f
@@ -163,7 +163,12 @@ object StampRenderer {
             right -= qrSize + gap
         }
         if (logo != null) {
-            drawLogo(c, logo, RectF(right - pad - logoSize, panelTop + pad, right - pad, panelTop + pad + logoSize))
+            // Bottom right is where road signs and company marks usually go on site photos.
+            val logoTop = when (o.logoPlacement) {
+                LogoPlacement.TOP_RIGHT -> panelTop + pad
+                LogoPlacement.BOTTOM_RIGHT -> panelTop + panelH - pad - logoSize
+            }
+            drawLogo(c, logo, RectF(right - pad - logoSize, logoTop, right - pad, logoTop + logoSize))
         }
         if (status != null) {
             drawStatus(c, RectF(margin, panelTop, margin + mapW, panelTop + statusH - 8f * s), status, o.reportColor.argb, radius * 0.6f, s)
@@ -180,7 +185,7 @@ object StampRenderer {
         val pad = 20f * s
         val lineGap = 3f * t
         val mapSize = if (o.showMap) 170f * s else 0f
-        val logoSize = if (logo != null) 110f * t else 0f
+        val logoSize = if (logo != null) 110f * t * o.logoSize.scale else 0f
         val textLeft = pad + if (o.showMap) mapSize + pad else 0f
         val textW = (width - textLeft - pad - if (logo != null) logoSize + pad else 0f).roundToInt().coerceAtLeast(10)
 
@@ -234,7 +239,7 @@ object StampRenderer {
         val textShadow = 3f * s
         val textW = (width - 2 * margin).roundToInt().coerceAtLeast(10)
         val align = Layout.Alignment.ALIGN_OPPOSITE
-        val logoSize = if (logo != null) 90f * t else 0f
+        val logoSize = if (logo != null) 90f * t * o.logoSize.scale else 0f
         val layouts = mutableListOf<StaticLayout>()
         layouts += layout(titleText(data, o), textPaint(36f * t, st.text, bold = true, shadow = textShadow, shadowColor = st.shadowColor), textW, align)
         bodyLines(data, o).forEach { (text, _) ->

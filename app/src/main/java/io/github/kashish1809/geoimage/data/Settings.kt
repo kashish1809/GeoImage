@@ -2,6 +2,8 @@ package io.github.kashish1809.geoimage.data
 
 import android.content.Context
 import io.github.kashish1809.geoimage.map.MapThumbnailProvider
+import io.github.kashish1809.geoimage.stamp.LogoPlacement
+import io.github.kashish1809.geoimage.stamp.LogoSize
 import io.github.kashish1809.geoimage.stamp.ReportColor
 import io.github.kashish1809.geoimage.stamp.StampBackground
 import io.github.kashish1809.geoimage.stamp.StampOptions
@@ -129,6 +131,8 @@ data class AppSettings(
     val stampTextColor: StampTextColor = StampTextColor.WHITE,
     val stampBackground: StampBackground = StampBackground.MEDIUM,
     val useLogo: Boolean = false,
+    val logoSize: LogoSize = LogoSize.MEDIUM,
+    val logoPlacement: LogoPlacement = LogoPlacement.BOTTOM_RIGHT,
     val mapType: MapType = MapType.STANDARD,
     val timer: TimerOption = TimerOption.OFF,
     val volumeShutter: Boolean = true,
@@ -189,6 +193,8 @@ data class AppSettings(
         mapCredit = if (usesGoogle) MapThumbnailProvider.GOOGLE_CREDIT else MapThumbnailProvider.credit(mapTypeInUse),
         reportLabel = reportLabel,
         reportColor = reportColor,
+        logoSize = logoSize,
+        logoPlacement = logoPlacement,
     )
 }
 
@@ -243,6 +249,8 @@ class SettingsRepository(context: Context) {
             stampTextColor = enumOr(prefs.getString("stampTextColor", null), d.stampTextColor),
             stampBackground = enumOr(prefs.getString("stampBackground", null), d.stampBackground),
             useLogo = prefs.getBoolean("useLogo", d.useLogo),
+            logoSize = enumOr(prefs.getString("logoSize", null), d.logoSize),
+            logoPlacement = enumOr(prefs.getString("logoPlacement", null), d.logoPlacement),
             mapType = enumOr(prefs.getString("mapType", null), d.mapType),
             timer = enumOr(prefs.getString("timer", null), d.timer),
             volumeShutter = prefs.getBoolean("volumeShutter", d.volumeShutter),
@@ -296,6 +304,8 @@ class SettingsRepository(context: Context) {
             .putString("stampTextColor", s.stampTextColor.name)
             .putString("stampBackground", s.stampBackground.name)
             .putBoolean("useLogo", s.useLogo)
+            .putString("logoSize", s.logoSize.name)
+            .putString("logoPlacement", s.logoPlacement.name)
             .putString("mapType", s.mapType.name)
             .putString("timer", s.timer.name)
             .putBoolean("volumeShutter", s.volumeShutter)
