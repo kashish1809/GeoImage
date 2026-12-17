@@ -1,8 +1,12 @@
 package io.github.kashish1809.geoimage.data
 
 import android.content.Context
+import io.github.kashish1809.geoimage.stamp.StampBackground
 import io.github.kashish1809.geoimage.stamp.StampOptions
+import io.github.kashish1809.geoimage.stamp.StampPosition
 import io.github.kashish1809.geoimage.stamp.StampTemplate
+import io.github.kashish1809.geoimage.stamp.StampTextColor
+import io.github.kashish1809.geoimage.stamp.StampTextSize
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,6 +28,11 @@ enum class AspectOption(val label: String, val portraitRatio: Float) {
 }
 
 enum class FlashOption { OFF, ON, AUTO }
+
+enum class MapType(val label: String) {
+    STANDARD("Standard"),
+    SATELLITE("Satellite"),
+}
 
 data class AppSettings(
     val template: StampTemplate = StampTemplate.CLASSIC,
@@ -50,6 +59,12 @@ data class AppSettings(
     val manualAddress: String = "",
     val manualLat: Double? = null,
     val manualLng: Double? = null,
+    val stampPosition: StampPosition = StampPosition.BOTTOM,
+    val stampTextSize: StampTextSize = StampTextSize.MEDIUM,
+    val stampTextColor: StampTextColor = StampTextColor.WHITE,
+    val stampBackground: StampBackground = StampBackground.MEDIUM,
+    val useLogo: Boolean = false,
+    val mapType: MapType = MapType.STANDARD,
 ) {
     fun toStampOptions() = StampOptions(
         template = template,
@@ -61,6 +76,10 @@ data class AppSettings(
         showNote = showNote,
         showFlag = showFlag,
         showBrand = showBrand,
+        position = stampPosition,
+        textSize = stampTextSize,
+        textColor = stampTextColor,
+        background = stampBackground,
     )
 }
 
@@ -105,6 +124,12 @@ class SettingsRepository(context: Context) {
             manualAddress = prefs.getString("manualAddress", "") ?: "",
             manualLat = prefs.getString("manualLat", null)?.toDoubleOrNull(),
             manualLng = prefs.getString("manualLng", null)?.toDoubleOrNull(),
+            stampPosition = enumOr(prefs.getString("stampPosition", null), d.stampPosition),
+            stampTextSize = enumOr(prefs.getString("stampTextSize", null), d.stampTextSize),
+            stampTextColor = enumOr(prefs.getString("stampTextColor", null), d.stampTextColor),
+            stampBackground = enumOr(prefs.getString("stampBackground", null), d.stampBackground),
+            useLogo = prefs.getBoolean("useLogo", d.useLogo),
+            mapType = enumOr(prefs.getString("mapType", null), d.mapType),
         )
     }
 
@@ -134,6 +159,12 @@ class SettingsRepository(context: Context) {
             .putString("manualAddress", s.manualAddress)
             .putString("manualLat", s.manualLat?.toString())
             .putString("manualLng", s.manualLng?.toString())
+            .putString("stampPosition", s.stampPosition.name)
+            .putString("stampTextSize", s.stampTextSize.name)
+            .putString("stampTextColor", s.stampTextColor.name)
+            .putString("stampBackground", s.stampBackground.name)
+            .putBoolean("useLogo", s.useLogo)
+            .putString("mapType", s.mapType.name)
             .apply()
     }
 

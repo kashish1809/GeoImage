@@ -7,6 +7,9 @@ import android.view.ScaleGestureDetector
 import android.view.OrientationEventListener
 import android.view.Surface
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.PreviewView
@@ -81,6 +84,7 @@ import io.github.kashish1809.geoimage.MainViewModel
 import io.github.kashish1809.geoimage.camera.CameraController
 import io.github.kashish1809.geoimage.data.AspectOption
 import io.github.kashish1809.geoimage.data.FlashOption
+import io.github.kashish1809.geoimage.stamp.StampPosition
 import io.github.kashish1809.geoimage.stamp.StampRenderer
 import io.github.kashish1809.geoimage.ui.theme.Amber
 import io.github.kashish1809.geoimage.ui.theme.RecordRed
@@ -110,6 +114,16 @@ fun CameraScreen(
     val stamp by vm.stampData.collectAsStateWithLifecycle()
     val mapBitmap by vm.mapBitmap.collectAsStateWithLifecycle()
     val records by vm.records.collectAsStateWithLifecycle()
+    val logo by vm.logo.collectAsStateWithLifecycle()
+    val activeLogo = logo.takeIf { settings.useLogo }
+    val stampAtTop = settings.stampPosition == StampPosition.TOP
+    val pickLogo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                if (!vm.setLogo(uri)) Toast.makeText(context, "That picture could not be opened", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     val controller = remember { CameraController(context) }
     DisposableEffect(controller) {
@@ -151,6 +165,7 @@ fun CameraScreen(
         }
     }
     LaunchedEffect(settings.flashMode) { controller.setFlash(settings.flashMode) }
+    LaunchedEffect(stampAtTop) { controller.stampAtTop = stampAtTop }
 
     DisposableEffect(controller) {
         val listener = object : OrientationEventListener(context) {
@@ -293,15 +308,15 @@ fun CameraScreen(
                     val widthPx = constraints.maxWidth
                     if (widthPx > 0) {
                         val options = settings.toStampOptions()
-                        val bitmap = remember(stamp, options, mapBitmap, widthPx) {
-                            StampRenderer.render(widthPx, stamp, options, mapBitmap)
+                        val bitmap = remember(stamp, options, mapBitmap, activeLogo, widthPx) {
+                            StampRenderer.render(widthPx, stamp, options, mapBitmap, logo = activeLogo)
                         }
                         Image(
                             bitmap = bitmap.asImageBitmap(),
                             contentDescription = "Location stamp preview",
                             contentScale = ContentScale.FillWidth,
                             modifier = Modifier
-                                .align(Alignment.BottomCenter)
+                                .align(if (stampAtTop) Alignment.TopCenter else Alignment.BottomCenter)
                                 .fillMaxWidth(),
                         )
                     }
@@ -309,8 +324,8 @@ fun CameraScreen(
                 if (recording) {
                     Row(
                         modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = 12.dp)
+                            .align(if (stampAtTop) Alignment.BottomCenter else Alignment.TopCenter)
+                            .padding(vertical = 12.dp)
                             .background(Color(0x99000000), RoundedCornerShape(16.dp))
                             .padding(horizontal = 12.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -439,8 +454,13 @@ fun CameraScreen(
         CameraDialog.TEMPLATE -> TemplateDialog(
             settings = settings,
             map = mapBitmap,
+            logo = logo,
             onDismiss = { dialog = null },
             onChange = { transform -> vm.updateSettings(transform) },
+            onPickLogo = {
+                pickLogo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
+            onRemoveLogo = { vm.removeLogo() },
         )
         null -> Unit
     }

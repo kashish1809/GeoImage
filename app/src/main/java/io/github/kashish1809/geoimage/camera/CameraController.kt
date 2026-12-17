@@ -73,6 +73,10 @@ class CameraController(private val context: Context) {
     @Volatile
     var stampProvider: ((width: Int, scaleReference: Int) -> Bitmap?)? = null
 
+    /** Draw the video stamp along the top of the frame instead of the bottom. */
+    @Volatile
+    var stampAtTop: Boolean = false
+
     /** False when this device refused the video overlay; videos are then saved without a stamp. */
     var videoStampActive: Boolean = false
         private set
@@ -194,7 +198,7 @@ class CameraController(private val context: Context) {
         m.postTranslate(-bounds.left, -bounds.top)
         canvas.save()
         canvas.concat(m)
-        canvas.drawBitmap(stamp, 0f, (uprightH - stamp.height).toFloat(), null)
+        canvas.drawBitmap(stamp, 0f, if (stampAtTop) 0f else (uprightH - stamp.height).toFloat(), null)
         canvas.restore()
         return true
     }
