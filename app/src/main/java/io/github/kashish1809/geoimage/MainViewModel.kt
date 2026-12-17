@@ -1,12 +1,17 @@
 package io.github.kashish1809.geoimage
 
+import android.Manifest
 import android.app.Application
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.location.Location
+import android.location.LocationManager
 import android.net.Uri
 import android.os.SystemClock
 import androidx.camera.video.OutputOptions
+import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -20,6 +25,7 @@ import io.github.kashish1809.geoimage.location.AddressPolicy
 import io.github.kashish1809.geoimage.location.AddressResolver
 import io.github.kashish1809.geoimage.location.HeadingTracker
 import io.github.kashish1809.geoimage.location.LocationFreshness
+import io.github.kashish1809.geoimage.location.LocationIssue
 import io.github.kashish1809.geoimage.location.LocationTracker
 import io.github.kashish1809.geoimage.location.ResolvedAddress
 import io.github.kashish1809.geoimage.map.MapKey
@@ -69,6 +75,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val location: StateFlow<Location?> = _location.asStateFlow()
 
     private val _address = MutableStateFlow<ResolvedAddress?>(null)
+
+    private val _locationIssue = MutableStateFlow<LocationIssue?>(null)
+    /** Why the stamp has no location, or a rough one. */
+    val locationIssue: StateFlow<LocationIssue?> = _locationIssue.asStateFlow()
 
     private val _mapBitmap = MutableStateFlow<Bitmap?>(null)
     val mapBitmap: StateFlow<Bitmap?> = _mapBitmap.asStateFlow()
@@ -190,12 +200,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * stop arriving, for example when location is switched off.
      */
     fun checkLocation() {
+        _locationIssue.value = findLocationIssue()
         val fix = lastFixNanos ?: return
         if (!LocationFreshness.isLost(fix, SystemClock.elapsedRealtimeNanos())) return
         lastFixNanos = null
         _location.value = null
         _address.value = null
         addressFrom = null
+    }
+
+    private fun findLocationIssue(): LocationIssue? {
+        val s = settings.value
+        if (s.manualEnabled && s.manualLat != null && s.manualLng != null) return null
+        val app = getApplication<Application>()
+        fun allowed(permission: String) =
+            ContextCompat.checkSelfPermission(app, permission) == PackageManager.PERMISSION_GRANTED
+        val manager = ContextCompat.getSystemService(app, LocationManager::class.java)
+        return LocationIssue.find(
+            precise = allowed(Manifest.permission.ACCESS_FINE_LOCATION),
+            approximate = allowed(Manifest.permission.ACCESS_COARSE_LOCATION),
+            switchedOn = manager == null || LocationManagerCompat.isLocationEnabled(manager),
+            accuracyM = _location.value?.takeIf { it.hasAccuracy() }?.accuracy,
+        )
     }
 
     private fun updateAddress(loc: Location) {
