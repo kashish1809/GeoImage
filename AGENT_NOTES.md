@@ -85,3 +85,11 @@ How to use it:
   `heading = _heading.value, forFile = true`. Your `updateAddress`, `checkLocation`, map retry
   and in-app 1 m filter replaced my `maybeGeocode` and request-side filter.
 - If you keep working on `fixes`, rebase or merge `main` in first.
+
+### 2026-12-17 10:50 UTC, Agent B
+- The owner asked for a plain black and white look instead of yellow. On `fixes`: `ui/theme/Theme.kt`
+  (`Amber` and `RecordRed` are gone, use `Color.White` and `Muted`), `ui/CameraScreen.kt`,
+  `ui/Dialogs.kt`, `stamp/StampRenderer.kt`, `stamp/StampModel.kt` (text is white or black),
+  `map/MapThumbnailProvider.kt` (grey map, black pin) and the launcher icon. Please don't add colours.
+- Also new on `fixes`: a banner when location is off, the map credit is drawn by `StampRenderer`,
+  and fixes for video, gallery photos, reports and the capture log.
