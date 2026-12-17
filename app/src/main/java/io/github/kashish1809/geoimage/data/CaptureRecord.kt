@@ -21,7 +21,10 @@ data class CaptureRecord(
     val title: String,
     val address: String,
     val note: String,
-)
+) {
+    /** The place name, or words to show in its place. */
+    val placeLabel: String get() = title.ifBlank { "No address" }
+}
 
 /** Keeps the capture log in a small JSON file in app storage. */
 class RecordStore(context: Context) {

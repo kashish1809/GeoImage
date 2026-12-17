@@ -43,7 +43,7 @@ object ReportExporter {
         sb.append("""<?xml version="1.0" encoding="UTF-8"?>""").append('\n')
         sb.append("""<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>GeoImage captures</name>""").append('\n')
         records.filter { it.latitude != null && it.longitude != null }.sortedBy { it.timestamp }.forEach { r ->
-            sb.append("<Placemark><name>").append(xml(r.title)).append("</name>")
+            sb.append("<Placemark><name>").append(xml(r.placeLabel)).append("</name>")
             sb.append("<description>").append(xml(listOf(r.address, r.note).filter { it.isNotBlank() }.joinToString("\n")))
             sb.append("</description><TimeStamp><when>").append(iso.format(Date(r.timestamp))).append("</when></TimeStamp>")
             sb.append("<Point><coordinates>")
