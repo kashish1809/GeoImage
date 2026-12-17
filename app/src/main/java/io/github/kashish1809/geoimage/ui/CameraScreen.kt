@@ -253,6 +253,8 @@ fun CameraScreen(
                 }
             } catch (e: Exception) {
                 Toast.makeText(context, "Photo not saved: ${e.message}", Toast.LENGTH_LONG).show()
+            } catch (e: OutOfMemoryError) {
+                Toast.makeText(context, "Photo not saved: not enough memory. Close other apps and try again.", Toast.LENGTH_LONG).show()
             } finally {
                 busy = false
             }
