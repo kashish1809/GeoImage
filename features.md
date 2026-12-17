@@ -28,6 +28,7 @@ Every feature that is in the code today, grouped by where you find it in the app
 |---|---|
 | Live stamp preview | Shown on the viewfinder, drawn by the same code that writes it into the file |
 | Map thumbnail | OpenStreetMap tiles around your position with a red pin and map credit; tiles are cached for 7 days |
+| Satellite map | Optional "Satellite" style in Settings. Greyed out until a satellite map provider is set in `gradle.properties`, because there is no free one to use by default |
 | Place name | City, state and country from the phone's geocoder |
 | Country flag | Flag emoji from the country code |
 | Full address | Street address from the phone's geocoder |
@@ -114,6 +115,7 @@ Set from the Template button, and used for the preview, photos and videos alike.
 | Date format | 31/12/2026, 12/31/2026 or 2026-12-31 |
 | Clock | 12-hour or 24-hour |
 | Coordinates | Decimal or degrees/minutes/seconds |
+| Map style | Standard or Satellite (Satellite needs a provider, see Configuration) |
 | Map zoom | Levels 12 (town) to 19 (building) |
 | Keep unstamped copy | On or off |
 | About | App version and map data credit |
@@ -137,6 +139,7 @@ If camera access is refused, the app shows a screen explaining why it's needed, 
 | Item | Details |
 |---|---|
 | Map tile source | Set `geoimage.tileUrl` and `geoimage.tileAttribution` in `gradle.properties` to use another map provider (needed for heavy or published use, per OpenStreetMap's tile policy) |
+| Satellite tile source | Set `geoimage.satelliteTileUrl` and `geoimage.satelliteAttribution` in `gradle.properties` to turn on the Satellite map style. Use a provider whose terms you accept |
 | No paid API keys | Addresses come from the phone's built-in geocoder, maps from OpenStreetMap |
 
 ## Not in the app yet
