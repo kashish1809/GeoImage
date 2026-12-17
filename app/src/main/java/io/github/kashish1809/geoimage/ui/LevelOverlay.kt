@@ -18,12 +18,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import io.github.kashish1809.geoimage.ui.theme.Muted
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.roundToInt
 
 /**
- * A horizon line in the middle of the viewfinder. It turns green when the phone is level,
+ * A horizon line in the middle of the viewfinder. It turns solid white when the phone is level,
  * in portrait or landscape. Only the canvas redraws when the angle changes.
  */
 @Composable
@@ -66,10 +67,10 @@ fun LevelOverlay() {
         }
         rotate(a, c) {
             drawLine(
-                if (level) Color(0xFF66BB6A) else Color.White,
+                if (level) Color.White else Muted,
                 Offset(c.x - half, c.y),
                 Offset(c.x + half, c.y),
-                stroke,
+                if (level) stroke * 2 else stroke,
                 StrokeCap.Round,
             )
         }
