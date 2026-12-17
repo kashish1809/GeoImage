@@ -1,0 +1,53 @@
+package io.github.kashish1809.geoimage.ui
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.core.content.FileProvider
+import io.github.kashish1809.geoimage.data.CaptureRecord
+import io.github.kashish1809.geoimage.data.MediaType
+import java.io.File
+import java.util.Locale
+
+fun shareRecord(context: Context, record: CaptureRecord) {
+    val mime = if (record.type == MediaType.VIDEO) "video/mp4" else "image/jpeg"
+    shareUri(context, Uri.parse(record.uri), mime, "Share ${record.type.name.lowercase(Locale.US)}")
+}
+
+fun shareFile(context: Context, file: File, mime: String) {
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    shareUri(context, uri, mime, "Share report")
+}
+
+fun shareUri(context: Context, uri: Uri, mime: String, title: String) {
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = mime
+        putExtra(Intent.EXTRA_STREAM, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    startSafely(context, Intent.createChooser(send, title))
+}
+
+fun openVideo(context: Context, record: CaptureRecord) {
+    val view = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(Uri.parse(record.uri), "video/mp4")
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    startSafely(context, view)
+}
+
+fun openInMaps(context: Context, lat: Double, lng: Double, label: String) {
+    val query = Uri.encode("$lat,$lng($label)")
+    startSafely(context, Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lng?q=$query")))
+}
+
+private fun startSafely(context: Context, intent: Intent) {
+    try {
+        if (context !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+    } catch (e: ActivityNotFoundException) {
+        Toast.makeText(context, "No app found to open this", Toast.LENGTH_SHORT).show()
+    }
+}

@@ -1,0 +1,255 @@
+package io.github.kashish1809.geoimage
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.location.Location
+import android.net.Uri
+import androidx.camera.video.OutputOptions
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.kashish1809.geoimage.data.AppSettings
+import io.github.kashish1809.geoimage.data.CaptureRecord
+import io.github.kashish1809.geoimage.data.MediaType
+import io.github.kashish1809.geoimage.data.RecordStore
+import io.github.kashish1809.geoimage.data.SettingsRepository
+import io.github.kashish1809.geoimage.location.AddressResolver
+import io.github.kashish1809.geoimage.location.LocationTracker
+import io.github.kashish1809.geoimage.location.ResolvedAddress
+import io.github.kashish1809.geoimage.map.MapThumbnailProvider
+import io.github.kashish1809.geoimage.media.GeoTag
+import io.github.kashish1809.geoimage.media.MediaSaver
+import io.github.kashish1809.geoimage.media.ReportExporter
+import io.github.kashish1809.geoimage.stamp.StampData
+import io.github.kashish1809.geoimage.stamp.StampFormatter
+import io.github.kashish1809.geoimage.stamp.StampOptions
+import io.github.kashish1809.geoimage.stamp.StampRenderer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.math.roundToLong
+
+class MainViewModel(app: Application) : AndroidViewModel(app) {
+
+    private val settingsRepo = SettingsRepository(app)
+    val settings: StateFlow<AppSettings> = settingsRepo.state
+
+    private val recordStore = RecordStore(app)
+    val records: StateFlow<List<CaptureRecord>> = recordStore.state
+
+    private val tracker = LocationTracker(app)
+    private val resolver = AddressResolver(app)
+    private val mapProvider = MapThumbnailProvider(app)
+
+    private val _location = MutableStateFlow<Location?>(null)
+    val location: StateFlow<Location?> = _location.asStateFlow()
+
+    private val _address = MutableStateFlow<ResolvedAddress?>(null)
+
+    private val _mapBitmap = MutableStateFlow<Bitmap?>(null)
+    val mapBitmap: StateFlow<Bitmap?> = _mapBitmap.asStateFlow()
+
+    private val _now = MutableStateFlow(System.currentTimeMillis())
+
+    val stampData: StateFlow<StampData> =
+        combine(settings, _location, _address, _now) { s, loc, address, now ->
+            StampFormatter.build(s, loc, address, now)
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            StampFormatter.build(settings.value, null, null, System.currentTimeMillis())
+        )
+
+    private var locationJob: Job? = null
+    private var geocodeJob: Job? = null
+    private var lastGeocoded: Location? = null
+
+    init {
+        viewModelScope.launch {
+            while (true) {
+                val now = System.currentTimeMillis()
+                _now.value = now
+                delay(1_000L - now % 1_000L)
+            }
+        }
+        viewModelScope.launch {
+            combine(settings, _location) { s, loc -> mapKey(s, loc) }
+                .distinctUntilChanged()
+                .collect { key ->
+                    if (key == null) return@collect
+                    val bitmap = mapProvider.thumbnail(key.lat / 1e4, key.lng / 1e4, key.zoom)
+                    if (bitmap != null) _mapBitmap.value = bitmap
+                }
+        }
+    }
+
+    // ------------------------------------------------------------------ location
+
+    fun startLocationUpdates() {
+        if (locationJob?.isActive == true) return
+        locationJob = viewModelScope.launch {
+            tracker.updates()
+                .catch { /* permission revoked or provider unavailable */ }
+                .collect { loc ->
+                    _location.value = loc
+                    maybeGeocode(loc)
+                }
+        }
+    }
+
+    private fun maybeGeocode(loc: Location) {
+        val last = lastGeocoded
+        if (last != null && last.distanceTo(loc) < 30f && _address.value != null) return
+        if (geocodeJob?.isActive == true) return
+        lastGeocoded = loc
+        geocodeJob = viewModelScope.launch {
+            resolver.resolve(loc.latitude, loc.longitude)?.let { _address.value = it }
+        }
+    }
+
+    private data class MapKey(val lat: Long, val lng: Long, val zoom: Int)
+
+    /** Rounded to ~10 m so the map is not re-fetched for tiny GPS jitter. */
+    private fun mapKey(s: AppSettings, loc: Location?): MapKey? {
+        if (!s.showMap) return null
+        val lat = if (s.manualEnabled && s.manualLat != null) s.manualLat else loc?.latitude
+        val lng = if (s.manualEnabled && s.manualLng != null) s.manualLng else loc?.longitude
+        if (lat == null || lng == null) return null
+        return MapKey((lat * 1e4).roundToLong(), (lng * 1e4).roundToLong(), s.mapZoom)
+    }
+
+    /** Current fix as text for the Edit Address dialog. */
+    fun currentAddress(): ResolvedAddress? = _address.value
+
+    // ------------------------------------------------------------------ settings
+
+    fun updateSettings(transform: (AppSettings) -> AppSettings) = settingsRepo.update(transform)
+
+    // ------------------------------------------------------------------ stamp
+
+    private data class StampCacheKey(val width: Int, val ref: Int, val data: StampData, val options: StampOptions, val map: Bitmap?)
+
+    private var stampCache: Pair<StampCacheKey, Bitmap>? = null
+
+    /** Stamp bitmap for the video overlay, re-rendered only when its content changes. */
+    @Synchronized
+    fun stampBitmapFor(width: Int, scaleReference: Int): Bitmap {
+        val key = StampCacheKey(width, scaleReference, stampData.value, settings.value.toStampOptions(), _mapBitmap.value)
+        stampCache?.let { (cachedKey, bitmap) -> if (cachedKey == key) return bitmap }
+        val bitmap = StampRenderer.render(width, key.data, key.options, key.map, scaleReference)
+        stampCache = key to bitmap
+        return bitmap
+    }
+
+    private fun geoTag(s: AppSettings, data: StampData): GeoTag {
+        val manualCoords = s.manualEnabled && s.manualLat != null && s.manualLng != null
+        return GeoTag(
+            latitude = data.latitude,
+            longitude = data.longitude,
+            altitude = if (manualCoords) null else _location.value?.takeIf { it.hasAltitude() }?.altitude,
+            description = listOf(data.title, data.address).filter { it.isNotBlank() }.joinToString(", "),
+            note = data.note,
+        )
+    }
+
+    // ------------------------------------------------------------------ capture
+
+    /** Stamps and saves a photo, and logs it. */
+    suspend fun savePhoto(raw: Bitmap): CaptureRecord = withContext(Dispatchers.Default) {
+        val app = getApplication<Application>()
+        val s = settings.value
+        val data = stampData.value
+        val now = System.currentTimeMillis()
+        val geo = geoTag(s, data)
+        val baseName = "GeoImage_${MediaSaver.fileStamp(now)}"
+        if (s.keepOriginal) {
+            MediaSaver.savePhoto(app, raw, s.folderName, "${baseName}_original.jpg", geo, now)
+        }
+        val stamped = StampRenderer.stampOnto(raw, data, s.toStampOptions(), _mapBitmap.value)
+        val uri = try {
+            MediaSaver.savePhoto(app, stamped, s.folderName, "$baseName.jpg", geo, now)
+        } finally {
+            stamped.recycle()
+            if (!raw.isRecycled) raw.recycle()
+        }
+        val record = CaptureRecord(
+            id = now,
+            uri = uri.toString(),
+            type = MediaType.PHOTO,
+            timestamp = now,
+            latitude = data.latitude,
+            longitude = data.longitude,
+            title = data.title,
+            address = data.address,
+            note = data.note,
+        )
+        recordStore.add(record)
+        record
+    }
+
+    private var pendingVideo: Pair<Long, StampData>? = null
+
+    fun createVideoOutput(): OutputOptions {
+        val s = settings.value
+        val data = stampData.value
+        val now = System.currentTimeMillis()
+        pendingVideo = now to data
+        val location = if (data.latitude != null && data.longitude != null) {
+            Location("geoimage").apply {
+                latitude = data.latitude
+                longitude = data.longitude
+            }
+        } else {
+            null
+        }
+        return MediaSaver.videoOutput(getApplication(), s.folderName, "GeoImage_${MediaSaver.fileStamp(now)}.mp4", location)
+    }
+
+    suspend fun onVideoSaved(outputUri: Uri): CaptureRecord {
+        val uri = MediaSaver.finalizeVideoUri(getApplication(), outputUri)
+        val (startedAt, data) = pendingVideo ?: (System.currentTimeMillis() to stampData.value)
+        pendingVideo = null
+        val record = CaptureRecord(
+            id = startedAt,
+            uri = uri.toString(),
+            type = MediaType.VIDEO,
+            timestamp = startedAt,
+            latitude = data.latitude,
+            longitude = data.longitude,
+            title = data.title,
+            address = data.address,
+            note = data.note,
+        )
+        recordStore.add(record)
+        return record
+    }
+
+    // ------------------------------------------------------------------ gallery & reports
+
+    fun record(id: Long): CaptureRecord? = recordStore.find(id)
+
+    /** Deletes the file (if this app may) and removes it from the log. */
+    suspend fun delete(record: CaptureRecord): Boolean = withContext(Dispatchers.IO) {
+        val deleted = runCatching {
+            getApplication<Application>().contentResolver.delete(Uri.parse(record.uri), null, null) > 0
+        }.getOrDefault(false)
+        if (deleted) recordStore.remove(record.id)
+        deleted
+    }
+
+    fun forget(record: CaptureRecord) = recordStore.remove(record.id)
+
+    suspend fun exportCsv(): File = ReportExporter.exportCsv(getApplication(), records.value)
+
+    suspend fun exportKml(): File = ReportExporter.exportKml(getApplication(), records.value)
+}

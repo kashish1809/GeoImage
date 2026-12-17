@@ -1,0 +1,522 @@
+package io.github.kashish1809.geoimage.ui
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.view.MotionEvent
+import android.view.OrientationEventListener
+import android.view.Surface
+import android.widget.Toast
+import androidx.camera.core.CameraSelector
+import androidx.camera.video.VideoRecordEvent
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Cameraswitch
+import androidx.compose.material.icons.filled.EditLocationAlt
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.FlashAuto
+import androidx.compose.material.icons.filled.FlashOff
+import androidx.compose.material.icons.filled.FlashOn
+import androidx.compose.material.icons.filled.GridOff
+import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import io.github.kashish1809.geoimage.MainViewModel
+import io.github.kashish1809.geoimage.camera.CameraController
+import io.github.kashish1809.geoimage.data.AspectOption
+import io.github.kashish1809.geoimage.data.FlashOption
+import io.github.kashish1809.geoimage.stamp.StampRenderer
+import io.github.kashish1809.geoimage.ui.theme.Amber
+import io.github.kashish1809.geoimage.ui.theme.RecordRed
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+enum class CaptureMode(val label: String) {
+    SHARE_PHOTO("SHARE PHOTO"),
+    PHOTO("PHOTO"),
+    VIDEO("VIDEO"),
+}
+
+private enum class CameraDialog { NOTE, ADDRESS, STORAGE, TEMPLATE }
+
+@Composable
+fun CameraScreen(
+    vm: MainViewModel,
+    onOpenGallery: () -> Unit,
+    onOpenReports: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val stamp by vm.stampData.collectAsStateWithLifecycle()
+    val mapBitmap by vm.mapBitmap.collectAsStateWithLifecycle()
+    val records by vm.records.collectAsStateWithLifecycle()
+
+    val controller = remember { CameraController(context) }
+    DisposableEffect(controller) {
+        controller.stampProvider = { width, ref -> vm.stampBitmapFor(width, ref) }
+        onDispose { controller.release() }
+    }
+    val previewView = remember {
+        PreviewView(context).apply {
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+        }
+    }
+
+    var mode by rememberSaveable { mutableStateOf(CaptureMode.PHOTO) }
+    var lensFacing by rememberSaveable { mutableIntStateOf(CameraSelector.LENS_FACING_BACK) }
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var recording by remember { mutableStateOf(false) }
+    var recordedSeconds by remember { mutableLongStateOf(0L) }
+    var busy by remember { mutableStateOf(false) }
+    var dialog by remember { mutableStateOf<CameraDialog?>(null) }
+    val videoMode = mode == CaptureMode.VIDEO
+
+    LaunchedEffect(lensFacing, settings.aspectRatio, videoMode) {
+        try {
+            controller.bind(lifecycleOwner, previewView, lensFacing, settings.aspectRatio, videoMode, settings.flashMode)
+            zoom = 1f
+        } catch (e: Exception) {
+            Toast.makeText(context, "Camera could not start: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+    LaunchedEffect(settings.flashMode) { controller.setFlash(settings.flashMode) }
+
+    DisposableEffect(controller) {
+        val listener = object : OrientationEventListener(context) {
+            override fun onOrientationChanged(orientation: Int) {
+                if (orientation == ORIENTATION_UNKNOWN) return
+                val rotation = when (orientation) {
+                    in 45 until 135 -> Surface.ROTATION_270
+                    in 135 until 225 -> Surface.ROTATION_180
+                    in 225 until 315 -> Surface.ROTATION_90
+                    else -> Surface.ROTATION_0
+                }
+                controller.setTargetRotation(rotation)
+            }
+        }
+        listener.enable()
+        onDispose { listener.disable() }
+    }
+
+    fun onShutter() {
+        when (mode) {
+            CaptureMode.PHOTO, CaptureMode.SHARE_PHOTO -> {
+                if (busy) return
+                busy = true
+                val share = mode == CaptureMode.SHARE_PHOTO
+                scope.launch {
+                    try {
+                        val photo = controller.takePhoto()
+                        val record = vm.savePhoto(photo)
+                        if (share) {
+                            shareRecord(context, record)
+                        } else {
+                            Toast.makeText(context, "Saved to Pictures/${settings.folderName}", Toast.LENGTH_SHORT).show()
+                        }
+                    } catch (e: Exception) {
+                        Toast.makeText(context, "Photo not saved: ${e.message}", Toast.LENGTH_LONG).show()
+                    } finally {
+                        busy = false
+                    }
+                }
+            }
+            CaptureMode.VIDEO -> {
+                if (recording) {
+                    controller.stopRecording()
+                    return
+                }
+                val withAudio = context.hasPermission(Manifest.permission.RECORD_AUDIO)
+                val started = controller.startRecording(vm.createVideoOutput(), withAudio) { event ->
+                    when (event) {
+                        is VideoRecordEvent.Start -> {
+                            recording = true
+                            recordedSeconds = 0
+                        }
+                        is VideoRecordEvent.Status ->
+                            recordedSeconds = event.recordingStats.recordedDurationNanos / 1_000_000_000L
+                        is VideoRecordEvent.Finalize -> {
+                            recording = false
+                            if (!event.hasError()) {
+                                scope.launch {
+                                    vm.onVideoSaved(event.outputResults.outputUri)
+                                    val note = if (controller.videoStampActive) "" else " (stamp not supported on this device)"
+                                    Toast.makeText(context, "Video saved to Movies/${settings.folderName}$note", Toast.LENGTH_SHORT).show()
+                                }
+                            } else {
+                                Toast.makeText(context, "Video not saved (error ${event.error})", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                        else -> Unit
+                    }
+                }
+                if (!started) Toast.makeText(context, "Camera is not ready yet", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .systemBarsPadding()
+    ) {
+        // ---------------------------------------------------------------- top bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TopIcon(if (settings.gridEnabled) Icons.Filled.GridOn else Icons.Filled.GridOff, "Grid") {
+                vm.updateSettings { it.copy(gridEnabled = !it.gridEnabled) }
+            }
+            TopIcon(
+                when (settings.flashMode) {
+                    FlashOption.OFF -> Icons.Filled.FlashOff
+                    FlashOption.ON -> Icons.Filled.FlashOn
+                    FlashOption.AUTO -> Icons.Filled.FlashAuto
+                },
+                "Flash"
+            ) {
+                vm.updateSettings {
+                    val next = when (it.flashMode) {
+                        FlashOption.OFF -> FlashOption.ON
+                        FlashOption.ON -> if (videoMode) FlashOption.OFF else FlashOption.AUTO
+                        FlashOption.AUTO -> FlashOption.OFF
+                    }
+                    it.copy(flashMode = next)
+                }
+            }
+            TopIcon(Icons.Filled.EditNote, "Note") { dialog = CameraDialog.NOTE }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TopIcon(Icons.Filled.AspectRatio, "Aspect ratio", enabled = !recording) {
+                    vm.updateSettings {
+                        it.copy(aspectRatio = if (it.aspectRatio == AspectOption.RATIO_4_3) AspectOption.RATIO_16_9 else AspectOption.RATIO_4_3)
+                    }
+                }
+                Text(settings.aspectRatio.label, color = Color.White, fontSize = 12.sp)
+            }
+            TopIcon(Icons.Filled.Cameraswitch, "Switch camera", enabled = !recording) {
+                lensFacing = if (lensFacing == CameraSelector.LENS_FACING_BACK) {
+                    CameraSelector.LENS_FACING_FRONT
+                } else {
+                    CameraSelector.LENS_FACING_BACK
+                }
+            }
+            TopIcon(Icons.Filled.Settings, "Settings", enabled = !recording, onClick = onOpenSettings)
+        }
+
+        // ---------------------------------------------------------------- viewfinder
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(modifier = Modifier.aspectRatio(settings.aspectRatio.portraitRatio)) {
+                CameraPreview(previewView, controller)
+                if (settings.gridEnabled) GridOverlay()
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val widthPx = constraints.maxWidth
+                    if (widthPx > 0) {
+                        val options = settings.toStampOptions()
+                        val bitmap = remember(stamp, options, mapBitmap, widthPx) {
+                            StampRenderer.render(widthPx, stamp, options, mapBitmap)
+                        }
+                        Image(
+                            bitmap = bitmap.asImageBitmap(),
+                            contentDescription = "Location stamp preview",
+                            contentScale = ContentScale.FillWidth,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth(),
+                        )
+                    }
+                }
+                if (recording) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 12.dp)
+                            .background(Color(0x99000000), RoundedCornerShape(16.dp))
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            Modifier
+                                .size(10.dp)
+                                .background(RecordRed, CircleShape)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            String.format(Locale.US, "%02d:%02d", recordedSeconds / 60, recordedSeconds % 60),
+                            color = Color.White,
+                        )
+                    }
+                }
+                if (busy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.align(Alignment.Center),
+                        color = Amber,
+                    )
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------- zoom
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            listOf(1f, 2f).forEach { level ->
+                val selected = kotlin.math.abs(zoom - level) < 0.05f
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 6.dp)
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) Amber else Color(0x33FFFFFF))
+                        .clickable { zoom = controller.setZoom(level) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (level == 1f) "1x" else "2x",
+                        color = if (selected) Color.Black else Color.White,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+
+        // ---------------------------------------------------------------- modes
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CaptureMode.entries.forEach { m ->
+                ModeChip(m.label, selected = mode == m, enabled = !recording) { mode = m }
+            }
+            ModeChip("REPORTS", selected = false, enabled = !recording, onClick = onOpenReports)
+        }
+
+        // ---------------------------------------------------------------- bottom bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BottomAction("Preview", enabled = !recording, onClick = onOpenGallery) {
+                val last = records.lastOrNull()
+                if (last != null) {
+                    AsyncImage(
+                        model = last.uri,
+                        contentDescription = "Last capture",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .border(1.dp, Color.White, CircleShape),
+                    )
+                } else {
+                    Icon(Icons.Filled.PhotoLibrary, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
+                }
+            }
+            BottomAction("Edit Address", enabled = !recording, onClick = { dialog = CameraDialog.ADDRESS }) {
+                Icon(Icons.Filled.EditLocationAlt, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
+            }
+            ShutterButton(mode = mode, recording = recording, onClick = { onShutter() })
+            BottomAction("Storage", enabled = !recording, onClick = { dialog = CameraDialog.STORAGE }) {
+                Icon(Icons.Outlined.Folder, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
+            }
+            BottomAction("Template", enabled = !recording, onClick = { dialog = CameraDialog.TEMPLATE }) {
+                Icon(Icons.Outlined.Dashboard, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
+            }
+        }
+    }
+
+    when (dialog) {
+        CameraDialog.NOTE -> NoteDialog(
+            initial = settings.note,
+            onDismiss = { dialog = null },
+            onSave = { note -> vm.updateSettings { it.copy(note = note) }; dialog = null },
+        )
+        CameraDialog.ADDRESS -> EditAddressDialog(
+            settings = settings,
+            current = stamp,
+            currentAddress = vm.currentAddress(),
+            onDismiss = { dialog = null },
+            onSave = { transform -> vm.updateSettings(transform); dialog = null },
+        )
+        CameraDialog.STORAGE -> StorageDialog(
+            folder = settings.folderName,
+            keepOriginal = settings.keepOriginal,
+            onDismiss = { dialog = null },
+            onSave = { folder, keep -> vm.updateSettings { it.copy(folderName = folder, keepOriginal = keep) }; dialog = null },
+        )
+        CameraDialog.TEMPLATE -> TemplateDialog(
+            settings = settings,
+            map = mapBitmap,
+            onDismiss = { dialog = null },
+            onChange = { transform -> vm.updateSettings(transform) },
+        )
+        null -> Unit
+    }
+}
+
+@SuppressLint("ClickableViewAccessibility")
+@Composable
+private fun CameraPreview(previewView: PreviewView, controller: CameraController) {
+    AndroidView(
+        factory = {
+            previewView.apply {
+                setOnTouchListener { view, event ->
+                    if (event.action == MotionEvent.ACTION_UP) {
+                        controller.focusAt(previewView, event.x, event.y)
+                        view.performClick()
+                    }
+                    true
+                }
+            }
+        },
+        modifier = Modifier.fillMaxSize(),
+    )
+}
+
+@Composable
+private fun GridOverlay() {
+    Canvas(Modifier.fillMaxSize()) {
+        val stroke = 1.dp.toPx()
+        val color = Color(0x88FFFFFF)
+        for (i in 1..2) {
+            val x = size.width * i / 3f
+            val y = size.height * i / 3f
+            drawLine(color, Offset(x, 0f), Offset(x, size.height), stroke)
+            drawLine(color, Offset(0f, y), Offset(size.width, y), stroke)
+        }
+    }
+}
+
+@Composable
+private fun TopIcon(icon: ImageVector, description: String, enabled: Boolean = true, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled) {
+        Icon(icon, contentDescription = description, tint = if (enabled) Color.White else Color.Gray)
+    }
+}
+
+@Composable
+private fun ModeChip(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Text(
+        text = label,
+        color = when {
+            selected -> Color.Black
+            enabled -> Color.White
+            else -> Color.Gray
+        },
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier
+            .padding(horizontal = 4.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (selected) Amber else Color.Transparent)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    )
+}
+
+@Composable
+private fun BottomAction(label: String, enabled: Boolean, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier
+            .width(72.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.height(36.dp), contentAlignment = Alignment.Center) { icon() }
+        Spacer(Modifier.height(4.dp))
+        Text(label, color = Color.White, fontSize = 12.sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun ShutterButton(mode: CaptureMode, recording: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(76.dp)
+            .border(4.dp, Color.White, CircleShape)
+            .padding(8.dp)
+            .clip(if (recording) RoundedCornerShape(8.dp) else CircleShape)
+            .background(if (mode == CaptureMode.VIDEO) RecordRed else Amber)
+            .clickable(onClick = onClick),
+    )
+}

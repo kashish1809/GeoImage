@@ -1,0 +1,229 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package io.github.kashish1809.geoimage.ui
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import io.github.kashish1809.geoimage.MainViewModel
+import io.github.kashish1809.geoimage.data.CaptureRecord
+import io.github.kashish1809.geoimage.data.MediaType
+import kotlinx.coroutines.launch
+import java.text.DateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord) -> Unit) {
+    val records by vm.records.collectAsStateWithLifecycle()
+    val items = remember(records) { records.sortedByDescending { it.timestamp } }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("My captures") },
+                navigationIcon = { BackButton(onBack) },
+            )
+        }
+    ) { padding ->
+        if (items.isEmpty()) {
+            EmptyState("No photos yet. Take one and it will show up here.", Modifier.padding(padding))
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                items(items, key = { it.id }) { record ->
+                    Box(
+                        modifier = Modifier
+                            .aspectRatio(1f)
+                            .background(Color.DarkGray)
+                            .clickable { onOpen(record) }
+                    ) {
+                        AsyncImage(
+                            model = record.uri,
+                            contentDescription = record.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        if (record.type == MediaType.VIDEO) {
+                            Icon(
+                                Icons.Filled.PlayCircle,
+                                contentDescription = "Video",
+                                tint = Color.White,
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .size(36.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ViewerScreen(vm: MainViewModel, recordId: Long, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val records by vm.records.collectAsStateWithLifecycle()
+    val record = records.firstOrNull { it.id == recordId }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(record?.title ?: "") },
+                navigationIcon = { BackButton(onBack) },
+                actions = {
+                    if (record != null) {
+                        IconButton(onClick = { shareRecord(context, record) }) {
+                            Icon(Icons.Filled.Share, contentDescription = "Share")
+                        }
+                        if (record.latitude != null && record.longitude != null) {
+                            IconButton(onClick = { openInMaps(context, record.latitude, record.longitude, record.title) }) {
+                                Icon(Icons.Filled.Map, contentDescription = "Show on map")
+                            }
+                        }
+                        IconButton(onClick = { confirmDelete = true }) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Delete")
+                        }
+                    }
+                },
+            )
+        }
+    ) { padding ->
+        if (record == null) {
+            EmptyState("This capture is no longer available.", Modifier.padding(padding))
+            return@Scaffold
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .background(Color.Black)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .clickable(enabled = record.type == MediaType.VIDEO) { openVideo(context, record) },
+                contentAlignment = Alignment.Center,
+            ) {
+                AsyncImage(
+                    model = record.uri,
+                    contentDescription = record.title,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (record.type == MediaType.VIDEO) {
+                    Icon(Icons.Filled.PlayCircle, contentDescription = "Play video", tint = Color.White, modifier = Modifier.size(72.dp))
+                }
+            }
+            Column(Modifier.padding(16.dp)) {
+                Text(formatTime(record.timestamp), style = MaterialTheme.typography.bodyMedium)
+                if (record.address.isNotBlank()) Text(record.address, style = MaterialTheme.typography.bodySmall, color = Color.LightGray)
+                if (record.latitude != null && record.longitude != null) {
+                    Text(
+                        String.format(Locale.US, "%.6f, %.6f", record.latitude, record.longitude),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.LightGray,
+                    )
+                }
+            }
+        }
+    }
+
+    if (confirmDelete && record != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete this ${if (record.type == MediaType.VIDEO) "video" else "photo"}?") },
+            text = { Text("It will be removed from your phone's storage. This can't be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    scope.launch {
+                        if (vm.delete(record)) {
+                            onBack()
+                        } else {
+                            Toast.makeText(context, "Couldn't delete it. It may have been moved or removed already.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }) { Text("Delete") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        confirmDelete = false
+                        vm.forget(record)
+                        onBack()
+                    }) { Text("Remove from list only") }
+                    TextButton(onClick = { confirmDelete = false }) { Text("Cancel") }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+fun BackButton(onBack: () -> Unit) {
+    IconButton(onClick = onBack) {
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+    }
+}
+
+@Composable
+fun EmptyState(text: String, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+        Text(text, color = Color.Gray, textAlign = TextAlign.Center)
+    }
+}
+
+fun formatTime(timestamp: Long): String =
+    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(timestamp))

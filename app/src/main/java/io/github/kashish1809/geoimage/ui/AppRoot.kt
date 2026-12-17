@@ -1,0 +1,149 @@
+package io.github.kashish1809.geoimage.ui
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.kashish1809.geoimage.MainViewModel
+
+sealed interface Screen {
+    data object Camera : Screen
+    data object Gallery : Screen
+    data class Viewer(val id: Long) : Screen
+    data object Reports : Screen
+    data object Settings : Screen
+}
+
+private val requestedPermissions = buildList {
+    add(Manifest.permission.CAMERA)
+    add(Manifest.permission.ACCESS_FINE_LOCATION)
+    add(Manifest.permission.ACCESS_COARSE_LOCATION)
+    add(Manifest.permission.RECORD_AUDIO)
+    if (android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.P) {
+        add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+    }
+}
+
+fun Context.hasPermission(permission: String) =
+    ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
+fun Context.hasLocationPermission() =
+    hasPermission(Manifest.permission.ACCESS_FINE_LOCATION) || hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
+
+@Composable
+fun GeoImageRoot(vm: MainViewModel = viewModel()) {
+    val context = LocalContext.current
+    var cameraGranted by remember { mutableStateOf(context.hasPermission(Manifest.permission.CAMERA)) }
+    var asked by remember { mutableStateOf(false) }
+
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        asked = true
+        cameraGranted = context.hasPermission(Manifest.permission.CAMERA)
+        if (context.hasLocationPermission()) vm.startLocationUpdates()
+    }
+
+    LaunchedEffect(Unit) {
+        if (context.hasLocationPermission()) vm.startLocationUpdates()
+        val missing = requestedPermissions.filterNot { context.hasPermission(it) }
+        if (missing.isNotEmpty()) launcher.launch(missing.toTypedArray()) else asked = true
+    }
+
+    if (!cameraGranted) {
+        PermissionScreen(
+            asked = asked,
+            onRequest = { launcher.launch(requestedPermissions.toTypedArray()) },
+            onOpenSettings = {
+                context.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                )
+            }
+        )
+        return
+    }
+
+    var screen by remember { mutableStateOf<Screen>(Screen.Camera) }
+    BackHandler(enabled = screen != Screen.Camera) {
+        screen = if (screen is Screen.Viewer) Screen.Gallery else Screen.Camera
+    }
+
+    when (val current = screen) {
+        Screen.Camera -> CameraScreen(
+            vm = vm,
+            onOpenGallery = { screen = Screen.Gallery },
+            onOpenReports = { screen = Screen.Reports },
+            onOpenSettings = { screen = Screen.Settings },
+        )
+        Screen.Gallery -> GalleryScreen(
+            vm = vm,
+            onBack = { screen = Screen.Camera },
+            onOpen = { screen = Screen.Viewer(it.id) },
+        )
+        is Screen.Viewer -> ViewerScreen(
+            vm = vm,
+            recordId = current.id,
+            onBack = { screen = Screen.Gallery },
+        )
+        Screen.Reports -> ReportsScreen(
+            vm = vm,
+            onBack = { screen = Screen.Camera },
+            onOpen = { screen = Screen.Viewer(it.id) },
+        )
+        Screen.Settings -> SettingsScreen(vm = vm, onBack = { screen = Screen.Camera })
+    }
+}
+
+@Composable
+private fun PermissionScreen(asked: Boolean, onRequest: () -> Unit, onOpenSettings: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("GeoImage needs your camera", style = MaterialTheme.typography.headlineSmall, color = Color.White)
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Camera access takes the photos. Location adds the address, map and coordinates to each one. " +
+                "Microphone is only used for video sound.",
+            color = Color.LightGray,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(24.dp))
+        Button(onClick = onRequest) { Text("Allow access") }
+        if (asked) {
+            TextButton(onClick = onOpenSettings) { Text("Open app settings") }
+        }
+    }
+}
