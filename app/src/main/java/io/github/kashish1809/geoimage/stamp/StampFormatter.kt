@@ -15,17 +15,26 @@ import kotlin.math.roundToLong
 
 object StampFormatter {
 
-    fun build(s: AppSettings, location: Location?, address: ResolvedAddress?, now: Long): StampData {
+    /**
+     * Stamp text for right now. Set [forFile] when it is written into a photo, where words like
+     * "Waiting for GPS" would stay for good.
+     */
+    fun build(
+        s: AppSettings,
+        location: Location?,
+        address: ResolvedAddress?,
+        now: Long,
+        forFile: Boolean = false,
+    ): StampData {
         val manual = s.manualEnabled
         val lat = if (manual && s.manualLat != null) s.manualLat else location?.latitude
         val lng = if (manual && s.manualLng != null) s.manualLng else location?.longitude
         val hasCoords = lat != null && lng != null
 
-        val title = when {
-            manual -> s.manualTitle.ifBlank { "Custom location" }
-            address != null && address.title.isNotBlank() -> address.title
-            hasCoords -> "Locating address…"
-            else -> "Waiting for GPS…"
+        val title = if (manual) {
+            s.manualTitle.ifBlank { "Custom location" }
+        } else {
+            placeTitle(address, hasCoords, forFile)
         }
         val addressText = if (manual) s.manualAddress else address?.fullAddress.orEmpty()
 
@@ -39,8 +48,14 @@ object StampFormatter {
             note = s.note,
             latitude = lat,
             longitude = lng,
-            waitingForLocation = !hasCoords,
+            waitingForLocation = !hasCoords && !forFile,
         )
+    }
+
+    internal fun placeTitle(address: ResolvedAddress?, hasCoords: Boolean, forFile: Boolean): String = when {
+        address != null && address.title.isNotBlank() -> address.title
+        hasCoords -> if (forFile) "Address not available" else "Locating address…"
+        else -> if (forFile) "Location not available" else "Waiting for GPS…"
     }
 
     /**

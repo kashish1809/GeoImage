@@ -270,8 +270,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun savePhoto(raw: Bitmap): CaptureRecord = withContext(Dispatchers.Default) {
         val app = getApplication<Application>()
         val s = settings.value
-        val data = stampData.value
         val now = System.currentTimeMillis()
+        val data = StampFormatter.build(s, _location.value, _address.value, now, forFile = true)
         val geo = geoTag(s, data)
         val baseName = "GeoImage_${MediaSaver.fileStamp(now)}"
         if (s.keepOriginal) {
