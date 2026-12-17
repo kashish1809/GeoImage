@@ -17,8 +17,8 @@ class MapKeyTest {
     @Test
     fun keepsTheCoordinatesToFourDecimals() {
         val key = key(-33.85681, 151.21529)
-        assertEquals(-33.8568, key.latitude)
-        assertEquals(151.2153, key.longitude)
+        assertEquals(-33.8568, key.latitude, 1e-9)
+        assertEquals(151.2153, key.longitude, 1e-9)
     }
 
     @Test
