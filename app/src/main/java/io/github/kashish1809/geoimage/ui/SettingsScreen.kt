@@ -50,7 +50,7 @@ import kotlin.math.roundToInt
 import io.github.kashish1809.geoimage.ui.theme.Muted
 
 @Composable
-fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
+fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenHelp: () -> Unit = {}) {
     val s by vm.settings.collectAsStateWithLifecycle()
     Scaffold(
         topBar = { TopAppBar(title = { Text("Settings") }, navigationIcon = { BackButton(onBack) }) }
@@ -78,7 +78,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 RadioRow(option.label, s.mapSource == option) { vm.updateSettings { it.copy(mapSource = option) } }
             }
             if (s.mapSource == MapSource.GOOGLE) {
-                GoogleKeyField(vm, s.googleApiKey)
+                GoogleKeyField(vm, s.googleApiKey, onOpenHelp)
             }
             Spacer(Modifier.height(8.dp))
             Text("Map style")
@@ -122,6 +122,16 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             ToggleRow("Also keep the photo without the stamp", s.keepOriginal) { v -> vm.updateSettings { it.copy(keepOriginal = v) } }
             Text("Folder: Pictures/${s.folderName} and Movies/${s.folderName}", color = Muted, style = MaterialTheme.typography.bodySmall)
 
+            Section("Help")
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenHelp)
+                    .padding(vertical = 12.dp)
+            ) {
+                Text("Help and guides")
+            }
+
             Section("About")
             Text("GeoImage ${BuildConfig.VERSION_NAME}")
             if (s.usesGoogle) {
@@ -139,7 +149,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
 
 /** Where the user pastes their Google key. It's saved, and checked with Google, on Save. */
 @Composable
-private fun GoogleKeyField(vm: MainViewModel, savedKey: String) {
+private fun GoogleKeyField(vm: MainViewModel, savedKey: String, onOpenHelp: () -> Unit) {
     var text by rememberSaveable(savedKey) { mutableStateOf(savedKey) }
     var checking by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
@@ -177,13 +187,12 @@ private fun GoogleKeyField(vm: MainViewModel, savedKey: String) {
     }
     result?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     Text(
-        "Make a key in Google Cloud Console with the Maps Static API and Geocoding API turned on. " +
-            "Google needs a billing account, and small use stays within its free monthly amount. " +
-            "Until a key is saved, OpenStreetMap and your phone's address lookup are used. " +
+        "Until a key is saved, OpenStreetMap and your phone's address lookup are used. " +
             "The key stays on this phone and is left out of backups.",
         color = Muted,
         style = MaterialTheme.typography.bodySmall,
     )
+    TextButton(onClick = onOpenHelp) { Text("How do I get a key?") }
 }
 
 private fun zoomHint(z: Int) = when {

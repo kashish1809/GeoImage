@@ -49,6 +49,7 @@ sealed interface Screen {
     data class Viewer(val id: Long, val openedFrom: Screen) : Screen
     data object Reports : Screen
     data object Settings : Screen
+    data object Help : Screen
 }
 
 private val requestedPermissions = buildList {
@@ -61,7 +62,11 @@ private val requestedPermissions = buildList {
     }
 }
 
-private fun parentOf(screen: Screen): Screen = if (screen is Screen.Viewer) screen.openedFrom else Screen.Camera
+private fun parentOf(screen: Screen): Screen = when (screen) {
+    is Screen.Viewer -> screen.openedFrom
+    Screen.Help -> Screen.Settings
+    else -> Screen.Camera
+}
 
 fun Context.hasPermission(permission: String) =
     ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
@@ -151,7 +156,12 @@ fun GeoImageRoot(vm: MainViewModel = viewModel()) {
             onBack = { screen = Screen.Camera },
             onOpen = { screen = Screen.Viewer(it.id, current) },
         )
-        Screen.Settings -> SettingsScreen(vm = vm, onBack = { screen = Screen.Camera })
+        Screen.Settings -> SettingsScreen(
+            vm = vm,
+            onBack = { screen = Screen.Camera },
+            onOpenHelp = { screen = Screen.Help },
+        )
+        Screen.Help -> HelpScreen(onBack = { screen = Screen.Settings })
     }
 }
 
