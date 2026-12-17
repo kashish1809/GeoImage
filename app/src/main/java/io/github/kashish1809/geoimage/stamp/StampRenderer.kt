@@ -118,7 +118,7 @@ object StampRenderer {
         val panelTop = top0 + brandH
         val panelRight = panelLeft + panelW
 
-        if (o.showBrand) drawBrandTag(c, panelRight, top0, brandH, radius, s)
+        if (o.showBrand) drawBrandTag(c, st, panelRight, top0, brandH, radius)
 
         c.drawRoundRect(RectF(panelLeft, panelTop, panelRight, panelTop + panelH), radius, radius, fill(st.panel))
         var y = panelTop + pad + (panelH - contentH - 2 * pad).coerceAtLeast(0f) / 2f
@@ -250,18 +250,17 @@ object StampRenderer {
         return lines
     }
 
-    private fun drawBrandTag(c: Canvas, right: Float, top: Float, brandH: Float, radius: Float, s: Float) {
-        val p = textPaint(24f * s, Color.WHITE)
-        val dot = 7f * s
+    private fun drawBrandTag(c: Canvas, st: Style, right: Float, top: Float, brandH: Float, radius: Float) {
+        val s = st.s
+        val p = textPaint(24f * s, st.text)
         val padH = 14f * s
-        val tagW = p.measureText(BRAND) + 2 * padH + dot * 2 + 8f * s
+        val tagW = p.measureText(BRAND) + 2 * padH
         // A small gap keeps the tag from darkening the card below it.
         val tagH = brandH - 8f * s
-        c.drawRoundRect(RectF(right - tagW, top, right, top + tagH), radius * 0.6f, radius * 0.6f, fill(TAG_BG))
+        c.drawRoundRect(RectF(right - tagW, top, right, top + tagH), radius * 0.6f, radius * 0.6f, fill(st.tag))
         val cy = top + tagH / 2f
-        c.drawCircle(right - tagW + padH + dot, cy, dot, fill(Color.rgb(76, 175, 80)))
         val baseline = cy - (p.ascent() + p.descent()) / 2f
-        c.drawText(BRAND, right - tagW + padH + dot * 2 + 8f * s, baseline, p)
+        c.drawText(BRAND, right - tagW + padH, baseline, p)
     }
 
     private fun drawMap(c: Canvas, dst: RectF, radius: Float, map: Bitmap?, s: Float, credit: String) {
@@ -271,7 +270,7 @@ object StampRenderer {
             c.drawBitmap(map, centerCrop(map.width, map.height, dst.width(), dst.height()), dst, Paint(Paint.FILTER_BITMAP_FLAG))
             drawMapCredit(c, dst, credit, s)
         } else {
-            c.drawRect(dst, fill(Color.rgb(55, 71, 79)))
+            c.drawRect(dst, fill(Color.rgb(64, 64, 64)))
             val p = textPaint(24f * s, DIM_TEXT)
             val text = "Map"
             c.drawText(text, dst.centerX() - p.measureText(text) / 2f, dst.centerY() - (p.ascent() + p.descent()) / 2f, p)
@@ -352,6 +351,5 @@ object StampRenderer {
 
     private fun fill(color: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
 
-    private val TAG_BG = Color.argb(215, 32, 32, 32)
     private val DIM_TEXT = Color.rgb(214, 214, 214)
 }
