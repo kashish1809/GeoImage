@@ -2,7 +2,7 @@
 
 Every feature that is in the code today, grouped by where you find it in the app.
 
-**Status:** none of the app has been built or run on a phone yet, so everything below is *written, not yet tested*. Items marked ⚠️ are the ones most likely to need fixes once it is tested on a device.
+**Status:** the app builds and its unit tests pass on GitHub, but it hasn't been run on a phone yet, so everything below is *written, not yet tested on a device*. Items marked ⚠️ are the ones most likely to need fixes once it is tested on a device.
 
 ## Camera
 
@@ -14,18 +14,20 @@ Every feature that is in the code today, grouped by where you find it in the app
 | Share Photo mode | Takes a photo, saves it, then opens the share sheet straight away |
 | Zoom buttons | 1x and 2x, plus 0.5x on phones with an ultra-wide camera and 5x / 10x when the camera reaches them. The selected button shows the exact zoom, e.g. `3.4x` |
 | ⚠️ Pinch to zoom | Pinch on the viewfinder, limited to what the camera supports |
-| Tap to focus | Tap anywhere on the viewfinder to focus and meter there (a pinch doesn't trigger focus) |
+| Tap to focus | Tap anywhere on the viewfinder to focus and meter there (a pinch doesn't trigger focus). A ring shows where |
 | ⚠️ Exposure | The `±` button next to the zoom chips opens a slider for brighter or darker shots, in the steps the camera allows. Tap the EV label to reset. Hidden on cameras without exposure control |
 | ⚠️ Self-timer | Top-bar button cycles Off → 3 s → 10 s. A big countdown shows on the viewfinder; press the shutter again to cancel. Photos only |
 | ⚠️ Volume-button shutter | Either volume button takes a photo or starts/stops a video while the camera screen is open. Can be turned off in Settings → Camera |
 | ⚠️ Capture feedback | A quick white flash on the viewfinder and a short vibration when a photo is taken |
 | ⚠️ Shutter sound | The phone's own camera sounds for photos and for starting and stopping a video. Can be turned off in Settings → Camera (some countries' phones always play it) |
 | ⚠️ Level line | Optional line in the middle of the viewfinder that turns green when the phone is level, upright or sideways. Turn it on in Settings → Camera |
-| Flash | Off → On → Auto for photos; On turns the torch on for video |
+| Flash | Off → On → Auto for photos; On turns the torch on for video. Greyed out on cameras without a flash |
 | Front / back camera | Switch button; falls back to the back camera if the front one is missing |
 | Aspect ratio | 4:3 or 16:9, used for both the preview and the saved file |
 | Grid | Rule-of-thirds grid on the viewfinder (not saved into photos) |
 | Rotation | Photos are saved upright whichever way the phone is held; the screen stays portrait |
+| Saving in the background | The next photo can be taken while the last one is saved, and leaving the screen doesn't cancel the save |
+| Back button | Stops a recording or a running self-timer before it closes the app |
 | Controls locked while recording | Mode, camera switch, aspect ratio and settings are disabled during a recording |
 
 ## Location stamp
@@ -44,7 +46,8 @@ Every feature that is in the code today, grouped by where you find it in the app
 | Note | Your own text line, set from the note button in the top bar (up to 120 characters) |
 | GeoImage tag | Small app label above the stamp |
 | Waiting state | Shows "Waiting for GPS…" until the first location fix |
-| Updates | Time ticks every second; address is looked up again after you move about 30 m |
+| Location problems | A message on the viewfinder says when location is off, not allowed, only approximate or weak, with a button to fix it |
+| Updates | Time updates every minute; the address is looked up again after you move about 30 m, and removed if it can't be found after 200 m |
 
 ### Extra stamp lines (off by default)
 
