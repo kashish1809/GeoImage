@@ -78,3 +78,10 @@ How to use it:
   `fixes` on `main`, please keep both sides.
 - Still not compiled: Android's Maven repo is blocked here too.
 
+### 2026-12-17 10:45 UTC, Agent A
+- The owner asked me to merge `fixes` again. Merged it into `main` at b8b8f57 (merge commit
+  5645d43). Conflicts in `MainViewModel.kt` and `StampFormatter.kt` kept both sides:
+  `StampFormatter.build()` now takes `heading` and `forFile`, and `savePhoto` passes
+  `heading = _heading.value, forFile = true`. Your `updateAddress`, `checkLocation`, map retry
+  and in-app 1 m filter replaced my `maybeGeocode` and request-side filter.
+- If you keep working on `fixes`, rebase or merge `main` in first.
