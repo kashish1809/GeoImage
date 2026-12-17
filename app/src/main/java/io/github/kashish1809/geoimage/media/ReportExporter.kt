@@ -28,9 +28,9 @@ object ReportExporter {
                     iso.format(Date(r.timestamp)),
                     r.latitude?.let { String.format(Locale.US, "%.6f", it) } ?: "",
                     r.longitude?.let { String.format(Locale.US, "%.6f", it) } ?: "",
-                    r.title,
-                    r.address,
-                    r.note,
+                    plainText(r.title),
+                    plainText(r.address),
+                    plainText(r.note),
                     r.uri,
                 ).joinToString(",") { csv(it) }
             ).append('\n')
@@ -65,6 +65,9 @@ object ReportExporter {
         dir.listFiles()?.forEach { it.delete() }
         return File(dir, name).apply { writeText(content) }
     }
+
+    /** Text starting with = + - or @ would run as a formula in a spreadsheet, so mark it as text. */
+    private fun plainText(value: String): String = if (value.firstOrNull() in listOf('=', '+', '-', '@')) "'$value" else value
 
     private fun csv(value: String): String =
         if (value.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) "\"" + value.replace("\"", "\"\"") + "\"" else value
