@@ -1,6 +1,7 @@
 package io.github.kashish1809.geoimage.stamp
 
 import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -12,6 +13,7 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
+import androidx.core.graphics.PathParser
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -24,6 +26,9 @@ import kotlin.math.roundToInt
 object StampRenderer {
     private const val BASE_WIDTH = 1080f
     private const val BRAND = "GeoImage"
+
+    /** 0xFFE53935, the red of the map pin, written as a plain number like the pin's own. */
+    private const val BRAND_PIN_RED: Int = -0x1ac6cb
 
     /**
      * Renders a transparent bitmap [width] pixels wide, as tall as the stamp needs.
@@ -232,7 +237,11 @@ object StampRenderer {
         layouts.forEach { y = drawLayout(c, it, textLeft, y) + lineGap }
         if (o.showBrand) {
             val p = textPaint(22f * s, st.dim, shadow = st.shadow, shadowColor = st.shadowColor)
-            c.drawText(BRAND, width - pad - p.measureText(BRAND), h - pad * 0.8f, p)
+            val textLeftAt = width - pad - p.measureText(BRAND)
+            val baseline = h - pad * 0.8f
+            val mark = 26f * s
+            drawBrandMark(c, textLeftAt - mark - 5f * s, baseline + p.descent() - mark, mark, st.dim)
+            c.drawText(BRAND, textLeftAt, baseline, p)
         }
         if (logo != null) {
             val top = pad
@@ -315,14 +324,50 @@ object StampRenderer {
     private fun drawBrandTag(c: Canvas, st: Style, right: Float, top: Float, brandH: Float, radius: Float) {
         val s = st.s
         val p = textPaint(24f * s, st.text)
-        val padH = 14f * s
-        val tagW = p.measureText(BRAND) + 2 * padH
+        val padH = 12f * s
         // A small gap keeps the tag from darkening the card below it.
         val tagH = brandH - 8f * s
+        val mark = tagH * 0.78f
+        val gap = 6f * s
+        val tagW = mark + gap + p.measureText(BRAND) + 2 * padH
         c.drawRoundRect(RectF(right - tagW, top, right, top + tagH), radius * 0.6f, radius * 0.6f, fill(st.tag))
         val cy = top + tagH / 2f
+        drawBrandMark(c, right - tagW + padH, cy - mark / 2f, mark, st.text)
         val baseline = cy - (p.ascent() + p.descent()) / 2f
-        c.drawText(BRAND, right - tagW + padH, baseline, p)
+        c.drawText(BRAND, right - tagW + padH + mark + gap, baseline, p)
+    }
+
+    /**
+     * The app's own mark, the same drawing as its launcher icon: a camera whose lens is a red
+     * map pin. Drawn from paths so it stays sharp at any photo size.
+     */
+    private fun drawBrandMark(c: Canvas, left: Float, top: Float, size: Float, bodyColor: Int) {
+        val m = Matrix()
+        // The icon's drawing sits in a 56 unit square of its 108 unit canvas, from (26, 26).
+        m.setTranslate(-26f, -26f)
+        m.postScale(size / 56f, size / 56f)
+        m.postTranslate(left, top)
+        fun draw(path: Path, color: Int) {
+            val copy = Path(path)
+            copy.transform(m)
+            c.drawPath(copy, fill(color))
+        }
+        draw(MarkPaths.body, bodyColor)
+        draw(MarkPaths.pin, BRAND_PIN_RED)
+        draw(MarkPaths.dot, Color.WHITE)
+    }
+
+    /** Paths from res/drawable/ic_launcher_foreground.xml, read once. */
+    private object MarkPaths {
+        val body: Path = PathParser.createPathFromPathData(
+            "M34,40 h8 l4,-5 h16 l4,5 h8 a4,4 0 0 1 4,4 v26 a4,4 0 0 1 -4,4 h-40 a4,4 0 0 1 -4,-4 v-26 a4,4 0 0 1 4,-4 z"
+        )
+        val pin: Path = PathParser.createPathFromPathData(
+            "M54,45 a9,9 0 0 1 9,9 c0,7 -9,15 -9,15 c0,0 -9,-8 -9,-15 a9,9 0 0 1 9,-9 z"
+        )
+        val dot: Path = PathParser.createPathFromPathData(
+            "M54,54 m-3.5,0 a3.5,3.5 0 1 0 7,0 a3.5,3.5 0 1 0 -7,0"
+        )
     }
 
     /** A white tile holding the location's QR code, or a note while there's no GPS fix. */
