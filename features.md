@@ -15,6 +15,10 @@ Every feature that is in the code today, grouped by where you find it in the app
 | Zoom buttons | 1x and 2x, plus 0.5x on phones with an ultra-wide camera and 5x / 10x when the camera reaches them. The selected button shows the exact zoom, e.g. `3.4x` |
 | ⚠️ Pinch to zoom | Pinch on the viewfinder, limited to what the camera supports |
 | Tap to focus | Tap anywhere on the viewfinder to focus and meter there (a pinch doesn't trigger focus) |
+| ⚠️ Exposure | The `±` button next to the zoom chips opens a slider for brighter or darker shots, in the steps the camera allows. Tap the EV label to reset. Hidden on cameras without exposure control |
+| ⚠️ Self-timer | Top-bar button cycles Off → 3 s → 10 s. A big countdown shows on the viewfinder; press the shutter again to cancel. Photos only |
+| ⚠️ Volume-button shutter | Either volume button takes a photo or starts/stops a video while the camera screen is open. Can be turned off in Settings → Camera |
+| ⚠️ Capture feedback | A quick white flash on the viewfinder and a short vibration when a photo is taken |
 | Flash | Off → On → Auto for photos; On turns the torch on for video |
 | Front / back camera | Switch button; falls back to the back camera if the front one is missing |
 | Aspect ratio | 4:3 or 16:9, used for both the preview and the saved file |
@@ -39,6 +43,16 @@ Every feature that is in the code today, grouped by where you find it in the app
 | GeoImage tag | Small app label above the stamp |
 | Waiting state | Shows "Waiting for GPS…" until the first location fix |
 | Updates | Time ticks every second; address is looked up again after you move about 30 m |
+
+### Extra stamp lines (off by default)
+
+| Line | Details |
+|---|---|
+| Altitude | Height above sea level from the GPS fix, e.g. `Altitude 34 m` |
+| GPS accuracy | How sure the fix is, e.g. `Accuracy ±5 m` |
+| ⚠️ Compass direction | Where the back camera points, e.g. `Facing 245° SW`, from magnetic north with the phone held upright. Also saved in the photo's EXIF (GPSImgDirection). The compass only runs while this is on and the app is open |
+
+Turn them on in Template. They're left out when a manual location is used.
 
 ### Templates
 
@@ -144,6 +158,17 @@ If camera access is refused, the app shows a screen explaining why it's needed, 
 | Satellite tile source | Set `geoimage.satelliteTileUrl` and `geoimage.satelliteAttribution` in `gradle.properties` to turn on the Satellite map style. Use a provider whose terms you accept |
 | No paid API keys | Addresses come from the phone's built-in geocoder, maps from OpenStreetMap |
 
+## Speed and battery
+
+| Change | Details |
+|---|---|
+| Stamp drawn off the main thread | The live stamp and the template previews are drawn in the background, so the viewfinder doesn't stutter when the location or settings change |
+| Fewer redraws | GPS moves under a metre are ignored, and the stamp clock updates once a minute, right as the minute changes |
+| GPS and compass pause in the background | Location (and the compass, when used) stop when the app is hidden and restart when it's opened |
+| Release build optimised | Release builds are shrunk and optimised with R8 and ship Compose's baseline profiles through profileinstaller. Debug builds are much slower, so judge smoothness on a release build |
+
+⚠️ marks features that need checking on a real phone.
+
 ## Not in the app yet
 
 Everything from the reference screenshot is now in the code. Still open:
@@ -154,5 +179,6 @@ Everything from the reference screenshot is now in the code. Still open:
 ## Tests
 
 Unit tests (JUnit, in `app/src/test`) cover the plus code encoder, coordinate formatting in
-degrees/minutes/seconds, and the time zone in KML exports. Run them with
+degrees/minutes/seconds, the altitude/accuracy/compass stamp line, compass angle maths, and the
+time zone in KML exports. Run them with
 `./gradlew testDebugUnitTest`. They haven't been run yet.

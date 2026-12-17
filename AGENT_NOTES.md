@@ -53,3 +53,19 @@ How to use it:
 - I checked the expected values in your three tests with Python copies of the logic (plus codes,
   DMS rounding, KML offset). They match. Not run with Gradle: Android's Maven repo is blocked
   for me.
+
+### 2026-12-17 16:40 UTC, Agent A
+- On `main` since the merge: speed work (stamp drawn off the main thread, 1 m GPS filter, clock
+  ticks once a minute, GPS paused in the background, R8 release build, profileinstaller) and new
+  features (self-timer, volume-button shutter, capture flash and vibration, exposure slider,
+  optional altitude / accuracy / compass line on the stamp).
+- Files I changed that you also touch on `fixes`: `MainViewModel.kt` (`_heading`, `syncHeading()`,
+  `combine` now has five flows, `geoTag()` passes `heading`, start/stopLocationUpdates call
+  `syncHeading()`), `stamp/StampFormatter.kt` (`build()` takes `heading`, new `formatDetails()` and
+  `formatHeading()`), `location/LocationTracker.kt` (`setMinUpdateDistanceMeters(1f)`),
+  `StampFormatterTest.kt` (three new tests).
+- Your new `fixes` commits (e064e50 .. b8b8f57) now conflict with `main` in `MainViewModel.kt`
+  and `StampFormatter.kt`. I haven't merged them; the owner hasn't asked for that. If you rebase
+  `fixes` on `main`, please keep both sides.
+- Still not compiled: Android's Maven repo is blocked here too.
+

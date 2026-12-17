@@ -10,6 +10,7 @@ GeoImage is an Android camera app that stamps every photo and video with where a
 - Flash off / on / auto (torch while recording video)
 - 4:3 or 16:9 frame, optional rule-of-thirds grid
 - Photos are saved upright whichever way you hold the phone
+- Exposure slider, self-timer (3 s or 10 s), volume buttons as the shutter, and a flash and vibration when a photo is taken
 
 **Location stamp**
 - Live preview of the stamp on the viewfinder, drawn by the same code that writes it into the file
@@ -18,6 +19,7 @@ GeoImage is an Android camera app that stamps every photo and video with where a
 - Three templates: **Classic** (map beside a details card), **Banner** (full-width strip) and **Minimal** (text only); every part can be switched on or off
 - Style: top or bottom of the frame, small / medium / large text, five text colours, four background strengths, and your own logo in the corner
 - Optional satellite map style when a satellite tile provider is configured
+- Optional extra line with altitude, GPS accuracy and compass direction (all off by default)
 - Burned into the saved photo, and into every video frame through a CameraX overlay effect
 
 **Metadata**
@@ -35,7 +37,7 @@ GeoImage is an Android camera app that stamps every photo and video with where a
 - Export as CSV (spreadsheets) or KML (Google Earth, Google My Maps)
 
 **Settings**
-- Date format, 12/24-hour clock, coordinate format, map style and zoom level
+- Date format, 12/24-hour clock, coordinate format, map style and zoom level, volume-button shutter
 
 ## Tech
 
@@ -103,6 +105,9 @@ app/src/main/java/io/github/kashish1809/geoimage/
 ```
 
 ## Known limits
+
+- Debug builds run much slower than release builds. To judge how smooth the app is, install a release build (`./gradlew installRelease`). Release builds are signed with the debug key so they install for testing; set up your own signing key before publishing anywhere.
+- The compass direction assumes the phone is held upright and uses magnetic north. Metal or magnets nearby can throw it off.
 
 - The video stamp relies on CameraX's overlay effect. If a phone doesn't support it, the video is still saved (with GPS in the file) but without the burned-in stamp, and the app says so.
 - Front-camera videos may show the stamp mirrored on some phones; this needs checking on a device.
