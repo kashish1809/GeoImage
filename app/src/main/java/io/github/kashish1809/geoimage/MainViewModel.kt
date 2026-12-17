@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.location.Location
 import android.net.Uri
+import android.os.SystemClock
 import androidx.camera.video.OutputOptions
 import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.AndroidViewModel
@@ -86,6 +87,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Where the current address was looked up. */
     private var addressFrom: Location? = null
+    private var lastLookupAt: Long? = null
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -132,6 +134,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         if (!AddressPolicy.needsLookup(moved)) return
         if (geocodeJob?.isActive == true) return
+        val now = SystemClock.elapsedRealtime()
+        if (!AddressPolicy.mayLookUp(now, lastLookupAt)) return
+        lastLookupAt = now
         geocodeJob = viewModelScope.launch {
             val address = resolver.resolve(loc.latitude, loc.longitude) ?: return@launch
             _address.value = address
