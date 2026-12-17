@@ -90,9 +90,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             while (true) {
+                // The stamp shows hours and minutes, so wake once a minute, right as it changes.
                 val now = System.currentTimeMillis()
                 _now.value = now
-                delay(1_000L - now % 1_000L)
+                delay(60_000L - now % 60_000L)
             }
         }
         viewModelScope.launch {
