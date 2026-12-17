@@ -197,5 +197,7 @@ How to use it:
   `scripts/create-signing-key.sh`, `docs/releases/v1.0.md` and `docs/images/`. README.md explains all of it.
 - The owner's version rule: v2.0 for major, v1.1 for minor, v1.0.1 for small updates. Raise `versionName`
   and `versionCode` together, and add `docs/releases/<version>.md`.
+- The repo is public now, so the sample stamp and tests use the Gateway of India. Please don't use the
+  owner's real places in code, tests, docs or pictures.
 - Only the owner creates the signing key and adds the secrets. Please never put a key or password in
   the repo. Release builds without the key still fall back to the debug key.
