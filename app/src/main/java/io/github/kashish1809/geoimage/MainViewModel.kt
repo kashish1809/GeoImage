@@ -517,7 +517,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             address = data.address,
             note = data.note,
         )
-        recordStore.add(record)
+        withContext(Dispatchers.IO) { recordStore.add(record) }
         return record
     }
 
