@@ -46,6 +46,12 @@ class MapThumbnailProvider(context: Context) {
         runCatching { build(source, latitude, longitude, zoom.coerceIn(3, 19), sizePx) }.getOrNull()
     }
 
+    /** Deletes tiles downloaded over a month ago, so travelling doesn't fill the cache. */
+    suspend fun removeOldTiles() = withContext(Dispatchers.IO) {
+        val oldest = System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000
+        cacheDir.listFiles()?.filter { it.lastModified() < oldest }?.forEach { it.delete() }
+    }
+
     private fun build(source: TileSource, lat: Double, lng: Double, zoom: Int, size: Int): Bitmap? {
         val tileSize = 256
         val n = 1 shl zoom

@@ -124,6 +124,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var mapShown: MapKey? = null
 
     init {
+        viewModelScope.launch { mapProvider.removeOldTiles() }
         viewModelScope.launch(Dispatchers.IO) {
             if (logoFile.exists()) _logo.value = BitmapFactory.decodeFile(logoFile.absolutePath)
         }
