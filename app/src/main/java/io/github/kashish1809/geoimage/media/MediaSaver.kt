@@ -49,11 +49,12 @@ object MediaSaver {
         displayName: String,
         geo: GeoTag?,
         timestamp: Long?,
+        jpegQuality: Int = 95,
         takenHere: Boolean = true,
     ): Uri = withContext(Dispatchers.IO) {
         val tmp = File(context.cacheDir, "pending_${System.nanoTime()}.jpg")
         try {
-            FileOutputStream(tmp).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            FileOutputStream(tmp).use { bitmap.compress(Bitmap.CompressFormat.JPEG, jpegQuality.coerceIn(50, 100), it) }
             writeExif(tmp, geo, timestamp, takenHere)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 insertWithMediaStore(context, tmp, folder, displayName, timestamp)

@@ -40,6 +40,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -69,20 +70,37 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
     val records by vm.records.collectAsStateWithLifecycle()
     val sorted = remember(records) { records.sortedByDescending { it.timestamp } }
     var stamping by remember { mutableStateOf(false) }
+    var stampDone by remember { mutableIntStateOf(0) }
+    var stampTotal by remember { mutableIntStateOf(0) }
 
-    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
         stamping = true
+        stampDone = 0
+        stampTotal = uris.size
         scope.launch {
-            val record = vm.stampExistingPhoto(uri)
+            var last: CaptureRecord? = null
+            var failed = 0
+            for (uri in uris) {
+                val record = vm.stampExistingPhoto(uri)
+                if (record != null) last = record else failed++
+                stampDone++
+            }
             stamping = false
-            if (record != null) {
-                if (record.latitude == null) {
-                    Toast.makeText(context, "This photo has no saved location, so the stamp has none", Toast.LENGTH_LONG).show()
+            when {
+                // One photo: open it, as before.
+                uris.size == 1 && last != null -> {
+                    if (last.latitude == null) {
+                        Toast.makeText(context, "This photo has no saved location, so the stamp has none", Toast.LENGTH_LONG).show()
+                    }
+                    onOpen(last)
                 }
-                onOpen(record)
-            } else {
-                Toast.makeText(context, "That photo could not be opened", Toast.LENGTH_SHORT).show()
+                last == null -> Toast.makeText(context, "Those photos could not be opened", Toast.LENGTH_SHORT).show()
+                else -> {
+                    val saved = uris.size - failed
+                    val note = if (failed > 0) ", $failed could not be opened" else ""
+                    Toast.makeText(context, "Stamped $saved photos$note", Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
@@ -107,7 +125,7 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
                 navigationIcon = { BackButton(onBack) },
                 actions = {
                     IconButton(onClick = { startStamping() }, enabled = !stamping) {
-                        Icon(Icons.Filled.AddPhotoAlternate, contentDescription = "Stamp a photo from your gallery")
+                        Icon(Icons.Filled.AddPhotoAlternate, contentDescription = "Stamp photos from your gallery")
                     }
                 },
             )
@@ -122,14 +140,17 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator()
-                    Text("Adding the stamp…", modifier = Modifier.padding(top = 12.dp))
+                    Text(
+                        if (stampTotal > 1) "Adding the stamp… ${minOf(stampDone + 1, stampTotal)} of $stampTotal" else "Adding the stamp…",
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
                 }
             }
             return@Scaffold
         }
         if (sorted.isEmpty()) {
             EmptyState(
-                "No photos yet. Take one, or tap the photo button above to stamp one from your gallery.",
+                "No photos yet. Take one, or tap the photo button above to stamp photos from your gallery.",
                 Modifier.padding(padding),
             )
         } else {

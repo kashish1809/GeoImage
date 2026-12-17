@@ -39,6 +39,13 @@ enum class TimerOption(val seconds: Int) {
     fun next(): TimerOption = entries[(ordinal + 1) % entries.size]
 }
 
+/** JPEG quality for saved photos. */
+enum class PhotoQuality(val label: String, val jpegQuality: Int) {
+    HIGH("High (largest files)", 95),
+    STANDARD("Standard", 88),
+    SMALL("Smaller files", 75),
+}
+
 enum class MapType(val label: String) {
     STANDARD("Standard"),
     SATELLITE("Satellite"),
@@ -80,6 +87,9 @@ data class AppSettings(
     val showAltitude: Boolean = false,
     val showAccuracy: Boolean = false,
     val showHeading: Boolean = false,
+    val shutterSound: Boolean = true,
+    val showLevel: Boolean = false,
+    val photoQuality: PhotoQuality = PhotoQuality.HIGH,
 ) {
     fun toStampOptions() = StampOptions(
         template = template,
@@ -151,6 +161,9 @@ class SettingsRepository(context: Context) {
             showAltitude = prefs.getBoolean("showAltitude", d.showAltitude),
             showAccuracy = prefs.getBoolean("showAccuracy", d.showAccuracy),
             showHeading = prefs.getBoolean("showHeading", d.showHeading),
+            shutterSound = prefs.getBoolean("shutterSound", d.shutterSound),
+            showLevel = prefs.getBoolean("showLevel", d.showLevel),
+            photoQuality = enumOr(prefs.getString("photoQuality", null), d.photoQuality),
         )
     }
 
@@ -191,6 +204,9 @@ class SettingsRepository(context: Context) {
             .putBoolean("showAltitude", s.showAltitude)
             .putBoolean("showAccuracy", s.showAccuracy)
             .putBoolean("showHeading", s.showHeading)
+            .putBoolean("shutterSound", s.shutterSound)
+            .putBoolean("showLevel", s.showLevel)
+            .putString("photoQuality", s.photoQuality.name)
             .apply()
     }
 
