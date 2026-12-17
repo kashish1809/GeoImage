@@ -60,6 +60,37 @@ enum class MapSource(val label: String) {
     GOOGLE("Google Maps (needs your own API key)"),
 }
 
+/** The app's font. These come with every Android phone, so nothing is downloaded. */
+enum class AppFont(val label: String) {
+    SYSTEM("Phone default"),
+    SANS("Clean (sans serif)"),
+    SERIF("Classic (serif)"),
+    MONO("Typewriter (monospace)"),
+    HANDWRITTEN("Handwritten"),
+}
+
+/** The app's main colour. Classic is black and white, with red for options that are on. */
+enum class AppPalette(val label: String, val accent: Long) {
+    CLASSIC("Classic", 0xFFFFFFFF),
+    RED("Red", 0xFFE53935),
+    ORANGE("Orange", 0xFFFB8C00),
+    YELLOW("Yellow", 0xFFFFC107),
+    GREEN("Green", 0xFF43A047),
+    TEAL("Teal", 0xFF00ACC1),
+    BLUE("Blue", 0xFF1E88E5),
+    PURPLE("Purple", 0xFF8E24AA),
+    PINK("Pink", 0xFFD81B60),
+    CUSTOM("Custom", 0xFFFFFFFF),
+}
+
+/** The colour behind the app's screens. The camera's viewfinder stays black. */
+enum class AppBackground(val label: String, val argb: Long) {
+    BLACK("Black", 0xFF000000),
+    CHARCOAL("Charcoal", 0xFF1C1C1E),
+    NAVY("Midnight blue", 0xFF0D1B2A),
+    FOREST("Deep green", 0xFF0F1F17),
+}
+
 enum class MapType(val label: String) {
     STANDARD("Standard"),
     SATELLITE("Satellite"),
@@ -110,6 +141,11 @@ data class AppSettings(
     /** The label on the Reporting design. */
     val reportLabel: String = "Check In",
     val reportColor: ReportColor = ReportColor.GREEN,
+    val appFont: AppFont = AppFont.SYSTEM,
+    val appPalette: AppPalette = AppPalette.CLASSIC,
+    /** Hue, 0 to 360, for the Custom palette. */
+    val customHue: Float = 200f,
+    val appBackground: AppBackground = AppBackground.BLACK,
     val mapSource: MapSource = MapSource.OPEN_STREET_MAP,
     /** Kept in its own file, which is left out of backups. */
     val googleApiKey: String = "",
@@ -209,6 +245,10 @@ class SettingsRepository(context: Context) {
             shareAfterCapture = prefs.getBoolean("shareAfterCapture", d.shareAfterCapture),
             reportLabel = prefs.getString("reportLabel", d.reportLabel) ?: d.reportLabel,
             reportColor = enumOr(prefs.getString("reportColor", null), d.reportColor),
+            appFont = enumOr(prefs.getString("appFont", null), d.appFont),
+            appPalette = enumOr(prefs.getString("appPalette", null), d.appPalette),
+            customHue = prefs.getFloat("customHue", d.customHue),
+            appBackground = enumOr(prefs.getString("appBackground", null), d.appBackground),
             mapSource = enumOr(prefs.getString("mapSource", null), d.mapSource),
             googleApiKey = keys.getString("googleApiKey", "") ?: "",
         )
@@ -258,6 +298,10 @@ class SettingsRepository(context: Context) {
             .putBoolean("shareAfterCapture", s.shareAfterCapture)
             .putString("reportLabel", s.reportLabel)
             .putString("reportColor", s.reportColor.name)
+            .putString("appFont", s.appFont.name)
+            .putString("appPalette", s.appPalette.name)
+            .putFloat("customHue", s.customHue)
+            .putString("appBackground", s.appBackground.name)
             .putString("mapSource", s.mapSource.name)
             .apply()
         if (keys.getString("googleApiKey", "") != s.googleApiKey) {
