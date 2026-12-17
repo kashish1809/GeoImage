@@ -337,13 +337,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return withTimeoutOrNull(ADDRESS_WAIT_MS) { lookup.await() }
     }
 
-    /** Stamps and saves a photo taken just now, and logs it. */
+    /**
+     * Stamps and saves a photo taken just now, and logs it. Saving carries on if the caller goes
+     * away, so opening another screen right after the shutter doesn't lose the photo.
+     */
     suspend fun savePhoto(raw: Bitmap): CaptureRecord {
         val s = settings.value
         val now = System.currentTimeMillis()
         val loc = _location.value
-        val address = if (s.manualEnabled) null else addressFor(loc)
-        return writePhoto(raw, s, loc, address, now)
+        return viewModelScope.async {
+            val address = if (s.manualEnabled) null else addressFor(loc)
+            writePhoto(raw, s, loc, address, now)
+        }.await()
     }
 
     private suspend fun writePhoto(
