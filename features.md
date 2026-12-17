@@ -39,7 +39,7 @@ Every feature that is in the code today, grouped by where you find it in the app
 | Live stamp preview | Shown on the viewfinder, drawn by the same code that writes it into the file |
 | Map thumbnail | OpenStreetMap tiles around your position, in grey, with a red pin and map credit; tiles are cached for 7 days |
 | ⚠️ Google Maps option | Settings → Map and address: pick OpenStreetMap (free, the default) or Google Maps. Google needs your own API key, pasted in Settings and checked with Google when you save it. With Google, the map comes from the Maps Static API with Google's red pin and the address from the Geocoding API (falling back to the phone's lookup if Google can't answer). The key stays on the phone and is left out of backups |
-| Satellite map | Optional "Satellite" style in Settings. Works with Google Maps, or with OpenStreetMap once a satellite map provider is set in `gradle.properties` |
+| ⚠️ Map type | Settings → Map → Map type opens a picker with a small preview of each: Road (grey street map), Satellite, Terrain (OpenTopoMap contours and hills) and Hybrid (satellite with roads and names). Road and Terrain always work. Satellite works with Google Maps, or with OpenStreetMap once a satellite provider is set in `gradle.properties`. Hybrid needs Google Maps and your key. Types that can't be used say why |
 | Help page | Settings → Help and guides, or "How do I get a key?" under the key field. Step-by-step guide to making a Google Maps key, using it in the app, and fixing common key errors, with a button that opens Google Cloud Console in the browser |
 | Place name | City, state and country from the phone's geocoder, or from Google when Google Maps is picked |
 | Country flag | Flag emoji after the country name, e.g. `India 🇮🇳` (on by default) |
@@ -48,7 +48,10 @@ Every feature that is in the code today, grouped by where you find it in the app
 | Coordinates | Latitude and longitude, decimal (`12.91524°`) or degrees/minutes/seconds (`12°54'54.9"N`) |
 | Date and time | Day name, date, time and GMT offset, e.g. `Thursday, 17/12/2026 03:19 PM GMT +05:30` |
 | Note | Your own text line, set from the note button in the top bar (up to 120 characters) |
-| GeoImage tag | Small app label above the stamp |
+| GeoImage tag | Small app label above the stamp, with the GeoImage camera-and-pin mark beside the name (the Banner design shows the mark too) |
+| ⚠️ Custom fields | Up to 5 lines of your own, such as `Project: Ring road` or `Employee ID: 4471`. Settings → Stamp → Custom fields. Each has a label (with quick picks: Project, Site, Employee ID, Client, Job no.), a value of up to 60 characters and its own on/off switch. Leave the label empty to show the value alone |
+| ⚠️ Weather | Off by default; turn on in Settings → Stamp → Weather. Adds a line like `28°C Partly cloudy • Wind 13 km/h • Humidity 61%` from Open-Meteo (free, no key, for non-commercial use). Units: Celsius with km/h or Fahrenheit with mph. Refreshed every 15 minutes or after moving 2 km, only while the app is open. Weather older than 2 hours or more than 10 km away is left off the stamp. The line is fixed at the moment you press the shutter |
+| ⚠️ Stamp width | In landscape the stamp is no wider than 1.1× the photo's short side and sits at the left, so it no longer runs under the camera buttons. Portrait photos are unchanged |
 | Waiting state | Shows "Waiting for GPS…" until the first location fix |
 | Location problems | A message on the viewfinder says when location is off, not allowed, only approximate or weak, with a button to fix it |
 | Updates | Time updates every minute; the address is looked up again after you move about 30 m, and removed if it can't be found after 200 m |
@@ -85,7 +88,7 @@ Set from the Design button, and used for the preview, photos and videos alike.
 | Text size | Small, Medium or Large |
 | Text colour | White on black, or black on white |
 | Background | None, Light, Medium or Dark panel behind the text (text gets a shadow when the panel is faint) |
-| Logo | Pick any picture from your phone to show in the corner of the stamp; switch it off, change it or remove it later. Stored inside the app at up to 512 px |
+| ⚠️ Your sign | Any picture from your phone, such as a road sign or company logo, shown in the stamp. Settings → Stamp → Your sign: choose, change or remove it, switch it on or off, pick Small, Medium or Large, and place it top right or bottom right of the card. Stored inside the app at up to 512 px |
 
 ## Saving and metadata
 
@@ -143,23 +146,32 @@ Set from the Design button, and used for the preview, photos and videos alike.
 | Capture log | Every capture with type, place, date and time, coordinates and address |
 | Export CSV | Spreadsheet of all captures, shared through the share sheet |
 | Export KML | Map file of all captures with a location, for Google Earth or Google My Maps |
+| ⚠️ Captures map | Map button at the top of Reports. Shows a pin for every capture with a place on a map you can pan and pinch-zoom; it zooms to fit all pins. Tap a pin to open that capture. Pins use the app's highlight colour and the map darkens with dark themes. OpenStreetMap tiles, cached in the app, no key needed |
 
 ## Settings
 
-| Setting | Options |
+Settings is grouped into cards, one line per setting. Choices open a short list instead of
+filling the page, and Your sign, Custom fields, Theme and the Google key have pages of their own.
+
+| Group | Settings |
 |---|---|
-| ⚠️ Theme: font | Phone default, Clean (sans serif), Classic (serif), Typewriter (monospace) or Handwritten. Each name shows in its own font |
-| ⚠️ Theme: colour | Classic (black and white with red), Red, Orange, Yellow, Green, Teal, Blue, Purple, Pink, or Custom with a colour slider. Colours buttons, headings, sliders and options that are on |
-| ⚠️ Theme: background | Black, Charcoal, Midnight blue or Deep green for the app's screens. The camera screen stays black |
-| Date format | 31/12/2026, 12/31/2026 or 2026-12-31 |
-| Clock | 12-hour or 24-hour |
-| Coordinates | Decimal or degrees/minutes/seconds |
-| Map style | Standard or Satellite (Satellite needs a provider, see Configuration) |
-| Map zoom | Levels 12 (town) to 19 (building) |
-| Keep unstamped copy | On or off |
-| About | App version and map data credit |
+| Stamp | Your sign (with an on/off switch), Custom fields, Weather and its units, date format (31/12/2026, 12/31/2026 or 2026-12-31), 24-hour clock, coordinates (decimal or degrees/minutes/seconds) |
+| Map | Provider (OpenStreetMap or Google Maps), Google key, Map type with previews, zoom from 12 (town) to 19 (building) |
+| Camera | Volume buttons take the picture, shutter sound, level line |
+| Saving | Photo quality, video quality, keep an unstamped copy |
+| Look | ⚠️ Theme: font (Phone default, Clean, Classic, Typewriter or Handwritten), colour (Classic black and white with red, eight colours, or Custom), and background (Black, Charcoal, Midnight blue or Deep green) |
+| Updates | ⚠️ Check for updates automatically (once a day, on by default) and a Check now button. See Updates below |
+| Help and about | Help and guides, app version, map and weather credits |
 
 All settings are remembered between launches.
+
+## Updates
+
+| Feature | Details |
+|---|---|
+| ⚠️ Update check | Looks at the newest GitHub release of GeoImage (not drafts or pre-releases) once a day, a few seconds after the app opens, and when you tap Check now. If it's newer than the installed version, a dialog shows its notes with Download, Skip this version and Later. Download opens the release's APK, or the release page if it has none, in the browser; Android then installs it |
+| Release repo | Set by `geoimage.updateRepo` in `gradle.properties` (default `kashish1809/GeoImage`). The check reads GitHub's public API, so releases must be in a public repo |
+| Signing | An update only installs over the app if both were signed with the same key, so releases need one fixed signing key |
 
 ## Permissions
 
@@ -168,7 +180,7 @@ All settings are remembered between launches.
 | Camera | Taking photos and videos (required) |
 | Location | Address, map, coordinates and GPS metadata |
 | Microphone | Sound in videos (optional; videos record silently without it) |
-| Internet | Map tiles and address lookup |
+| Internet | Map tiles, address lookup, weather and update checks |
 | Media location (Android 10+) | Reading the GPS saved in photos you pick to stamp (asked only when you use that button) |
 | Storage (Android 9 and older only) | Saving to the public Pictures and Movies folders |
 
@@ -179,7 +191,9 @@ If camera access is refused, the app shows a screen explaining why it's needed, 
 | Item | Details |
 |---|---|
 | Map tile source | Set `geoimage.tileUrl` and `geoimage.tileAttribution` in `gradle.properties` to use another map provider (needed for heavy or published use, per OpenStreetMap's tile policy) |
-| Satellite tile source | Set `geoimage.satelliteTileUrl` and `geoimage.satelliteAttribution` in `gradle.properties` to turn on the Satellite map style. Use a provider whose terms you accept |
+| Satellite tile source | Set `geoimage.satelliteTileUrl` and `geoimage.satelliteAttribution` in `gradle.properties` to turn on the Satellite map type with OpenStreetMap. Use a provider whose terms you accept |
+| Terrain tile source | `geoimage.terrainTileUrl` and `geoimage.terrainAttribution` (default OpenTopoMap) |
+| Update repo | `geoimage.updateRepo`, the GitHub repo whose releases the app checks |
 | No paid API keys | Addresses come from the phone's built-in geocoder, maps from OpenStreetMap |
 
 ## Speed and battery
@@ -203,10 +217,11 @@ Everything from the reference screenshot is now in the code. Still open:
 ## Tests and builds
 
 Unit tests (JUnit, in `app/src/test`) cover the plus code encoder, coordinate formatting, the
-stamp's title and extra line, compass and level angle maths, address and GPS rules, the map key,
-picked-photo metadata and the time zone in KML exports. Run them with
+stamp's title and extra line, compass and level angle maths, address and GPS rules, the map key and
+map types, picked-photo metadata, the time zone in KML exports, custom fields, weather wording and
+refresh rules, and version comparison and release parsing for updates. Run them with
 `./gradlew testDebugUnitTest`.
 
 GitHub Actions (`.github/workflows/android.yml`) runs the tests, builds a debug APK and a
 release build on every push to `main` or `fixes`. The debug APK is attached to each run as
-`geoimage-debug-apk`. The build passes as of Dec 17, 2026.
+`geoimage-debug-apk`. The build passes as of Dec 17, 2026 (commit 75832c9 and later).
