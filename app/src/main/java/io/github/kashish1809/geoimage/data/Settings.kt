@@ -75,6 +75,7 @@ data class AppSettings(
     val useLogo: Boolean = false,
     val mapType: MapType = MapType.STANDARD,
     val timer: TimerOption = TimerOption.OFF,
+    val volumeShutter: Boolean = true,
 ) {
     fun toStampOptions() = StampOptions(
         template = template,
@@ -141,6 +142,7 @@ class SettingsRepository(context: Context) {
             useLogo = prefs.getBoolean("useLogo", d.useLogo),
             mapType = enumOr(prefs.getString("mapType", null), d.mapType),
             timer = enumOr(prefs.getString("timer", null), d.timer),
+            volumeShutter = prefs.getBoolean("volumeShutter", d.volumeShutter),
         )
     }
 
@@ -177,6 +179,7 @@ class SettingsRepository(context: Context) {
             .putBoolean("useLogo", s.useLogo)
             .putString("mapType", s.mapType.name)
             .putString("timer", s.timer.name)
+            .putBoolean("volumeShutter", s.volumeShutter)
             .apply()
     }
 

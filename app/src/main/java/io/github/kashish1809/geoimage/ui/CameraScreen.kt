@@ -2,6 +2,8 @@ package io.github.kashish1809.geoimage.ui
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Context
+import android.content.ContextWrapper
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
@@ -66,6 +68,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -85,6 +88,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import io.github.kashish1809.geoimage.MainActivity
 import io.github.kashish1809.geoimage.MainViewModel
 import io.github.kashish1809.geoimage.camera.CameraController
 import io.github.kashish1809.geoimage.data.AspectOption
@@ -294,6 +298,21 @@ fun CameraScreen(
                 if (!started) Toast.makeText(context, "Camera is not ready yet", Toast.LENGTH_SHORT).show()
             }
         }
+    }
+
+    // Volume buttons act as the shutter while this screen is showing.
+    val volumeAction = rememberUpdatedState {
+        if (settings.volumeShutter && dialog == null) {
+            onShutter()
+            true
+        } else {
+            false
+        }
+    }
+    DisposableEffect(context) {
+        val activity = context.findActivity() as? MainActivity
+        activity?.volumeKeyHandler = { volumeAction.value() }
+        onDispose { activity?.volumeKeyHandler = null }
     }
 
     Column(
@@ -654,4 +673,13 @@ private fun ShutterButton(mode: CaptureMode, recording: Boolean, onClick: () -> 
             .background(if (mode == CaptureMode.VIDEO) RecordRed else Amber)
             .clickable(onClick = onClick),
     )
+}
+
+private fun Context.findActivity(): android.app.Activity? {
+    var c: Context? = this
+    while (c is ContextWrapper) {
+        if (c is android.app.Activity) return c
+        c = c.baseContext
+    }
+    return null
 }
