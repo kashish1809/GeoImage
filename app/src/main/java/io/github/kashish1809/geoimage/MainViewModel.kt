@@ -59,6 +59,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -498,7 +499,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         try {
             uris.forEachIndexed { done, uri ->
                 _stampProgress.value = StampProgress(done, uris.size)
-                val record = stampExistingPhoto(uri)
+                // One photo that can't be saved or is too large must not stop the others.
+                val record = try {
+                    stampExistingPhoto(uri)
+                } catch (e: IOException) {
+                    null
+                } catch (e: IllegalStateException) {
+                    null
+                } catch (e: OutOfMemoryError) {
+                    null
+                }
                 if (record != null) last = record else failed++
             }
         } finally {
