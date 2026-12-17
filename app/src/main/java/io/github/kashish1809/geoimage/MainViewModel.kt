@@ -93,6 +93,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val mapAttempt = MutableStateFlow(0)
     private var mapRetryJob: Job? = null
 
+    /** What the current map shows. */
+    private var mapShown: MapKey? = null
+
     init {
         viewModelScope.launch(Dispatchers.IO) {
             if (logoFile.exists()) _logo.value = BitmapFactory.decodeFile(logoFile.absolutePath)
@@ -108,10 +111,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             combine(settings, _location, mapAttempt) { s, loc, attempt -> mapKey(s, loc) to attempt }
                 .distinctUntilChanged()
                 .collect { (key, _) ->
-                    // Null when the tiles can't be loaded. The stamp then shows a placeholder, not the last place's map.
+                    // A slow download must not leave the last place's map next to the new coordinates.
+                    if (key == null || mapShown?.isFarFrom(key) == true) _mapBitmap.value = null
+                    // Null when the tiles can't be loaded. The stamp then shows a placeholder.
                     _mapBitmap.value = key?.let {
                         mapProvider.thumbnail(it.latitude, it.longitude, it.zoom, useSatellite = it.satellite)
                     }
+                    mapShown = key.takeIf { _mapBitmap.value != null }
                     if (key != null && _mapBitmap.value == null) retryMapLater()
                 }
         }
