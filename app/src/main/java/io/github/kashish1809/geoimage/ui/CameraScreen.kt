@@ -56,6 +56,8 @@ import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -91,6 +93,7 @@ import coil.compose.AsyncImage
 import io.github.kashish1809.geoimage.MainActivity
 import io.github.kashish1809.geoimage.MainViewModel
 import io.github.kashish1809.geoimage.camera.CameraController
+import io.github.kashish1809.geoimage.camera.ExposureRange
 import io.github.kashish1809.geoimage.data.AspectOption
 import io.github.kashish1809.geoimage.data.FlashOption
 import io.github.kashish1809.geoimage.data.TimerOption
@@ -148,6 +151,9 @@ fun CameraScreen(
     var mode by rememberSaveable { mutableStateOf(CaptureMode.PHOTO) }
     var lensFacing by rememberSaveable { mutableIntStateOf(CameraSelector.LENS_FACING_BACK) }
     var zoom by remember { mutableFloatStateOf(1f) }
+    var exposureRange by remember { mutableStateOf<ExposureRange?>(null) }
+    var exposureIndex by remember { mutableIntStateOf(0) }
+    var showExposure by remember { mutableStateOf(false) }
     var minZoom by remember { mutableFloatStateOf(1f) }
     var maxZoom by remember { mutableFloatStateOf(1f) }
     DisposableEffect(controller) {
@@ -171,6 +177,8 @@ fun CameraScreen(
         try {
             controller.bind(lifecycleOwner, previewView, lensFacing, settings.aspectRatio, videoMode, settings.flashMode)
             zoom = 1f
+            exposureRange = controller.exposureRange()
+            exposureIndex = 0
         } catch (e: Exception) {
             Toast.makeText(context, "Camera could not start: ${e.message}", Toast.LENGTH_LONG).show()
         }
@@ -411,6 +419,39 @@ fun CameraScreen(
                         )
                     }
                 }
+                val range = exposureRange
+                if (showExposure && range != null && range.max > range.min) {
+                    Column(
+                        modifier = Modifier
+                            .align(if (stampAtTop) Alignment.BottomCenter else Alignment.TopCenter)
+                            .padding(horizontal = 24.dp, vertical = if (recording) 52.dp else 12.dp)
+                            .background(Color(0x99000000), RoundedCornerShape(16.dp))
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            evLabel(exposureIndex * range.stepEv),
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            modifier = Modifier.clickable {
+                                exposureIndex = 0
+                                controller.setExposure(0)
+                            },
+                        )
+                        Slider(
+                            value = exposureIndex.toFloat(),
+                            onValueChange = { v ->
+                                val next = kotlin.math.round(v).toInt()
+                                if (next != exposureIndex) {
+                                    exposureIndex = next
+                                    controller.setExposure(next)
+                                }
+                            },
+                            valueRange = range.min.toFloat()..range.max.toFloat(),
+                            colors = SliderDefaults.colors(thumbColor = Amber, activeTrackColor = Amber),
+                        )
+                    }
+                }
                 if (captureFlash.value > 0f) {
                     Box(
                         Modifier
@@ -461,6 +502,24 @@ fun CameraScreen(
                         if (selected) zoomLabel(zoom) else zoomLabel(level),
                         color = if (selected) Color.Black else Color.White,
                         fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            if (exposureRange != null) {
+                Box(
+                    modifier = Modifier
+                        .padding(start = 14.dp)
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(if (showExposure || exposureIndex != 0) Color.White else Color(0x33FFFFFF))
+                        .clickable { showExposure = !showExposure },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "±",
+                        color = if (showExposure || exposureIndex != 0) Color.Black else Color.White,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -683,3 +742,7 @@ private fun Context.findActivity(): android.app.Activity? {
     }
     return null
 }
+
+/** "0 EV", or "+0.7 EV · tap to reset" once exposure has been changed. */
+private fun evLabel(ev: Float): String =
+    if (kotlin.math.abs(ev) < 0.05f) "0 EV" else String.format(Locale.US, "%+.1f EV · tap to reset", ev)

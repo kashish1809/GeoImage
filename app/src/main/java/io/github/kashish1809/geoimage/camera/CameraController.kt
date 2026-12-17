@@ -280,6 +280,20 @@ class CameraController(private val context: Context) {
         return clamped
     }
 
+    /** The exposure steps this camera allows, or null when it has no exposure control. */
+    fun exposureRange(): ExposureRange? {
+        val state = camera?.cameraInfo?.exposureState ?: return null
+        if (!state.isExposureCompensationSupported) return null
+        val range = state.exposureCompensationRange
+        return ExposureRange(range.lower, range.upper, state.exposureCompensationStep.toFloat())
+    }
+
+    /** Sets exposure compensation in camera steps (see [ExposureRange.stepEv]). */
+    fun setExposure(index: Int) {
+        val range = exposureRange() ?: return
+        camera?.cameraControl?.setExposureCompensationIndex(index.coerceIn(range.min, range.max))
+    }
+
     fun maxZoom(): Float = camera?.cameraInfo?.zoomState?.value?.maxZoomRatio ?: 1f
 
     fun minZoom(): Float = camera?.cameraInfo?.zoomState?.value?.minZoomRatio ?: 1f
@@ -312,3 +326,6 @@ class CameraController(private val context: Context) {
         const val TAG = "GeoImageCamera"
     }
 }
+
+/** Exposure compensation limits in camera steps; one step is [stepEv] EV. */
+data class ExposureRange(val min: Int, val max: Int, val stepEv: Float)
