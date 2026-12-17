@@ -2,6 +2,7 @@ package io.github.kashish1809.geoimage.ui
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.OrientationEventListener
@@ -13,6 +14,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -67,12 +70,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -109,6 +114,7 @@ fun CameraScreen(
     onOpenSettings: () -> Unit,
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
 
@@ -153,6 +159,7 @@ fun CameraScreen(
     var busy by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<CameraDialog?>(null) }
     var countdown by remember { mutableIntStateOf(0) }
+    val captureFlash = remember { Animatable(0f) }
     var countdownJob by remember { mutableStateOf<Job?>(null) }
     val videoMode = mode == CaptureMode.VIDEO
 
@@ -194,6 +201,11 @@ fun CameraScreen(
         if (busy) return
         busy = true
         val share = mode == CaptureMode.SHARE_PHOTO
+        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        scope.launch {
+            captureFlash.snapTo(0.8f)
+            captureFlash.animateTo(0f, tween(durationMillis = 220))
+        }
         scope.launch {
             try {
                 val photo = controller.takePhoto()
@@ -379,6 +391,14 @@ fun CameraScreen(
                             color = Color.White,
                         )
                     }
+                }
+                if (captureFlash.value > 0f) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .alpha(captureFlash.value)
+                            .background(Color.White)
+                    )
                 }
                 if (countdown > 0) {
                     Text(
