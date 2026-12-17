@@ -7,6 +7,7 @@ import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
 import java.io.InputStream
 import java.util.Calendar
+import java.util.SimpleTimeZone
 import java.util.TimeZone
 
 /** What a picked photo's EXIF says about where and when it was taken. */
@@ -76,7 +77,7 @@ object PhotoMetadataReader {
         val parts = match.groupValues.drop(1).map { it.toInt() }
         if (parts[0] == 0 || parts[1] !in 1..12 || parts[2] !in 1..31) return null
         val zone = if (offsetMinutes != null) {
-            TimeZone.getTimeZone("UTC").apply { rawOffset = offsetMinutes * 60_000 }
+            SimpleTimeZone(offsetMinutes * 60_000, "photo")
         } else {
             TimeZone.getDefault()
         }

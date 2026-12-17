@@ -8,6 +8,7 @@ import io.github.kashish1809.geoimage.location.ResolvedAddress
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.SimpleTimeZone
 import java.util.TimeZone
 import kotlin.math.abs
 
@@ -92,7 +93,7 @@ object StampFormatter {
         val time = if (s.use24Hour) "HH:mm" else "hh:mm a"
         val formatter = SimpleDateFormat("EEEE, ${s.dateFormat.pattern} $time", Locale.getDefault())
         if (offsetMinutes == null) return "${formatter.format(Date(now))} ${gmtOffset(now)}"
-        formatter.timeZone = TimeZone.getTimeZone("UTC").apply { rawOffset = offsetMinutes * 60_000 }
+        formatter.timeZone = SimpleTimeZone(offsetMinutes * 60_000, "photo")
         return "${formatter.format(Date(now))} GMT ${formatOffset(offsetMinutes)}"
     }
 
