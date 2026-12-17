@@ -72,7 +72,7 @@ data class AppSettings(
     val showCoordinates: Boolean = true,
     val showDateTime: Boolean = true,
     val showNote: Boolean = true,
-    val showFlag: Boolean = false,
+    val showFlag: Boolean = true,
     val showBrand: Boolean = true,
     val note: String = "Captured by GeoImage",
     val folderName: String = "GeoImage",
@@ -165,7 +165,8 @@ class SettingsRepository(context: Context) {
             showCoordinates = prefs.getBoolean("showCoordinates", d.showCoordinates),
             showDateTime = prefs.getBoolean("showDateTime", d.showDateTime),
             showNote = prefs.getBoolean("showNote", d.showNote),
-            showFlag = prefs.getBoolean("showFlag", d.showFlag),
+            // A new name, so phones that saved "off" under the old default show the flag too.
+            showFlag = prefs.getBoolean("showCountryFlag", d.showFlag),
             showBrand = prefs.getBoolean("showBrand", d.showBrand),
             note = prefs.getString("note", d.note) ?: d.note,
             folderName = prefs.getString("folderName", d.folderName) ?: d.folderName,
@@ -211,7 +212,7 @@ class SettingsRepository(context: Context) {
             .putBoolean("showCoordinates", s.showCoordinates)
             .putBoolean("showDateTime", s.showDateTime)
             .putBoolean("showNote", s.showNote)
-            .putBoolean("showFlag", s.showFlag)
+            .putBoolean("showCountryFlag", s.showFlag)
             .putBoolean("showBrand", s.showBrand)
             .putString("note", s.note)
             .putString("folderName", s.folderName)
