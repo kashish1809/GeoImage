@@ -602,7 +602,7 @@ fun CameraScreen(
         )
         CameraDialog.ADDRESS -> EditAddressDialog(
             settings = settings,
-            current = vm.stampData.value,
+            location = vm.location.value,
             currentAddress = vm.currentAddress(),
             onDismiss = { dialog = null },
             onSave = { transform -> vm.updateSettings(transform); dialog = null },

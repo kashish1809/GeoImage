@@ -1,6 +1,7 @@
 package io.github.kashish1809.geoimage.ui
 
 import android.graphics.Bitmap
+import android.location.Location
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -78,7 +79,7 @@ fun NoteDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit)
 @Composable
 fun EditAddressDialog(
     settings: AppSettings,
-    current: StampData,
+    location: Location?,
     currentAddress: ResolvedAddress?,
     onDismiss: () -> Unit,
     onSave: ((AppSettings) -> AppSettings) -> Unit,
@@ -111,11 +112,13 @@ fun EditAddressDialog(
                     color = Muted,
                 )
                 Spacer(Modifier.height(8.dp))
-                TextButton(onClick = {
-                    title = currentAddress?.title ?: current.title
-                    address = currentAddress?.fullAddress ?: current.address
-                    current.latitude?.let { lat = String.format(Locale.US, "%.6f", it) }
-                    current.longitude?.let { lng = String.format(Locale.US, "%.6f", it) }
+                TextButton(enabled = location != null, onClick = {
+                    title = currentAddress?.title.orEmpty()
+                    address = currentAddress?.fullAddress.orEmpty()
+                    location?.let {
+                        lat = String.format(Locale.US, "%.6f", it.latitude)
+                        lng = String.format(Locale.US, "%.6f", it.longitude)
+                    }
                 }) { Text("Fill from current location") }
                 OutlinedTextField(
                     value = title, onValueChange = { title = it }, enabled = enabled,
