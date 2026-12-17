@@ -108,6 +108,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------------ location
 
+    /** Pauses GPS while the app is in the background, to save battery. */
+    fun stopLocationUpdates() {
+        locationJob?.cancel()
+        locationJob = null
+    }
+
     fun startLocationUpdates() {
         if (locationJob?.isActive == true) return
         locationJob = viewModelScope.launch {
