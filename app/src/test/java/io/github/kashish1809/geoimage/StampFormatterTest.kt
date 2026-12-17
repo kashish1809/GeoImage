@@ -33,6 +33,14 @@ class StampFormatterTest {
     }
 
     @Test
+    fun theLogOnlyGetsRealPlaceNames() {
+        assertEquals("", StampFormatter.placeName(AppSettings(), address = null))
+        assertEquals(mumbai.title, StampFormatter.placeName(AppSettings(), mumbai))
+        val typed = AppSettings(manualEnabled = true, manualTitle = "Site office")
+        assertEquals("Site office", StampFormatter.placeName(typed, mumbai))
+    }
+
+    @Test
     fun secondsThatRoundUpCarryIntoTheMinute() {
         assertEquals(
             "12°55'00.0\"N  74°50'00.0\"E",
