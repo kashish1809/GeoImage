@@ -675,7 +675,7 @@ fun CameraScreen(
             BottomAction("Storage", Modifier.weight(1f), enabled = !recording, onClick = { dialog = CameraDialog.STORAGE }) {
                 Icon(Icons.Outlined.Folder, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
             }
-            BottomAction("Template", Modifier.weight(1f), enabled = !recording, onClick = { dialog = CameraDialog.TEMPLATE }) {
+            BottomAction("Design", Modifier.weight(1f), enabled = !recording, onClick = { dialog = CameraDialog.TEMPLATE }) {
                 Icon(Icons.Outlined.Dashboard, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
             }
         }

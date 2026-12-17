@@ -228,7 +228,7 @@ fun TemplateDialog(
     val activeLogo = logo.takeIf { settings.useLogo }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Stamp template") },
+        title = { Text("Stamp design") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 StampTemplate.entries.forEach { template ->

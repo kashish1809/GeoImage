@@ -60,21 +60,21 @@ Every feature that is in the code today, grouped by where you find it in the app
 | GPS accuracy | How sure the fix is, e.g. `Accuracy ±5 m` |
 | ⚠️ Compass direction | Where the back camera points, e.g. `Facing 245° SW`, from magnetic north with the phone held upright. Also saved in the photo's EXIF (GPSImgDirection). The compass only runs while this is on and the app is open |
 
-Turn them on in Template. They're left out when a manual location is used.
+Turn them on in Design. They're left out when a manual location is used.
 
-### Templates
+### Designs
 
-| Template | Layout |
+| Design | Layout |
 |---|---|
 | Classic | Map thumbnail on the left, details card on the right (like the reference screenshot) |
 | Banner | Full-width strip along the bottom, with an optional small map |
 | Minimal | Text only with a shadow, bottom right, no background |
 
-Each part can be switched on or off: map, address, plus code, coordinates, date and time, note, flag and the GeoImage tag. The template screen shows a live preview of each layout.
+Each part can be switched on or off: map, address, plus code, coordinates, date and time, note, flag and the GeoImage tag. The Design screen shows a live preview of each layout.
 
 ### Stamp style
 
-Set from the Template button, and used for the preview, photos and videos alike.
+Set from the Design button, and used for the preview, photos and videos alike.
 
 | Option | Choices |
 |---|---|
@@ -117,7 +117,7 @@ Set from the Template button, and used for the preview, photos and videos alike.
 | Address | Type your own place name, address, latitude and longitude to use instead of GPS. "Fill from current location" copies the live values in. Leaving latitude and longitude empty keeps GPS coordinates. Checks the numbers are valid |
 | Shutter | Takes a photo, or starts/stops a video recording |
 | Storage | Change the save folder name and turn the unstamped copy on or off |
-| Template | Pick a layout and which parts of the stamp to show |
+| Design | Pick a stamp design and which parts of the stamp to show (this button was called Template before) |
 
 ## Gallery and viewer
 
