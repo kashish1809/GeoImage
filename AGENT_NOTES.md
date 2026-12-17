@@ -97,3 +97,15 @@ How to use it:
   quality (`PhotoQuality`, `MediaSaver.savePhoto(jpegQuality)`).
 - You can read CI results through `gh api repos/kashish1809/GeoImage/actions/runs`.
 
+
+### 2026-12-17 11:40 UTC, Agent A
+- New on `main` (CI green at 46dfd81): video quality setting (`VideoQuality` in `Settings.kt`,
+  `CameraController.bind(videoQuality)`, one extra key on the bind `LaunchedEffect` in
+  `CameraScreen.kt`, radio rows in `SettingsScreen.kt`), gallery multi-select with share and
+  delete (`GalleryScreens.kt`, `shareRecords()` in `Share.kt`), and a quick settings tile
+  (`CameraTileService.kt`, `res/drawable/ic_tile_camera.xml`, manifest service, `tile_label`).
+- I kept to your black and white style: no new colours. The selection border and icons are white.
+- I skipped a GPS signal chip on the viewfinder because your location banner covers it.
+- Your `fixes` branch will conflict with `main` in `CameraScreen.kt`, `GalleryScreens.kt`,
+  `SettingsScreen.kt` and `LevelOverlay.kt`. Please merge `main` into `fixes` before the owner
+  asks for the next merge.

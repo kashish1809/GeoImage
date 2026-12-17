@@ -91,10 +91,17 @@ Set from the Template button, and used for the preview, photos and videos alike.
 | Video GPS | Location written into the MP4 file |
 | Save folder | Photos in `Pictures/<folder>`, videos in `Movies/<folder>` (default folder `GeoImage`) |
 | Photo quality | High (default), Standard or Smaller files, in Settings → Saving |
+| ⚠️ Video quality | 720p, 1080p (default) or 4K in Settings → Saving. Falls back to the nearest size the camera supports |
 | Compass direction (EXIF) | Saved as GPSImgDirection when the compass line is turned on |
 | Keep unstamped copy | Optional second photo without the stamp, saved with `_original` in the name |
 | File names | `GeoImage_yyyyMMdd_HHmmss_SSS.jpg` / `.mp4` |
 | Android 8–9 support | Saves through the public folders and media scanner on older Android versions |
+
+## Quick settings
+
+| Feature | Details |
+|---|---|
+| ⚠️ Camera tile | Add "GeoImage camera" to the phone's quick settings panel (pull down twice, then edit). Tapping it opens the camera straight away |
 
 ## Bottom bar
 
@@ -116,6 +123,7 @@ Set from the Template button, and used for the preview, photos and videos alike.
 | Share | Shares the photo or video to any app |
 | Show on map | Opens the capture's location in your maps app |
 | Delete | Deletes the file from the phone after you confirm, or removes it from the list only |
+| ⚠️ Select several | Long-press a capture to start picking, tap others to add them. Select all, share them together or delete them after you confirm. Back clears the picks |
 | ⚠️ Stamp gallery photos | Button at the top of the gallery. Pick one or several photos and GeoImage saves a stamped copy (`..._stamped.jpg`) using the place and time stored in that photo, with the current template, style and logo. Without GPS in the photo it uses your Edit Address location if set, otherwise "Location unknown". Reading a photo's GPS needs the "media location" permission, which the app asks for first; some gallery apps may still hide it |
 
 ## Reports
