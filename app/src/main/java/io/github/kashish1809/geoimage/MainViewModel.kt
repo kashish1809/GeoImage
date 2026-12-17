@@ -405,7 +405,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
         val stamped = StampRenderer.stampOnto(upright, data, s.toStampOptions(), map, activeLogo())
         val saved = try {
-            MediaSaver.savePhoto(app, stamped, s.folderName, "GeoImage_${MediaSaver.fileStamp(now)}_stamped.jpg", geo, takenAt)
+            MediaSaver.savePhoto(app, stamped, s.folderName, "GeoImage_${MediaSaver.fileStamp(now)}_stamped.jpg", geo, takenAt, takenHere = false)
         } finally {
             stamped.recycle()
             if (!upright.isRecycled) upright.recycle()

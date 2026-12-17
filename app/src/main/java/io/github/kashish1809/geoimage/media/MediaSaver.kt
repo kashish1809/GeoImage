@@ -49,11 +49,12 @@ object MediaSaver {
         displayName: String,
         geo: GeoTag?,
         timestamp: Long?,
+        takenHere: Boolean = true,
     ): Uri = withContext(Dispatchers.IO) {
         val tmp = File(context.cacheDir, "pending_${System.nanoTime()}.jpg")
         try {
             FileOutputStream(tmp).use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
-            writeExif(tmp, geo, timestamp)
+            writeExif(tmp, geo, timestamp, takenHere)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 insertWithMediaStore(context, tmp, folder, displayName, timestamp)
             } else {
@@ -94,7 +95,7 @@ object MediaSaver {
         return uri
     }
 
-    private fun writeExif(file: File, geo: GeoTag?, timestamp: Long?) {
+    private fun writeExif(file: File, geo: GeoTag?, timestamp: Long?, takenHere: Boolean) {
         val exif = ExifInterface(file.absolutePath)
         if (geo != null) {
             if (geo.latitude != null && geo.longitude != null) exif.setLatLong(geo.latitude, geo.longitude)
@@ -116,8 +117,11 @@ object MediaSaver {
             exif.setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, offset)
         }
         exif.setAttribute(ExifInterface.TAG_SOFTWARE, "GeoImage")
-        exif.setAttribute(ExifInterface.TAG_MAKE, Build.MANUFACTURER)
-        exif.setAttribute(ExifInterface.TAG_MODEL, Build.MODEL)
+        // A picked photo may come from another camera.
+        if (takenHere) {
+            exif.setAttribute(ExifInterface.TAG_MAKE, Build.MANUFACTURER)
+            exif.setAttribute(ExifInterface.TAG_MODEL, Build.MODEL)
+        }
         exif.setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL.toString())
         exif.saveAttributes()
     }
