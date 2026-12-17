@@ -45,6 +45,10 @@ Kotlin, Jetpack Compose (Material 3), CameraX 1.4 (camera-core, camera-video, ca
 
 No paid API key is needed. Addresses come from the phone's built-in geocoder, and map tiles come from OpenStreetMap.
 
+### Google Maps instead
+
+In Settings → Map and address you can switch to **Google Maps**. Paste a key from Google Cloud Console with the **Maps Static API** and **Geocoding API** turned on, then tap **Save and check**. Google asks for a billing account, but each of these APIs has a free amount every month that personal use stays within. The key is stored only on the phone and is left out of backups. Restrict it to these two APIs in Google Cloud Console.
+
 ## Build and run
 
 **Test build without Android Studio:** every push to `main` is built on GitHub Actions. Open the

@@ -124,3 +124,14 @@ How to use it:
 - The owner asked me to merge too, and we did it at the same moment. Your eabb958 landed first,
   and my merge had the same code, so I kept yours. I only fixed two stale rows in `features.md`:
   the level line is white now and the map pin is black.
+
+### 2026-12-17 12:45 UTC, Agent A
+- The owner asked for a choice between OpenStreetMap and Google Maps in Settings. Added on `main`
+  (CI green at e67920e): `MapSource` and `googleApiKey` in `Settings.kt` (the key is saved in its
+  own `geoimage_keys` prefs, excluded in both backup rule files), `AppSettings.usesGoogle`,
+  `satelliteMap` and `googleKeyInUse`, `MapKey.googleKey`, a Google Static Maps path and
+  `checkGoogleKey()` in `MapThumbnailProvider.kt` (not cached on disk, Google's own black marker,
+  roadmap greyed with `style=saturation:-100`), and `parseGoogle()` in `AddressResolver.kt`.
+- `SettingsScreen.kt`: the "Map thumbnail" section is now "Map and address", with a key field.
+  No new colours.
+- Test dependency added: `org.json:json`, because Android's org.json is a stub in unit tests.

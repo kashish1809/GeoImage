@@ -36,10 +36,11 @@ Every feature that is in the code today, grouped by where you find it in the app
 |---|---|
 | Live stamp preview | Shown on the viewfinder, drawn by the same code that writes it into the file |
 | Map thumbnail | OpenStreetMap tiles around your position, in grey, with a black pin and map credit; tiles are cached for 7 days |
-| Satellite map | Optional "Satellite" style in Settings. Greyed out until a satellite map provider is set in `gradle.properties`, because there is no free one to use by default |
-| Place name | City, state and country from the phone's geocoder |
+| ⚠️ Google Maps option | Settings → Map and address: pick OpenStreetMap (free, the default) or Google Maps. Google needs your own API key, pasted in Settings and checked with Google when you save it. With Google, the map comes from the Maps Static API with Google's pin and the address from the Geocoding API (falling back to the phone's lookup if Google can't answer). The key stays on the phone and is left out of backups |
+| Satellite map | Optional "Satellite" style in Settings. Works with Google Maps, or with OpenStreetMap once a satellite map provider is set in `gradle.properties` |
+| Place name | City, state and country from the phone's geocoder, or from Google when Google Maps is picked |
 | Country flag | Flag emoji from the country code (off by default) |
-| Full address | Street address from the phone's geocoder |
+| Full address | Street address from the phone's geocoder, or from Google when Google Maps is picked |
 | Plus code | Open Location Code (e.g. `WR8H+3MW`), calculated on the phone, no network needed |
 | Coordinates | Latitude and longitude, decimal (`12.91524°`) or degrees/minutes/seconds (`12°54'54.9"N`) |
 | Date and time | Day name, date, time and GMT offset, e.g. `Thursday, 17/12/2026 03:19 PM GMT +05:30` |
