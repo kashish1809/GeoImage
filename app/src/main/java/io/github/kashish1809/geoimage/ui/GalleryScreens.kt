@@ -1,10 +1,19 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 
 package io.github.kashish1809.geoimage.ui
 
 import android.Manifest
 import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.outlined.Circle
+import androidx.compose.runtime.LaunchedEffect
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -69,6 +78,16 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
     val records by vm.records.collectAsStateWithLifecycle()
     val sorted = remember(records) { records.sortedByDescending { it.timestamp } }
     var stamping by remember { mutableStateOf(false) }
+    // Long-press a capture to start picking several; tap to add or remove more.
+    var selected by remember { mutableStateOf(emptySet<Long>()) }
+    var confirmDeleteSelected by remember { mutableStateOf(false) }
+    val selecting = selected.isNotEmpty()
+    BackHandler(enabled = selecting) { selected = emptySet() }
+    // Drop picks whose capture is gone.
+    LaunchedEffect(records) {
+        val ids = records.mapTo(HashSet()) { it.id }
+        if (selected.any { it !in ids }) selected = selected.filterTo(HashSet()) { it in ids }
+    }
     var stampDone by remember { mutableIntStateOf(0) }
     var stampTotal by remember { mutableIntStateOf(0) }
 
@@ -114,15 +133,37 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("My captures") },
-                navigationIcon = { BackButton(onBack) },
-                actions = {
-                    IconButton(onClick = { startStamping() }, enabled = !stamping) {
-                        Icon(Icons.Filled.AddPhotoAlternate, contentDescription = "Stamp photos from your gallery")
-                    }
-                },
-            )
+            if (selecting) {
+                TopAppBar(
+                    title = { Text("${selected.size} selected") },
+                    navigationIcon = {
+                        IconButton(onClick = { selected = emptySet() }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Stop selecting")
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = { selected = sorted.mapTo(HashSet()) { it.id } }) {
+                            Icon(Icons.Filled.SelectAll, contentDescription = "Select all")
+                        }
+                        IconButton(onClick = { shareRecords(context, sorted.filter { it.id in selected }) }) {
+                            Icon(Icons.Filled.Share, contentDescription = "Share selected")
+                        }
+                        IconButton(onClick = { confirmDeleteSelected = true }) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Delete selected")
+                        }
+                    },
+                )
+            } else {
+                TopAppBar(
+                    title = { Text("My captures") },
+                    navigationIcon = { BackButton(onBack) },
+                    actions = {
+                        IconButton(onClick = { startStamping() }, enabled = !stamping) {
+                            Icon(Icons.Filled.AddPhotoAlternate, contentDescription = "Stamp photos from your gallery")
+                        }
+                    },
+                )
+            }
         }
     ) { padding ->
         if (stamping) {
@@ -157,11 +198,21 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 items(sorted, key = { it.id }) { record ->
+                    val isPicked = record.id in selected
                     Box(
                         modifier = Modifier
                             .aspectRatio(1f)
                             .background(Color.DarkGray)
-                            .clickable { onOpen(record) }
+                            .combinedClickable(
+                                onClick = {
+                                    if (selecting) {
+                                        selected = if (isPicked) selected - record.id else selected + record.id
+                                    } else {
+                                        onOpen(record)
+                                    }
+                                },
+                                onLongClick = { selected = selected + record.id },
+                            )
                     ) {
                         AsyncImage(
                             model = record.uri,
@@ -179,10 +230,56 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
                                     .size(36.dp),
                             )
                         }
+                        if (selecting) {
+                            if (isPicked) {
+                                Box(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .border(3.dp, Color.White)
+                                        .background(Color(0x55000000))
+                                )
+                            }
+                            Icon(
+                                if (isPicked) Icons.Filled.CheckCircle else Icons.Outlined.Circle,
+                                contentDescription = if (isPicked) "Selected" else "Not selected",
+                                tint = Color.White,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(6.dp)
+                                    .size(22.dp),
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+
+    if (confirmDeleteSelected) {
+        val count = selected.size
+        AlertDialog(
+            onDismissRequest = { confirmDeleteSelected = false },
+            title = { Text("Delete $count ${if (count == 1) "capture" else "captures"}?") },
+            text = { Text("They will be removed from your phone, not just from GeoImage.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteSelected = false
+                    val picked = sorted.filter { it.id in selected }
+                    scope.launch {
+                        var failed = 0
+                        for (record in picked) if (!vm.delete(record)) failed++
+                        selected = emptySet()
+                        val message = if (failed == 0) {
+                            "Deleted ${picked.size}"
+                        } else {
+                            "Deleted ${picked.size - failed}. $failed could not be deleted"
+                        }
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    }
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteSelected = false }) { Text("Cancel") } },
+        )
     }
 }
 

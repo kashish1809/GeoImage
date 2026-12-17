@@ -16,6 +16,23 @@ fun shareRecord(context: Context, record: CaptureRecord) {
     shareUri(context, Uri.parse(record.uri), mime, "Share ${record.type.name.lowercase(Locale.US)}")
 }
 
+/** Shares several captures in one go. Photos and videos can be mixed. */
+fun shareRecords(context: Context, records: List<CaptureRecord>) {
+    if (records.size == 1) return shareRecord(context, records.first())
+    val uris = ArrayList(records.map { Uri.parse(it.uri) })
+    val mime = when {
+        records.all { it.type == MediaType.PHOTO } -> "image/jpeg"
+        records.all { it.type == MediaType.VIDEO } -> "video/mp4"
+        else -> "*/*"
+    }
+    val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+        type = mime
+        putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    startSafely(context, Intent.createChooser(send, "Share ${records.size} captures"))
+}
+
 fun shareFile(context: Context, file: File, mime: String) {
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     shareUri(context, uri, mime, "Share report")
