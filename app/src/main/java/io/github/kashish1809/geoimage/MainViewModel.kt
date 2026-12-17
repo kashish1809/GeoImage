@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.location.Location
 import android.net.Uri
 import androidx.camera.video.OutputOptions
+import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.kashish1809.geoimage.data.AppSettings
@@ -21,6 +22,7 @@ import io.github.kashish1809.geoimage.map.MapThumbnailProvider
 import io.github.kashish1809.geoimage.media.GeoTag
 import io.github.kashish1809.geoimage.media.ImageLoading
 import io.github.kashish1809.geoimage.media.MediaSaver
+import io.github.kashish1809.geoimage.media.PhotoMetadataReader
 import io.github.kashish1809.geoimage.media.ReportExporter
 import io.github.kashish1809.geoimage.stamp.StampData
 import io.github.kashish1809.geoimage.stamp.StampFormatter
@@ -239,6 +241,71 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         record
     }
 
+    /**
+     * Stamps a photo picked from the gallery with the place and time it was taken (from its
+     * EXIF), saves the stamped copy and logs it. Returns null if the photo can't be read.
+     */
+    suspend fun stampExistingPhoto(uri: Uri): CaptureRecord? = withContext(Dispatchers.Default) {
+        val app = getApplication<Application>()
+        val s = settings.value
+        val meta = withContext(Dispatchers.IO) { runCatching { PhotoMetadataReader.read(app, uri) }.getOrNull() }
+        val decoded = withContext(Dispatchers.IO) {
+            runCatching { ImageLoading.decodeSampled(app, uri, MAX_PICKED_SIDE) }.getOrNull()
+        } ?: return@withContext null
+        val upright = ImageLoading.applyExifOrientation(
+            ImageLoading.fitWithin(decoded, MAX_PICKED_SIDE),
+            meta?.orientation ?: ExifInterface.ORIENTATION_NORMAL,
+        )
+
+        // The photo's own GPS wins; without it, fall back to a manual location if one is set.
+        val manual = s.manualEnabled && s.manualLat != null && s.manualLng != null
+        val lat = meta?.latitude ?: s.manualLat.takeIf { manual }
+        val lng = meta?.longitude ?: s.manualLng.takeIf { manual }
+        val address = when {
+            meta?.latitude != null && meta.longitude != null -> resolver.resolve(meta.latitude, meta.longitude)
+            manual -> ResolvedAddress(s.manualTitle.ifBlank { "Custom location" }, s.manualAddress, null)
+            else -> null
+        }
+        val map = if (s.showMap && lat != null && lng != null) {
+            val satellite = s.mapType == MapType.SATELLITE && MapThumbnailProvider.satelliteAvailable
+            mapProvider.thumbnail(lat, lng, s.mapZoom, useSatellite = satellite)
+        } else {
+            null
+        }
+        val takenAt = meta?.takenAt ?: System.currentTimeMillis()
+        val data = StampFormatter.buildForPhoto(s, lat, lng, address, takenAt, meta?.offsetMinutes)
+
+        val now = System.currentTimeMillis()
+        val geo = GeoTag(
+            latitude = lat,
+            longitude = lng,
+            altitude = null,
+            description = listOf(data.title, data.address).filter { it.isNotBlank() }.joinToString(", "),
+            note = data.note,
+        )
+        val stamped = StampRenderer.stampOnto(upright, data, s.toStampOptions(), map, activeLogo())
+        val saved = try {
+            MediaSaver.savePhoto(app, stamped, s.folderName, "GeoImage_${MediaSaver.fileStamp(now)}_stamped.jpg", geo, takenAt)
+        } finally {
+            stamped.recycle()
+            if (!upright.isRecycled) upright.recycle()
+            map?.recycle()
+        }
+        val record = CaptureRecord(
+            id = now,
+            uri = saved.toString(),
+            type = MediaType.PHOTO,
+            timestamp = takenAt,
+            latitude = lat,
+            longitude = lng,
+            title = data.title,
+            address = data.address,
+            note = data.note,
+        )
+        recordStore.add(record)
+        record
+    }
+
     private var pendingVideo: Pair<Long, StampData>? = null
 
     fun createVideoOutput(): OutputOptions {
@@ -294,4 +361,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun exportCsv(): File = ReportExporter.exportCsv(getApplication(), records.value)
 
     suspend fun exportKml(): File = ReportExporter.exportKml(getApplication(), records.value)
+
+    private companion object {
+        /** Picked photos are stamped at up to this many pixels on the long side. */
+        const val MAX_PICKED_SIDE = 4096
+    }
 }
