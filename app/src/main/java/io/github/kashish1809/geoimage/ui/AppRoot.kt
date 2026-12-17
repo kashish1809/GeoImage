@@ -45,7 +45,7 @@ import kotlinx.coroutines.delay
 sealed interface Screen {
     data object Camera : Screen
     data object Gallery : Screen
-    data class Viewer(val id: Long) : Screen
+    data class Viewer(val id: Long, val openedFrom: Screen) : Screen
     data object Reports : Screen
     data object Settings : Screen
 }
@@ -59,6 +59,8 @@ private val requestedPermissions = buildList {
         add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
     }
 }
+
+private fun parentOf(screen: Screen): Screen = if (screen is Screen.Viewer) screen.openedFrom else Screen.Camera
 
 fun Context.hasPermission(permission: String) =
     ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
@@ -123,7 +125,7 @@ fun GeoImageRoot(vm: MainViewModel = viewModel()) {
 
     var screen by remember { mutableStateOf<Screen>(Screen.Camera) }
     BackHandler(enabled = screen != Screen.Camera) {
-        screen = if (screen is Screen.Viewer) Screen.Gallery else Screen.Camera
+        screen = parentOf(screen)
     }
 
     when (val current = screen) {
@@ -136,17 +138,17 @@ fun GeoImageRoot(vm: MainViewModel = viewModel()) {
         Screen.Gallery -> GalleryScreen(
             vm = vm,
             onBack = { screen = Screen.Camera },
-            onOpen = { screen = Screen.Viewer(it.id) },
+            onOpen = { screen = Screen.Viewer(it.id, current) },
         )
         is Screen.Viewer -> ViewerScreen(
             vm = vm,
             recordId = current.id,
-            onBack = { screen = Screen.Gallery },
+            onBack = { screen = parentOf(current) },
         )
         Screen.Reports -> ReportsScreen(
             vm = vm,
             onBack = { screen = Screen.Camera },
-            onOpen = { screen = Screen.Viewer(it.id) },
+            onOpen = { screen = Screen.Viewer(it.id, current) },
         )
         Screen.Settings -> SettingsScreen(vm = vm, onBack = { screen = Screen.Camera })
     }
