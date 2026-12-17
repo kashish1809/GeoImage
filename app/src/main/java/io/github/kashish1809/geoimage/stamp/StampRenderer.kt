@@ -247,8 +247,10 @@ object StampRenderer {
         val dot = 7f * s
         val padH = 14f * s
         val tagW = p.measureText(BRAND) + 2 * padH + dot * 2 + 8f * s
-        c.drawRoundRect(RectF(right - tagW, top, right, top + brandH + radius), radius * 0.6f, radius * 0.6f, fill(TAG_BG))
-        val cy = top + brandH / 2f
+        // A small gap keeps the tag from darkening the card below it.
+        val tagH = brandH - 8f * s
+        c.drawRoundRect(RectF(right - tagW, top, right, top + tagH), radius * 0.6f, radius * 0.6f, fill(TAG_BG))
+        val cy = top + tagH / 2f
         c.drawCircle(right - tagW + padH + dot, cy, dot, fill(Color.rgb(76, 175, 80)))
         val baseline = cy - (p.ascent() + p.descent()) / 2f
         c.drawText(BRAND, right - tagW + padH + dot * 2 + 8f * s, baseline, p)
