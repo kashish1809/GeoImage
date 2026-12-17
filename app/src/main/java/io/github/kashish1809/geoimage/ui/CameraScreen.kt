@@ -202,9 +202,9 @@ fun CameraScreen(
         }
     }
 
-    LaunchedEffect(lensFacing, settings.aspectRatio, videoMode) {
+    LaunchedEffect(lensFacing, settings.aspectRatio, videoMode, settings.videoQuality) {
         try {
-            controller.bind(lifecycleOwner, previewView, lensFacing, settings.aspectRatio, videoMode, settings.flashMode)
+            controller.bind(lifecycleOwner, previewView, lensFacing, settings.aspectRatio, videoMode, settings.flashMode, settings.videoQuality)
             zoom = 1f
             hasFlash = controller.hasFlash()
             exposureRange = controller.exposureRange()
