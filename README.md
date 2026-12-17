@@ -6,7 +6,7 @@ GeoImage is an Android camera app that stamps every photo and video with where a
 
 **Camera**
 - Photo, Video and Share Photo modes (Share Photo opens the share sheet right after the shot)
-- 1x / 2x zoom, tap to focus, front/back camera switch
+- Pinch to zoom and zoom buttons (0.5x on ultra-wide phones, 1x, 2x, 5x, 10x as the camera allows), tap to focus, front/back camera switch
 - Flash off / on / auto (torch while recording video)
 - 4:3 or 16:9 frame, optional rule-of-thirds grid
 - Photos are saved upright whichever way you hold the phone
@@ -16,6 +16,8 @@ GeoImage is an Android camera app that stamps every photo and video with where a
 - Map thumbnail with a pin (OpenStreetMap tiles, cached for a week)
 - City, state, country and flag; full address and plus code (Open Location Code); coordinates in decimal or degrees/minutes/seconds; date and time in your chosen format with GMT offset; custom note
 - Three templates: **Classic** (map beside a details card), **Banner** (full-width strip) and **Minimal** (text only); every part can be switched on or off
+- Style: top or bottom of the frame, small / medium / large text, five text colours, four background strengths, and your own logo in the corner
+- Optional satellite map style when a satellite tile provider is configured
 - Burned into the saved photo, and into every video frame through a CameraX overlay effect
 
 **Metadata**
@@ -23,7 +25,7 @@ GeoImage is an Android camera app that stamps every photo and video with where a
 - Videos: GPS location written into the MP4
 
 **Bottom bar**
-- **Preview**: your captures in a grid; open one to share it, see it on a map or delete it
+- **Preview**: your captures in a grid; open one to share it, see it on a map or delete it. The gallery's photo button stamps any photo from your phone with the place and time saved in it
 - **Edit Address**: type your own place name, address and coordinates to use instead of GPS, or fill them from the current fix
 - **Storage**: choose the folder (Pictures/&lt;folder&gt; and Movies/&lt;folder&gt;), and optionally keep an unstamped copy
 - **Template**: pick a layout and which parts to show
@@ -33,7 +35,7 @@ GeoImage is an Android camera app that stamps every photo and video with where a
 - Export as CSV (spreadsheets) or KML (Google Earth, Google My Maps)
 
 **Settings**
-- Date format, 12/24-hour clock, coordinate format, map zoom level
+- Date format, 12/24-hour clock, coordinate format, map style and zoom level
 
 ## Tech
 
@@ -74,6 +76,17 @@ geoimage.tileUrl=https://tiles.example.com/{z}/{x}/{y}.png?key=YOUR_KEY
 geoimage.tileAttribution=© Your provider
 ```
 
+### Satellite map
+
+There is no free satellite imagery that can be used by default, so the **Satellite** map style stays greyed out in Settings until you set a provider you have an account with and whose terms you accept:
+
+```properties
+geoimage.satelliteTileUrl=https://satellite.example.com/tiles/{z}/{y}/{x}.jpg?key=YOUR_KEY
+geoimage.satelliteAttribution=© Your imagery provider
+```
+
+`{z}`, `{x}` and `{y}` can be in any order the provider uses.
+
 ## Project layout
 
 ```
@@ -83,7 +96,8 @@ app/src/main/java/io/github/kashish1809/geoimage/
 ├── data/     Settings.kt, CaptureRecord.kt   settings and capture log
 ├── location/ LocationTracker.kt, AddressResolver.kt, PlusCode.kt
 ├── map/      MapThumbnailProvider.kt  OSM tiles to a pinned thumbnail
-├── media/    MediaSaver.kt, ReportExporter.kt   saving, EXIF, CSV/KML
+├── media/    MediaSaver.kt, ReportExporter.kt, ImageLoading.kt, PhotoMetadata.kt
+│                                      saving, EXIF read/write, CSV/KML, picked photos
 ├── stamp/    StampRenderer.kt, StampFormatter.kt, StampModel.kt
 └── ui/       CameraScreen.kt, Dialogs.kt, GalleryScreens.kt, ReportsScreen.kt, SettingsScreen.kt
 ```
@@ -92,4 +106,5 @@ app/src/main/java/io/github/kashish1809/geoimage/
 
 - The video stamp relies on CameraX's overlay effect. If a phone doesn't support it, the video is still saved (with GPS in the file) but without the burned-in stamp, and the app says so.
 - Front-camera videos may show the stamp mirrored on some phones; this needs checking on a device.
+- Stamping a gallery photo needs the GPS saved in that photo. Android hides it unless the app has the "media location" permission, which GeoImage asks for; some gallery apps may still strip it.
 - The address needs a network connection the first time a place is looked up. Without one, the stamp still shows coordinates, plus code, date and time.

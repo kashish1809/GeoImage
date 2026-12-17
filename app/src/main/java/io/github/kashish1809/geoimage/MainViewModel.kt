@@ -2,13 +2,16 @@ package io.github.kashish1809.geoimage
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.location.Location
 import android.net.Uri
 import androidx.camera.video.OutputOptions
+import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.kashish1809.geoimage.data.AppSettings
 import io.github.kashish1809.geoimage.data.CaptureRecord
+import io.github.kashish1809.geoimage.data.MapType
 import io.github.kashish1809.geoimage.data.MediaType
 import io.github.kashish1809.geoimage.data.RecordStore
 import io.github.kashish1809.geoimage.data.SettingsRepository
@@ -17,7 +20,9 @@ import io.github.kashish1809.geoimage.location.LocationTracker
 import io.github.kashish1809.geoimage.location.ResolvedAddress
 import io.github.kashish1809.geoimage.map.MapThumbnailProvider
 import io.github.kashish1809.geoimage.media.GeoTag
+import io.github.kashish1809.geoimage.media.ImageLoading
 import io.github.kashish1809.geoimage.media.MediaSaver
+import io.github.kashish1809.geoimage.media.PhotoMetadataReader
 import io.github.kashish1809.geoimage.media.ReportExporter
 import io.github.kashish1809.geoimage.stamp.StampData
 import io.github.kashish1809.geoimage.stamp.StampFormatter
@@ -61,6 +66,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _now = MutableStateFlow(System.currentTimeMillis())
 
+    private val logoFile = File(app.filesDir, "stamp_logo.png")
+    private val _logo = MutableStateFlow<Bitmap?>(null)
+    /** The user's own logo for the stamp, if they picked one. */
+    val logo: StateFlow<Bitmap?> = _logo.asStateFlow()
+
     val stampData: StateFlow<StampData> =
         combine(settings, _location, _address, _now) { s, loc, address, now ->
             StampFormatter.build(s, loc, address, now)
@@ -75,6 +85,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var lastGeocoded: Location? = null
 
     init {
+        viewModelScope.launch(Dispatchers.IO) {
+            if (logoFile.exists()) _logo.value = BitmapFactory.decodeFile(logoFile.absolutePath)
+        }
         viewModelScope.launch {
             while (true) {
                 val now = System.currentTimeMillis()
@@ -87,7 +100,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .distinctUntilChanged()
                 .collect { key ->
                     if (key == null) return@collect
-                    val bitmap = mapProvider.thumbnail(key.lat / 1e4, key.lng / 1e4, key.zoom)
+                    val bitmap = mapProvider.thumbnail(key.lat / 1e4, key.lng / 1e4, key.zoom, useSatellite = key.satellite)
                     if (bitmap != null) _mapBitmap.value = bitmap
                 }
         }
@@ -117,7 +130,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private data class MapKey(val lat: Long, val lng: Long, val zoom: Int)
+    private data class MapKey(val lat: Long, val lng: Long, val zoom: Int, val satellite: Boolean)
 
     /** Rounded to ~10 m so the map is not re-fetched for tiny GPS jitter. */
     private fun mapKey(s: AppSettings, loc: Location?): MapKey? {
@@ -125,7 +138,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val lat = if (s.manualEnabled && s.manualLat != null) s.manualLat else loc?.latitude
         val lng = if (s.manualEnabled && s.manualLng != null) s.manualLng else loc?.longitude
         if (lat == null || lng == null) return null
-        return MapKey((lat * 1e4).roundToLong(), (lng * 1e4).roundToLong(), s.mapZoom)
+        val satellite = s.mapType == MapType.SATELLITE && MapThumbnailProvider.satelliteAvailable
+        return MapKey((lat * 1e4).roundToLong(), (lng * 1e4).roundToLong(), s.mapZoom, satellite)
     }
 
     /** Current fix as text for the Edit Address dialog. */
@@ -135,18 +149,48 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateSettings(transform: (AppSettings) -> AppSettings) = settingsRepo.update(transform)
 
+    // ------------------------------------------------------------------ logo
+
+    /** The logo to draw, or null when the user has none or turned it off. */
+    fun activeLogo(): Bitmap? = _logo.value.takeIf { settings.value.useLogo }
+
+    /** Copies a picked picture into app storage (at most 512 px) and turns the logo on. */
+    suspend fun setLogo(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        val app = getApplication<Application>()
+        val bitmap = runCatching { ImageLoading.decodeSampled(app, uri, 512) }.getOrNull()
+            ?: return@withContext false
+        val scaled = ImageLoading.fitWithin(bitmap, 512)
+        logoFile.outputStream().use { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        _logo.value = scaled
+        settingsRepo.update { it.copy(useLogo = true) }
+        true
+    }
+
+    fun removeLogo() {
+        logoFile.delete()
+        _logo.value = null
+        settingsRepo.update { it.copy(useLogo = false) }
+    }
+
     // ------------------------------------------------------------------ stamp
 
-    private data class StampCacheKey(val width: Int, val ref: Int, val data: StampData, val options: StampOptions, val map: Bitmap?)
+    private data class StampCacheKey(
+        val width: Int,
+        val ref: Int,
+        val data: StampData,
+        val options: StampOptions,
+        val map: Bitmap?,
+        val logo: Bitmap?,
+    )
 
     private var stampCache: Pair<StampCacheKey, Bitmap>? = null
 
     /** Stamp bitmap for the video overlay, re-rendered only when its content changes. */
     @Synchronized
     fun stampBitmapFor(width: Int, scaleReference: Int): Bitmap {
-        val key = StampCacheKey(width, scaleReference, stampData.value, settings.value.toStampOptions(), _mapBitmap.value)
+        val key = StampCacheKey(width, scaleReference, stampData.value, settings.value.toStampOptions(), _mapBitmap.value, activeLogo())
         stampCache?.let { (cachedKey, bitmap) -> if (cachedKey == key) return bitmap }
-        val bitmap = StampRenderer.render(width, key.data, key.options, key.map, scaleReference)
+        val bitmap = StampRenderer.render(width, key.data, key.options, key.map, scaleReference, key.logo)
         stampCache = key to bitmap
         return bitmap
     }
@@ -175,7 +219,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (s.keepOriginal) {
             MediaSaver.savePhoto(app, raw, s.folderName, "${baseName}_original.jpg", geo, now)
         }
-        val stamped = StampRenderer.stampOnto(raw, data, s.toStampOptions(), _mapBitmap.value)
+        val stamped = StampRenderer.stampOnto(raw, data, s.toStampOptions(), _mapBitmap.value, activeLogo())
         val uri = try {
             MediaSaver.savePhoto(app, stamped, s.folderName, "$baseName.jpg", geo, now)
         } finally {
@@ -189,6 +233,73 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             timestamp = now,
             latitude = data.latitude,
             longitude = data.longitude,
+            title = data.title,
+            address = data.address,
+            note = data.note,
+        )
+        recordStore.add(record)
+        record
+    }
+
+    /**
+     * Stamps a photo picked from the gallery with the place and time it was taken (from its
+     * EXIF), saves the stamped copy and logs it. Returns null if the photo can't be read.
+     */
+    suspend fun stampExistingPhoto(uri: Uri): CaptureRecord? = withContext(Dispatchers.Default) {
+        val app = getApplication<Application>()
+        val s = settings.value
+        val meta = withContext(Dispatchers.IO) { runCatching { PhotoMetadataReader.read(app, uri) }.getOrNull() }
+        val decoded = withContext(Dispatchers.IO) {
+            runCatching { ImageLoading.decodeSampled(app, uri, MAX_PICKED_SIDE) }.getOrNull()
+        } ?: return@withContext null
+        val upright = ImageLoading.applyExifOrientation(
+            ImageLoading.fitWithin(decoded, MAX_PICKED_SIDE),
+            meta?.orientation ?: ExifInterface.ORIENTATION_NORMAL,
+        )
+
+        // The photo's own GPS wins; without it, fall back to a manual location if one is set.
+        val manual = s.manualEnabled && s.manualLat != null && s.manualLng != null
+        val photoLat = meta?.latitude
+        val photoLng = meta?.longitude
+        val lat = photoLat ?: s.manualLat.takeIf { manual }
+        val lng = photoLng ?: s.manualLng.takeIf { manual }
+        val address = when {
+            photoLat != null && photoLng != null -> resolver.resolve(photoLat, photoLng)
+            manual -> ResolvedAddress(s.manualTitle.ifBlank { "Custom location" }, s.manualAddress, null)
+            else -> null
+        }
+        val map = if (s.showMap && lat != null && lng != null) {
+            val satellite = s.mapType == MapType.SATELLITE && MapThumbnailProvider.satelliteAvailable
+            mapProvider.thumbnail(lat, lng, s.mapZoom, useSatellite = satellite)
+        } else {
+            null
+        }
+        val takenAt = meta?.takenAt ?: System.currentTimeMillis()
+        val data = StampFormatter.buildForPhoto(s, lat, lng, address, takenAt, meta?.offsetMinutes)
+
+        val now = System.currentTimeMillis()
+        val geo = GeoTag(
+            latitude = lat,
+            longitude = lng,
+            altitude = null,
+            description = listOf(data.title, data.address).filter { it.isNotBlank() }.joinToString(", "),
+            note = data.note,
+        )
+        val stamped = StampRenderer.stampOnto(upright, data, s.toStampOptions(), map, activeLogo())
+        val saved = try {
+            MediaSaver.savePhoto(app, stamped, s.folderName, "GeoImage_${MediaSaver.fileStamp(now)}_stamped.jpg", geo, takenAt)
+        } finally {
+            stamped.recycle()
+            if (!upright.isRecycled) upright.recycle()
+            map?.recycle()
+        }
+        val record = CaptureRecord(
+            id = now,
+            uri = saved.toString(),
+            type = MediaType.PHOTO,
+            timestamp = takenAt,
+            latitude = lat,
+            longitude = lng,
             title = data.title,
             address = data.address,
             note = data.note,
@@ -252,4 +363,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun exportCsv(): File = ReportExporter.exportCsv(getApplication(), records.value)
 
     suspend fun exportKml(): File = ReportExporter.exportKml(getApplication(), records.value)
+
+    private companion object {
+        /** Picked photos are stamped at up to this many pixels on the long side. */
+        const val MAX_PICKED_SIDE = 4096
+    }
 }

@@ -31,6 +31,8 @@ import io.github.kashish1809.geoimage.BuildConfig
 import io.github.kashish1809.geoimage.MainViewModel
 import io.github.kashish1809.geoimage.data.CoordinateFormat
 import io.github.kashish1809.geoimage.data.DateFormatOption
+import io.github.kashish1809.geoimage.data.MapType
+import io.github.kashish1809.geoimage.map.MapThumbnailProvider
 import kotlin.math.roundToInt
 
 @Composable
@@ -58,6 +60,21 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
 
             Section("Map thumbnail")
+            val satelliteReady = MapThumbnailProvider.satelliteAvailable
+            MapType.entries.forEach { option ->
+                val enabled = option == MapType.STANDARD || satelliteReady
+                RadioRow(option.label, s.mapType == option && enabled, enabled) {
+                    vm.updateSettings { it.copy(mapType = option) }
+                }
+            }
+            if (!satelliteReady) {
+                Text(
+                    "Satellite needs a satellite map provider set in gradle.properties (geoimage.satelliteTileUrl). See the README.",
+                    color = Color.Gray,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
             Text("Zoom level: ${s.mapZoom} (${zoomHint(s.mapZoom)})")
             Slider(
                 value = s.mapZoom.toFloat(),
@@ -73,6 +90,9 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             Section("About")
             Text("GeoImage ${BuildConfig.VERSION_NAME}")
             Text("Map data ${BuildConfig.TILE_ATTRIBUTION}", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+            if (BuildConfig.SATELLITE_ATTRIBUTION.isNotBlank()) {
+                Text("Satellite imagery ${BuildConfig.SATELLITE_ATTRIBUTION}", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+            }
             Text("Addresses come from your phone's built-in geocoder.", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
         }
     }
@@ -93,14 +113,14 @@ private fun Section(title: String) {
 }
 
 @Composable
-private fun RadioRow(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun RadioRow(label: String, selected: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .clickable(enabled = enabled, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = onClick)
-        Text(label)
+        RadioButton(selected = selected, onClick = onClick, enabled = enabled)
+        Text(label, color = if (enabled) Color.Unspecified else Color.Gray)
     }
 }

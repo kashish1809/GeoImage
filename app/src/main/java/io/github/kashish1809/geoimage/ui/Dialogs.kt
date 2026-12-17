@@ -5,15 +5,19 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -38,9 +42,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.kashish1809.geoimage.data.AppSettings
 import io.github.kashish1809.geoimage.location.ResolvedAddress
+import io.github.kashish1809.geoimage.stamp.StampBackground
 import io.github.kashish1809.geoimage.stamp.StampData
+import io.github.kashish1809.geoimage.stamp.StampPosition
 import io.github.kashish1809.geoimage.stamp.StampRenderer
 import io.github.kashish1809.geoimage.stamp.StampTemplate
+import io.github.kashish1809.geoimage.stamp.StampTextColor
+import io.github.kashish1809.geoimage.stamp.StampTextSize
 import io.github.kashish1809.geoimage.ui.theme.Amber
 import java.util.Locale
 
@@ -205,9 +213,13 @@ fun StorageDialog(
 fun TemplateDialog(
     settings: AppSettings,
     map: Bitmap?,
+    logo: Bitmap?,
     onDismiss: () -> Unit,
     onChange: ((AppSettings) -> AppSettings) -> Unit,
+    onPickLogo: () -> Unit,
+    onRemoveLogo: () -> Unit,
 ) {
+    val activeLogo = logo.takeIf { settings.useLogo }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Stamp template") },
@@ -215,8 +227,14 @@ fun TemplateDialog(
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 StampTemplate.entries.forEach { template ->
                     val selected = settings.template == template
-                    val preview = remember(template, settings, map) {
-                        StampRenderer.render(720, StampData.SAMPLE.copy(note = settings.note), settings.copy(template = template).toStampOptions(), map)
+                    val preview = remember(template, settings, map, activeLogo) {
+                        StampRenderer.render(
+                            720,
+                            StampData.SAMPLE.copy(note = settings.note),
+                            settings.copy(template = template, stampPosition = StampPosition.BOTTOM).toStampOptions(),
+                            map,
+                            logo = activeLogo,
+                        )
                     }
                     Column(
                         modifier = Modifier
@@ -249,10 +267,98 @@ fun TemplateDialog(
                 ToggleRow("Note", settings.showNote) { v -> onChange { it.copy(showNote = v) } }
                 ToggleRow("Country flag", settings.showFlag) { v -> onChange { it.copy(showFlag = v) } }
                 ToggleRow("GeoImage tag", settings.showBrand) { v -> onChange { it.copy(showBrand = v) } }
+
+                Spacer(Modifier.height(8.dp))
+                Text("Style", style = MaterialTheme.typography.titleSmall)
+                ChoiceRow("Position", StampPosition.entries, settings.stampPosition, { it.label }) { v ->
+                    onChange { it.copy(stampPosition = v) }
+                }
+                ChoiceRow("Text size", StampTextSize.entries, settings.stampTextSize, { it.label }) { v ->
+                    onChange { it.copy(stampTextSize = v) }
+                }
+                ChoiceRow("Text colour", StampTextColor.entries, settings.stampTextColor, { it.label }, { Color(it.argb) }) { v ->
+                    onChange { it.copy(stampTextColor = v) }
+                }
+                ChoiceRow("Background", StampBackground.entries, settings.stampBackground, { it.label }) { v ->
+                    onChange { it.copy(stampBackground = v) }
+                }
+
+                Spacer(Modifier.height(8.dp))
+                Text("Logo", style = MaterialTheme.typography.titleSmall)
+                if (logo != null) {
+                    ToggleRow("Show my logo on the stamp", settings.useLogo) { v -> onChange { it.copy(useLogo = v) } }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Image(
+                            bitmap = logo.asImageBitmap(),
+                            contentDescription = "Your logo",
+                            modifier = Modifier.height(40.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        TextButton(onClick = onPickLogo) { Text("Change") }
+                        TextButton(onClick = onRemoveLogo) { Text("Remove") }
+                    }
+                } else {
+                    Text(
+                        "Add your own logo or picture to the corner of the stamp.",
+                        color = Color.LightGray,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    TextButton(onClick = onPickLogo) { Text("Choose a picture") }
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
     )
+}
+
+/** A label and a row of options to pick one from. [swatch] adds a colour dot to each option. */
+@Composable
+fun <T> ChoiceRow(
+    label: String,
+    options: List<T>,
+    selected: T,
+    optionLabel: (T) -> String,
+    swatch: ((T) -> Color)? = null,
+    onSelect: (T) -> Unit,
+) {
+    Column(Modifier.padding(vertical = 4.dp)) {
+        Text(label, style = MaterialTheme.typography.bodyMedium)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            options.forEach { option ->
+                val isSelected = option == selected
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (isSelected) Amber else Color(0x22FFFFFF))
+                        .clickable { onSelect(option) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (swatch != null) {
+                        Box(
+                            Modifier
+                                .size(12.dp)
+                                .clip(CircleShape)
+                                .background(swatch(option))
+                                .border(1.dp, Color(0x66000000), CircleShape)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(
+                        optionLabel(option),
+                        color = if (isSelected) Color.Black else Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

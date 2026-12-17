@@ -3,9 +3,13 @@ package io.github.kashish1809.geoimage.ui
 import android.Manifest
 import android.annotation.SuppressLint
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.OrientationEventListener
 import android.view.Surface
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.PreviewView
@@ -80,6 +84,7 @@ import io.github.kashish1809.geoimage.MainViewModel
 import io.github.kashish1809.geoimage.camera.CameraController
 import io.github.kashish1809.geoimage.data.AspectOption
 import io.github.kashish1809.geoimage.data.FlashOption
+import io.github.kashish1809.geoimage.stamp.StampPosition
 import io.github.kashish1809.geoimage.stamp.StampRenderer
 import io.github.kashish1809.geoimage.ui.theme.Amber
 import io.github.kashish1809.geoimage.ui.theme.RecordRed
@@ -109,6 +114,16 @@ fun CameraScreen(
     val stamp by vm.stampData.collectAsStateWithLifecycle()
     val mapBitmap by vm.mapBitmap.collectAsStateWithLifecycle()
     val records by vm.records.collectAsStateWithLifecycle()
+    val logo by vm.logo.collectAsStateWithLifecycle()
+    val activeLogo = logo.takeIf { settings.useLogo }
+    val stampAtTop = settings.stampPosition == StampPosition.TOP
+    val pickLogo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                if (!vm.setLogo(uri)) Toast.makeText(context, "That picture could not be opened", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     val controller = remember { CameraController(context) }
     DisposableEffect(controller) {
@@ -125,6 +140,16 @@ fun CameraScreen(
     var mode by rememberSaveable { mutableStateOf(CaptureMode.PHOTO) }
     var lensFacing by rememberSaveable { mutableIntStateOf(CameraSelector.LENS_FACING_BACK) }
     var zoom by remember { mutableFloatStateOf(1f) }
+    var minZoom by remember { mutableFloatStateOf(1f) }
+    var maxZoom by remember { mutableFloatStateOf(1f) }
+    DisposableEffect(controller) {
+        controller.onZoomChanged = { min, max, ratio ->
+            minZoom = min
+            maxZoom = max
+            zoom = ratio
+        }
+        onDispose { controller.onZoomChanged = null }
+    }
     var recording by remember { mutableStateOf(false) }
     var recordedSeconds by remember { mutableLongStateOf(0L) }
     var busy by remember { mutableStateOf(false) }
@@ -140,6 +165,7 @@ fun CameraScreen(
         }
     }
     LaunchedEffect(settings.flashMode) { controller.setFlash(settings.flashMode) }
+    LaunchedEffect(stampAtTop) { controller.stampAtTop = stampAtTop }
 
     DisposableEffect(controller) {
         val listener = object : OrientationEventListener(context) {
@@ -192,8 +218,9 @@ fun CameraScreen(
                             recording = true
                             recordedSeconds = 0
                         }
-                        is VideoRecordEvent.Status ->
+                        is VideoRecordEvent.Status -> {
                             recordedSeconds = event.recordingStats.recordedDurationNanos / 1_000_000_000L
+                        }
                         is VideoRecordEvent.Finalize -> {
                             recording = false
                             if (!event.hasError()) {
@@ -281,15 +308,15 @@ fun CameraScreen(
                     val widthPx = constraints.maxWidth
                     if (widthPx > 0) {
                         val options = settings.toStampOptions()
-                        val bitmap = remember(stamp, options, mapBitmap, widthPx) {
-                            StampRenderer.render(widthPx, stamp, options, mapBitmap)
+                        val bitmap = remember(stamp, options, mapBitmap, activeLogo, widthPx) {
+                            StampRenderer.render(widthPx, stamp, options, mapBitmap, logo = activeLogo)
                         }
                         Image(
                             bitmap = bitmap.asImageBitmap(),
                             contentDescription = "Location stamp preview",
                             contentScale = ContentScale.FillWidth,
                             modifier = Modifier
-                                .align(Alignment.BottomCenter)
+                                .align(if (stampAtTop) Alignment.TopCenter else Alignment.BottomCenter)
                                 .fillMaxWidth(),
                         )
                     }
@@ -297,8 +324,8 @@ fun CameraScreen(
                 if (recording) {
                     Row(
                         modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = 12.dp)
+                            .align(if (stampAtTop) Alignment.BottomCenter else Alignment.TopCenter)
+                            .padding(vertical = 12.dp)
                             .background(Color(0x99000000), RoundedCornerShape(16.dp))
                             .padding(horizontal = 12.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -331,19 +358,21 @@ fun CameraScreen(
                 .padding(vertical = 8.dp),
             horizontalArrangement = Arrangement.Center,
         ) {
-            listOf(1f, 2f).forEach { level ->
-                val selected = kotlin.math.abs(zoom - level) < 0.05f
+            val levels = zoomLevels(minZoom, maxZoom)
+            val nearest = levels.minByOrNull { kotlin.math.abs(it - zoom) } ?: 1f
+            levels.forEach { level ->
+                val selected = level == nearest
                 Box(
                     modifier = Modifier
                         .padding(horizontal = 6.dp)
-                        .size(40.dp)
+                        .size(if (selected) 46.dp else 40.dp)
                         .clip(CircleShape)
                         .background(if (selected) Amber else Color(0x33FFFFFF))
                         .clickable { zoom = controller.setZoom(level) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        if (level == 1f) "1x" else "2x",
+                        if (selected) zoomLabel(zoom) else zoomLabel(level),
                         color = if (selected) Color.Black else Color.White,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -425,23 +454,58 @@ fun CameraScreen(
         CameraDialog.TEMPLATE -> TemplateDialog(
             settings = settings,
             map = mapBitmap,
+            logo = logo,
             onDismiss = { dialog = null },
             onChange = { transform -> vm.updateSettings(transform) },
+            onPickLogo = {
+                pickLogo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
+            onRemoveLogo = { vm.removeLogo() },
         )
         null -> Unit
     }
+}
+
+/** The zoom chips to offer: 0.5x on ultra wide cameras, 1x, 2x, and 5x or 10x when the camera reaches them. */
+internal fun zoomLevels(min: Float, max: Float): List<Float> = buildList {
+    if (min < 0.95f) add(if (min > 0.5f) min else 0.5f)
+    add(1f)
+    if (max >= 2f) add(2f)
+    if (max >= 5f) add(5f)
+    if (max >= 10f) add(10f)
+}
+
+internal fun zoomLabel(ratio: Float): String {
+    val rounded = (ratio * 10f).let { kotlin.math.round(it) } / 10f
+    return if (rounded % 1f == 0f) "${rounded.toInt()}x" else String.format(Locale.US, "%.1fx", rounded)
 }
 
 @SuppressLint("ClickableViewAccessibility")
 @Composable
 private fun CameraPreview(previewView: PreviewView, controller: CameraController) {
     AndroidView(
-        factory = {
+        factory = { ctx ->
+            // Pinch to zoom; a tap (with no pinch in the same gesture) focuses.
+            var pinched = false
+            val scaleDetector = ScaleGestureDetector(
+                ctx,
+                object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    override fun onScale(detector: ScaleGestureDetector): Boolean {
+                        pinched = true
+                        controller.setZoom(controller.currentZoom() * detector.scaleFactor)
+                        return true
+                    }
+                },
+            )
             previewView.apply {
                 setOnTouchListener { view, event ->
-                    if (event.action == MotionEvent.ACTION_UP) {
-                        controller.focusAt(previewView, event.x, event.y)
-                        view.performClick()
+                    scaleDetector.onTouchEvent(event)
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> pinched = false
+                        MotionEvent.ACTION_UP -> if (!pinched) {
+                            controller.focusAt(previewView, event.x, event.y)
+                            view.performClick()
+                        }
                     }
                     true
                 }

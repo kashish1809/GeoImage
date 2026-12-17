@@ -12,7 +12,6 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
-import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -29,6 +28,7 @@ object StampRenderer {
     /**
      * Renders a transparent bitmap [width] pixels wide, as tall as the stamp needs.
      * [scaleReference] sets the text size (use the short side of the frame).
+     * [logo] is an optional picture drawn in the corner of the stamp.
      */
     fun render(
         width: Int,
@@ -36,102 +36,139 @@ object StampRenderer {
         options: StampOptions,
         map: Bitmap?,
         scaleReference: Int = width,
+        logo: Bitmap? = null,
     ): Bitmap {
         val w = width.coerceAtLeast(64)
         val s = scaleReference.coerceAtLeast(64) / BASE_WIDTH
+        val style = Style(s, options)
+        val usableLogo = logo?.takeIf { !it.isRecycled }
         return when (options.template) {
-            StampTemplate.CLASSIC -> classic(w, s, data, options, map)
-            StampTemplate.BANNER -> banner(w, s, data, options, map)
-            StampTemplate.MINIMAL -> minimal(w, s, data, options)
+            StampTemplate.CLASSIC -> classic(w, style, data, options, map, usableLogo)
+            StampTemplate.BANNER -> banner(w, style, data, options, map, usableLogo)
+            StampTemplate.MINIMAL -> minimal(w, style, data, options, usableLogo)
         }
     }
 
-    /** Draws the stamp along the bottom of [photo] and returns the stamped (mutable) bitmap. */
-    fun stampOnto(photo: Bitmap, data: StampData, options: StampOptions, map: Bitmap?): Bitmap {
+    /** Draws the stamp along the bottom (or top) of [photo] and returns the stamped (mutable) bitmap. */
+    fun stampOnto(
+        photo: Bitmap,
+        data: StampData,
+        options: StampOptions,
+        map: Bitmap?,
+        logo: Bitmap? = null,
+    ): Bitmap {
         val out = if (photo.isMutable) photo else photo.copy(Bitmap.Config.ARGB_8888, true)
-        val stamp = render(out.width, data, options, map, min(out.width, out.height))
-        Canvas(out).drawBitmap(stamp, 0f, (out.height - stamp.height).toFloat(), null)
+        val stamp = render(out.width, data, options, map, min(out.width, out.height), logo)
+        val top = if (options.position == StampPosition.TOP) 0f else (out.height - stamp.height).toFloat()
+        Canvas(out).drawBitmap(stamp, 0f, top, null)
         stamp.recycle()
         return out
     }
 
+    /** Sizes and colours shared by the templates. */
+    private class Style(val s: Float, o: StampOptions) {
+        /** Scale for text and the padding around it. */
+        val t: Float = s * o.textSize.scale
+        val text: Int = o.textColor.argb
+        val dim: Int = Color.argb(215, Color.red(text), Color.green(text), Color.blue(text))
+        val panel: Int = Color.argb(o.background.alpha, 20, 20, 20)
+        /** Text gets a shadow when the panel is too faint to read it against. */
+        val shadow: Float = if (o.background.alpha < 120) 3f * s else 0f
+        val atTop: Boolean = o.position == StampPosition.TOP
+    }
+
     // ---------------------------------------------------------------- templates
 
-    private fun classic(width: Int, s: Float, data: StampData, o: StampOptions, map: Bitmap?): Bitmap {
+    private fun classic(width: Int, st: Style, data: StampData, o: StampOptions, map: Bitmap?, logo: Bitmap?): Bitmap {
+        val s = st.s
+        val t = st.t
         val margin = 24f * s
         val gap = 14f * s
-        val pad = 20f * s
+        val pad = 20f * t
         val radius = 18f * s
-        val lineGap = 4f * s
+        val lineGap = 4f * t
         val mapW = if (o.showMap) 260f * s else 0f
+        val logoSize = if (logo != null) 84f * t else 0f
 
         val panelLeft = margin + if (o.showMap) mapW + gap else 0f
         val panelW = (width - panelLeft - margin).coerceAtLeast(40f)
-        val textW = (panelW - 2 * pad).roundToInt().coerceAtLeast(10)
+        val textW = (panelW - 2 * pad - if (logo != null) logoSize + gap else 0f).roundToInt().coerceAtLeast(10)
 
-        val title = layout(titleText(data, o), textPaint(44f * s, Color.WHITE), textW)
+        val title = layout(titleText(data, o), textPaint(44f * t, st.text, shadow = st.shadow), textW)
         val body = bodyLines(data, o).map { (text, dim) ->
-            layout(text, textPaint(30f * s, if (dim) DIM_TEXT else Color.WHITE), textW)
+            layout(text, textPaint(30f * t, if (dim) st.dim else st.text, shadow = st.shadow), textW)
         }
         val contentH = title.height + body.sumOf { it.height } + lineGap * body.size
-        val panelH = max(contentH + 2 * pad, if (o.showMap) mapW * 0.9f else 0f)
+        val panelH = maxOf(contentH + 2 * pad, if (o.showMap) mapW * 0.9f else 0f, if (logo != null) logoSize + 2 * pad else 0f)
         val brandH = if (o.showBrand) 44f * s else 0f
         val totalH = (brandH + panelH + margin).roundToInt()
 
         val bmp = Bitmap.createBitmap(width, totalH, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        val panelTop = brandH
+        // At the bottom the margin sits under the panel; at the top it sits above the brand tag.
+        val top0 = if (st.atTop) margin else 0f
+        val panelTop = top0 + brandH
         val panelRight = panelLeft + panelW
 
-        if (o.showBrand) drawBrandTag(c, panelRight, brandH, radius, s)
+        if (o.showBrand) drawBrandTag(c, panelRight, top0, brandH, radius, s)
 
-        c.drawRoundRect(RectF(panelLeft, panelTop, panelRight, panelTop + panelH), radius, radius, fill(PANEL_BG))
+        c.drawRoundRect(RectF(panelLeft, panelTop, panelRight, panelTop + panelH), radius, radius, fill(st.panel))
         var y = panelTop + pad + (panelH - contentH - 2 * pad).coerceAtLeast(0f) / 2f
         y = drawLayout(c, title, panelLeft + pad, y) + lineGap
         body.forEach { y = drawLayout(c, it, panelLeft + pad, y) + lineGap }
 
+        if (logo != null) {
+            drawLogo(c, logo, RectF(panelRight - pad - logoSize, panelTop + pad, panelRight - pad, panelTop + pad + logoSize))
+        }
         if (o.showMap) {
             drawMap(c, RectF(margin, panelTop, margin + mapW, panelTop + panelH), radius, map, s)
         }
         return bmp
     }
 
-    private fun banner(width: Int, s: Float, data: StampData, o: StampOptions, map: Bitmap?): Bitmap {
+    private fun banner(width: Int, st: Style, data: StampData, o: StampOptions, map: Bitmap?, logo: Bitmap?): Bitmap {
+        val s = st.s
+        val t = st.t
         val pad = 20f * s
-        val lineGap = 3f * s
+        val lineGap = 3f * t
         val mapSize = if (o.showMap) 170f * s else 0f
+        val logoSize = if (logo != null) 110f * t else 0f
         val textLeft = pad + if (o.showMap) mapSize + pad else 0f
-        val textW = (width - textLeft - pad).roundToInt().coerceAtLeast(10)
+        val textW = (width - textLeft - pad - if (logo != null) logoSize + pad else 0f).roundToInt().coerceAtLeast(10)
 
         val layouts = mutableListOf<StaticLayout>()
-        layouts += layout(titleText(data, o), textPaint(36f * s, Color.WHITE, bold = true), textW, maxLines = 1)
+        layouts += layout(titleText(data, o), textPaint(36f * t, st.text, bold = true, shadow = st.shadow), textW, maxLines = 1)
         if (data.waitingForLocation) {
-            layouts += layout("Waiting for GPS signal…", textPaint(27f * s, Color.WHITE), textW, maxLines = 1)
+            layouts += layout("Waiting for GPS signal…", textPaint(27f * t, st.text, shadow = st.shadow), textW, maxLines = 1)
         }
         val address = addressText(data, o)
         if (address.isNotBlank()) {
-            layouts += layout(address, textPaint(27f * s, Color.WHITE), textW, maxLines = 2)
+            layouts += layout(address, textPaint(27f * t, st.text, shadow = st.shadow), textW, maxLines = 2)
         }
         val meta = listOfNotNull(
             data.coordinates.takeIf { o.showCoordinates && it.isNotBlank() },
             data.dateTime.takeIf { o.showDateTime },
         ).joinToString("  •  ")
-        if (meta.isNotBlank()) layouts += layout(meta, textPaint(27f * s, Color.WHITE), textW, maxLines = 2)
+        if (meta.isNotBlank()) layouts += layout(meta, textPaint(27f * t, st.text, shadow = st.shadow), textW, maxLines = 2)
         if (o.showNote && data.note.isNotBlank()) {
-            layouts += layout("Note : ${data.note}", textPaint(25f * s, DIM_TEXT), textW, maxLines = 1)
+            layouts += layout("Note : ${data.note}", textPaint(25f * t, st.dim, shadow = st.shadow), textW, maxLines = 1)
         }
         val contentH = layouts.sumOf { it.height } + lineGap * (layouts.size - 1)
         val brandH = if (o.showBrand) 30f * s else 0f
-        val h = max(contentH + 2 * pad + brandH, mapSize + 2 * pad).roundToInt()
+        val h = maxOf(contentH + 2 * pad + brandH, mapSize + 2 * pad, logoSize + 2 * pad).roundToInt()
 
         val bmp = Bitmap.createBitmap(width, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        c.drawRect(0f, 0f, width.toFloat(), h.toFloat(), fill(PANEL_BG))
+        c.drawRect(0f, 0f, width.toFloat(), h.toFloat(), fill(st.panel))
         var y = pad
         layouts.forEach { y = drawLayout(c, it, textLeft, y) + lineGap }
         if (o.showBrand) {
-            val p = textPaint(22f * s, DIM_TEXT)
+            val p = textPaint(22f * s, st.dim, shadow = st.shadow)
             c.drawText(BRAND, width - pad - p.measureText(BRAND), h - pad * 0.8f, p)
+        }
+        if (logo != null) {
+            val top = pad
+            drawLogo(c, logo, RectF(width - pad - logoSize, top, width - pad, top + logoSize))
         }
         if (o.showMap) {
             val top = (h - mapSize) / 2f
@@ -140,23 +177,42 @@ object StampRenderer {
         return bmp
     }
 
-    private fun minimal(width: Int, s: Float, data: StampData, o: StampOptions): Bitmap {
+    private fun minimal(width: Int, st: Style, data: StampData, o: StampOptions, logo: Bitmap?): Bitmap {
+        val s = st.s
+        val t = st.t
         val margin = 28f * s
-        val lineGap = 2f * s
+        val lineGap = 2f * t
+        val textShadow = 3f * s
         val textW = (width - 2 * margin).roundToInt().coerceAtLeast(10)
         val align = Layout.Alignment.ALIGN_OPPOSITE
+        val logoSize = if (logo != null) 90f * t else 0f
         val layouts = mutableListOf<StaticLayout>()
-        layouts += layout(titleText(data, o), textPaint(36f * s, Color.WHITE, bold = true, shadow = 3f * s), textW, align)
+        layouts += layout(titleText(data, o), textPaint(36f * t, st.text, bold = true, shadow = textShadow), textW, align)
         bodyLines(data, o).forEach { (text, _) ->
-            layouts += layout(text, textPaint(28f * s, Color.WHITE, shadow = 3f * s), textW, align)
+            layouts += layout(text, textPaint(28f * t, st.text, shadow = textShadow), textW, align)
         }
         if (o.showBrand) {
-            layouts += layout(BRAND, textPaint(22f * s, DIM_TEXT, shadow = 3f * s), textW, align)
+            layouts += layout(BRAND, textPaint(22f * t, st.dim, shadow = textShadow), textW, align)
         }
-        val h = (layouts.sumOf { it.height } + lineGap * layouts.size + 2 * margin).roundToInt()
+        val logoBlock = if (logo != null) logoSize + lineGap * 3 else 0f
+        val textH = layouts.sumOf { it.height } + lineGap * layouts.size
+        val h = (logoBlock + textH + 2 * margin).roundToInt()
         val bmp = Bitmap.createBitmap(width, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
+        if (st.panel ushr 24 != 0) {
+            // Soft panel behind the text block, right aligned.
+            val widest = layouts.maxOf { l -> (0 until l.lineCount).maxOfOrNull { l.getLineWidth(it) } ?: 0f }
+            val panelW = maxOf(widest, logoSize) + margin
+            c.drawRoundRect(
+                RectF(width - margin / 2 - panelW - margin / 2, margin / 2, width - margin / 2, h - margin / 2),
+                16f * s, 16f * s, fill(st.panel),
+            )
+        }
         var y = margin
+        if (logo != null) {
+            drawLogo(c, logo, RectF(width - margin - logoSize, y, width - margin, y + logoSize))
+            y += logoBlock
+        }
         layouts.forEach { y = drawLayout(c, it, margin, y) + lineGap }
         return bmp
     }
@@ -184,13 +240,13 @@ object StampRenderer {
         return lines
     }
 
-    private fun drawBrandTag(c: Canvas, right: Float, brandH: Float, radius: Float, s: Float) {
+    private fun drawBrandTag(c: Canvas, right: Float, top: Float, brandH: Float, radius: Float, s: Float) {
         val p = textPaint(24f * s, Color.WHITE)
         val dot = 7f * s
         val padH = 14f * s
         val tagW = p.measureText(BRAND) + 2 * padH + dot * 2 + 8f * s
-        c.drawRoundRect(RectF(right - tagW, 0f, right, brandH + radius), radius * 0.6f, radius * 0.6f, fill(TAG_BG))
-        val cy = brandH / 2f
+        c.drawRoundRect(RectF(right - tagW, top, right, top + brandH + radius), radius * 0.6f, radius * 0.6f, fill(TAG_BG))
+        val cy = top + brandH / 2f
         c.drawCircle(right - tagW + padH + dot, cy, dot, fill(Color.rgb(76, 175, 80)))
         val baseline = cy - (p.ascent() + p.descent()) / 2f
         c.drawText(BRAND, right - tagW + padH + dot * 2 + 8f * s, baseline, p)
@@ -213,6 +269,16 @@ object StampRenderer {
             strokeWidth = 2f * s
             color = Color.argb(140, 255, 255, 255)
         })
+    }
+
+    /** Draws [logo] fitted inside [box], keeping its shape. */
+    private fun drawLogo(c: Canvas, logo: Bitmap, box: RectF) {
+        val scale = min(box.width() / logo.width, box.height() / logo.height)
+        val w = logo.width * scale
+        val h = logo.height * scale
+        val left = box.right - w
+        val top = box.top + (box.height() - h) / 2f
+        c.drawBitmap(logo, null, RectF(left, top, left + w, top + h), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
     }
 
     private fun centerCrop(srcW: Int, srcH: Int, dstW: Float, dstH: Float): Rect {
@@ -261,7 +327,6 @@ object StampRenderer {
 
     private fun fill(color: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
 
-    private val PANEL_BG = Color.argb(150, 20, 20, 20)
     private val TAG_BG = Color.argb(215, 32, 32, 32)
     private val DIM_TEXT = Color.rgb(214, 214, 214)
 }

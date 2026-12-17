@@ -8,6 +8,7 @@ import io.github.kashish1809.geoimage.location.ResolvedAddress
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.SimpleTimeZone
 import java.util.TimeZone
 import kotlin.math.abs
 import kotlin.math.roundToLong
@@ -42,6 +43,38 @@ object StampFormatter {
         )
     }
 
+    /**
+     * Stamp text for a photo taken earlier, from its own location and time. [offsetMinutes] is
+     * the photo's UTC offset when it records one; otherwise the phone's time zone is used.
+     */
+    fun buildForPhoto(
+        s: AppSettings,
+        latitude: Double?,
+        longitude: Double?,
+        address: ResolvedAddress?,
+        takenAt: Long,
+        offsetMinutes: Int?,
+    ): StampData {
+        val hasCoords = latitude != null && longitude != null
+        val title = when {
+            address != null && address.title.isNotBlank() -> address.title
+            hasCoords -> "Location from photo"
+            else -> "Location unknown"
+        }
+        return StampData(
+            title = title,
+            flag = flagEmoji(address?.countryCode),
+            address = address?.fullAddress.orEmpty(),
+            plusCode = if (hasCoords) PlusCode.shortCode(latitude!!, longitude!!) else "",
+            coordinates = if (hasCoords) formatCoordinates(latitude!!, longitude!!, s.coordinateFormat) else "",
+            dateTime = formatDateTime(takenAt, s, offsetMinutes),
+            note = s.note,
+            latitude = latitude,
+            longitude = longitude,
+            waitingForLocation = false,
+        )
+    }
+
     fun formatCoordinates(lat: Double, lng: Double, format: CoordinateFormat): String = when (format) {
         CoordinateFormat.DECIMAL -> String.format(Locale.US, "Lat %.5f° Long %.5f°", lat, lng)
         CoordinateFormat.DMS -> "${dms(lat, 'N', 'S')}  ${dms(lng, 'E', 'W')}"
@@ -57,18 +90,22 @@ object StampFormatter {
         return String.format(Locale.US, "%d°%02d'%04.1f\"%c", degrees, minutes, seconds, hemisphere)
     }
 
-    fun formatDateTime(now: Long, s: AppSettings): String {
+    fun formatDateTime(now: Long, s: AppSettings, offsetMinutes: Int? = null): String {
         val time = if (s.use24Hour) "HH:mm" else "hh:mm a"
         val formatter = SimpleDateFormat("EEEE, ${s.dateFormat.pattern} $time", Locale.getDefault())
-        return "${formatter.format(Date(now))} ${gmtOffset(now)}"
+        if (offsetMinutes == null) return "${formatter.format(Date(now))} ${gmtOffset(now)}"
+        formatter.timeZone = SimpleTimeZone(offsetMinutes * 60_000, "photo")
+        return "${formatter.format(Date(now))} GMT ${formatOffset(offsetMinutes)}"
     }
 
     /** e.g. "GMT +05:30" */
     fun gmtOffset(now: Long): String = "GMT ${offsetString(now)}"
 
     /** e.g. "+05:30" */
-    fun offsetString(now: Long): String {
-        val offsetMinutes = TimeZone.getDefault().getOffset(now) / 60_000
+    fun offsetString(now: Long): String = formatOffset(TimeZone.getDefault().getOffset(now) / 60_000)
+
+    /** 330 -> "+05:30" */
+    fun formatOffset(offsetMinutes: Int): String {
         val sign = if (offsetMinutes >= 0) '+' else '-'
         val m = abs(offsetMinutes)
         return String.format(Locale.US, "%c%02d:%02d", sign, m / 60, m % 60)

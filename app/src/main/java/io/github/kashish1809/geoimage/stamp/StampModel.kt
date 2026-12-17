@@ -6,7 +6,35 @@ enum class StampTemplate(val label: String, val description: String) {
     MINIMAL("Minimal", "Text only, bottom right"),
 }
 
-/** Which parts of the stamp are drawn. */
+enum class StampPosition(val label: String) {
+    BOTTOM("Bottom"),
+    TOP("Top"),
+}
+
+enum class StampTextSize(val label: String, val scale: Float) {
+    SMALL("Small", 0.8f),
+    MEDIUM("Medium", 1f),
+    LARGE("Large", 1.25f),
+}
+
+/** Text colours offered for the stamp, as ARGB. */
+enum class StampTextColor(val label: String, val argb: Int) {
+    WHITE("White", 0xFFFFFFFF.toInt()),
+    YELLOW("Yellow", 0xFFFFD54F.toInt()),
+    CYAN("Cyan", 0xFF80DEEA.toInt()),
+    GREEN("Green", 0xFFA5D6A7.toInt()),
+    ORANGE("Orange", 0xFFFFB74D.toInt()),
+}
+
+/** How dark the panel behind the stamp text is. */
+enum class StampBackground(val label: String, val alpha: Int) {
+    NONE("None", 0),
+    LIGHT("Light", 90),
+    MEDIUM("Medium", 150),
+    DARK("Dark", 210),
+}
+
+/** Which parts of the stamp are drawn, and how it looks. */
 data class StampOptions(
     val template: StampTemplate = StampTemplate.CLASSIC,
     val showMap: Boolean = true,
@@ -17,6 +45,10 @@ data class StampOptions(
     val showNote: Boolean = true,
     val showFlag: Boolean = true,
     val showBrand: Boolean = true,
+    val position: StampPosition = StampPosition.BOTTOM,
+    val textSize: StampTextSize = StampTextSize.MEDIUM,
+    val textColor: StampTextColor = StampTextColor.WHITE,
+    val background: StampBackground = StampBackground.MEDIUM,
 )
 
 /** Already-formatted text for the stamp. */

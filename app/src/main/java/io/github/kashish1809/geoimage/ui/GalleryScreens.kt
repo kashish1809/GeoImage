@@ -2,7 +2,11 @@
 
 package io.github.kashish1809.geoimage.ui
 
+import android.Manifest
+import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,11 +23,13 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,18 +63,71 @@ import java.util.Locale
 
 @Composable
 fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val records by vm.records.collectAsStateWithLifecycle()
     val sorted = remember(records) { records.sortedByDescending { it.timestamp } }
+    var stamping by remember { mutableStateOf(false) }
+
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        stamping = true
+        scope.launch {
+            val record = vm.stampExistingPhoto(uri)
+            stamping = false
+            if (record != null) {
+                onOpen(record)
+            } else {
+                Toast.makeText(context, "That photo could not be opened", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    // Android 10+ hides a photo's GPS unless the app may read media location, so ask first.
+    val askMediaLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        pickPhoto.launch(arrayOf("image/*"))
+    }
+    fun startStamping() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            !context.hasPermission(Manifest.permission.ACCESS_MEDIA_LOCATION)
+        ) {
+            askMediaLocation.launch(Manifest.permission.ACCESS_MEDIA_LOCATION)
+        } else {
+            pickPhoto.launch(arrayOf("image/*"))
+        }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("My captures") },
                 navigationIcon = { BackButton(onBack) },
+                actions = {
+                    IconButton(onClick = { startStamping() }, enabled = !stamping) {
+                        Icon(Icons.Filled.AddPhotoAlternate, contentDescription = "Stamp a photo from your gallery")
+                    }
+                },
             )
         }
     ) { padding ->
+        if (stamping) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator()
+                    Text("Adding the stamp…", modifier = Modifier.padding(top = 12.dp))
+                }
+            }
+            return@Scaffold
+        }
         if (sorted.isEmpty()) {
-            EmptyState("No photos yet. Take one and it will show up here.", Modifier.padding(padding))
+            EmptyState(
+                "No photos yet. Take one, or tap the photo button above to stamp one from your gallery.",
+                Modifier.padding(padding),
+            )
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
