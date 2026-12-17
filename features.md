@@ -20,7 +20,7 @@ Every feature that is in the code today, grouped by where you find it in the app
 | ⚠️ Volume-button shutter | Either volume button takes a photo or starts/stops a video while the camera screen is open. Can be turned off in Settings → Camera |
 | ⚠️ Capture feedback | A quick white flash on the viewfinder and a short vibration when a photo is taken |
 | ⚠️ Shutter sound | The phone's own camera sounds for photos and for starting and stopping a video. Can be turned off in Settings → Camera (some countries' phones always play it) |
-| ⚠️ Level line | Optional line in the middle of the viewfinder that turns green when the phone is level, upright or sideways. Turn it on in Settings → Camera |
+| ⚠️ Level line | Optional line in the middle of the viewfinder that turns bold white when the phone is level, upright or sideways. Turn it on in Settings → Camera |
 | Flash | Off → On → Auto for photos; On turns the torch on for video. Greyed out on cameras without a flash |
 | Front / back camera | Switch button; falls back to the back camera if the front one is missing |
 | Aspect ratio | 4:3 or 16:9, used for both the preview and the saved file |
@@ -35,7 +35,7 @@ Every feature that is in the code today, grouped by where you find it in the app
 | Feature | Details |
 |---|---|
 | Live stamp preview | Shown on the viewfinder, drawn by the same code that writes it into the file |
-| Map thumbnail | OpenStreetMap tiles around your position with a red pin and map credit; tiles are cached for 7 days |
+| Map thumbnail | OpenStreetMap tiles around your position, in grey, with a black pin and map credit; tiles are cached for 7 days |
 | Satellite map | Optional "Satellite" style in Settings. Greyed out until a satellite map provider is set in `gradle.properties`, because there is no free one to use by default |
 | Place name | City, state and country from the phone's geocoder |
 | Country flag | Flag emoji from the country code (off by default) |
