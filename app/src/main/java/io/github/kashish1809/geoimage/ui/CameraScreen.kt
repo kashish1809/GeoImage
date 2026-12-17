@@ -134,6 +134,7 @@ fun CameraScreen(
 
     val settings by vm.settings.collectAsStateWithLifecycle()
     val records by vm.records.collectAsStateWithLifecycle()
+    val locationIssue by vm.locationIssue.collectAsStateWithLifecycle()
     val stampAtTop = settings.stampPosition == StampPosition.TOP
     val pickLogo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
@@ -409,6 +410,15 @@ fun CameraScreen(
                 CameraPreview(previewView, controller)
                 if (settings.gridEnabled) GridOverlay()
                 StampOverlay(vm, settings)
+                val issue = locationIssue
+                if (issue != null && !recording && !showExposure) {
+                    LocationBanner(
+                        issue,
+                        Modifier
+                            .align(if (stampAtTop) Alignment.BottomCenter else Alignment.TopCenter)
+                            .padding(10.dp),
+                    )
+                }
                 if (recording) {
                     Row(
                         modifier = Modifier

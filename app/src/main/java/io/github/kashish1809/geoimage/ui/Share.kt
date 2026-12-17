@@ -45,7 +45,7 @@ fun openInMaps(context: Context, lat: Double, lng: Double, label: String) {
     startSafely(context, Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lng?q=$query")))
 }
 
-private fun startSafely(context: Context, intent: Intent) {
+internal fun startSafely(context: Context, intent: Intent) {
     try {
         if (context !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
