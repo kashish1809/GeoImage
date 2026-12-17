@@ -31,7 +31,12 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 shrinks and optimises the code; release builds run much smoother than debug ones.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            // Signed with the debug key so `./gradlew installRelease` works for testing.
+            // Use your own signing key before publishing.
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
