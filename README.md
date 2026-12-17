@@ -25,7 +25,7 @@ GeoImage is an Android camera app that stamps every photo and video with where a
 - Videos: GPS location written into the MP4
 
 **Bottom bar**
-- **Preview**: your captures in a grid; open one to share it, see it on a map or delete it
+- **Preview**: your captures in a grid; open one to share it, see it on a map or delete it. The gallery's photo button stamps any photo from your phone with the place and time saved in it
 - **Edit Address**: type your own place name, address and coordinates to use instead of GPS, or fill them from the current fix
 - **Storage**: choose the folder (Pictures/&lt;folder&gt; and Movies/&lt;folder&gt;), and optionally keep an unstamped copy
 - **Template**: pick a layout and which parts to show
@@ -35,7 +35,7 @@ GeoImage is an Android camera app that stamps every photo and video with where a
 - Export as CSV (spreadsheets) or KML (Google Earth, Google My Maps)
 
 **Settings**
-- Date format, 12/24-hour clock, coordinate format, map zoom level
+- Date format, 12/24-hour clock, coordinate format, map style and zoom level
 
 ## Tech
 
