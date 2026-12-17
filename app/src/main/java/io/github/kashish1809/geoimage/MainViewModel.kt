@@ -17,6 +17,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.kashish1809.geoimage.data.AppSettings
 import io.github.kashish1809.geoimage.data.CaptureRecord
+import io.github.kashish1809.geoimage.data.MapType
 import io.github.kashish1809.geoimage.data.MediaType
 import io.github.kashish1809.geoimage.data.RecordStore
 import io.github.kashish1809.geoimage.data.SettingsRepository
@@ -280,6 +281,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------------ settings
 
     fun updateSettings(transform: (AppSettings) -> AppSettings) = settingsRepo.update(transform)
+
+    /**
+     * A small map of where the phone is, drawn as [type], for the map type picker. Null without a
+     * location, or when that type can't be drawn with the current map settings.
+     */
+    suspend fun mapPreview(type: MapType): Bitmap? {
+        val s = settings.value
+        if (!s.mapTypeAvailable(type)) return null
+        val loc = _location.value
+        val lat = (if (s.manualEnabled) s.manualLat else null) ?: loc?.latitude ?: return null
+        val lng = (if (s.manualEnabled) s.manualLng else null) ?: loc?.longitude ?: return null
+        return mapProvider.thumbnail(lat, lng, s.mapZoom, sizePx = 192, type = type, googleKey = s.googleKeyInUse)
+    }
 
     /** Null when Google accepts [key] for maps; otherwise Google's reason. */
     suspend fun checkGoogleKey(key: String): String? = mapProvider.checkGoogleKey(key)
