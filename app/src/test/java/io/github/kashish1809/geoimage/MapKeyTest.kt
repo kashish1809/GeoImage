@@ -31,4 +31,12 @@ class MapKeyTest {
         assertTrue(key(18.9220, 72.8347).isFarFrom(key(18.9400, 72.8347)))
         assertTrue(key(18.9220, 72.8347).isFarFrom(key(18.9220, 72.8200)))
     }
+
+    @Test
+    fun switchingToGoogleOrChangingTheKeyFetchesANewMap() {
+        val osm = MapKey.of(18.9220, 72.8347, 17, satellite = false)
+        val google = MapKey.of(18.9220, 72.8347, 17, satellite = false, googleKey = "key-one")
+        assertFalse(osm == google)
+        assertFalse(google == MapKey.of(18.9220, 72.8347, 17, satellite = false, googleKey = "key-two"))
+    }
 }

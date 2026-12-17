@@ -17,7 +17,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.kashish1809.geoimage.data.AppSettings
 import io.github.kashish1809.geoimage.data.CaptureRecord
-import io.github.kashish1809.geoimage.data.MapType
 import io.github.kashish1809.geoimage.data.MediaType
 import io.github.kashish1809.geoimage.data.RecordStore
 import io.github.kashish1809.geoimage.data.SettingsRepository
@@ -50,6 +49,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -141,6 +141,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             settings.map { it.showHeading }.distinctUntilChanged().collect { syncHeading() }
         }
         viewModelScope.launch {
+            // Switching between OpenStreetMap and Google looks the address up again straight away.
+            settings.map { it.googleKeyInUse }.distinctUntilChanged().drop(1).collect {
+                geocodeJob?.cancel()
+                addressFrom = null
+                lastLookupAt = null
+                _location.value?.let { loc -> updateAddress(loc) }
+            }
+        }
+        viewModelScope.launch {
             combine(settings, _location, mapAttempt) { s, loc, attempt -> mapKey(s, loc) to attempt }
                 .distinctUntilChanged()
                 .collect { (key, _) ->
@@ -148,7 +157,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (key == null || mapShown?.isFarFrom(key) == true) _mapBitmap.value = null
                     // Null when the tiles can't be loaded. The stamp then shows a placeholder.
                     _mapBitmap.value = key?.let {
-                        mapProvider.thumbnail(it.latitude, it.longitude, it.zoom, useSatellite = it.satellite)
+                        mapProvider.thumbnail(it.latitude, it.longitude, it.zoom, useSatellite = it.satellite, googleKey = it.googleKey)
                     }
                     mapShown = key.takeIf { _mapBitmap.value != null }
                     if (key != null && _mapBitmap.value == null) retryMapLater()
@@ -243,7 +252,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!AddressPolicy.mayLookUp(now, lastLookupAt)) return
         lastLookupAt = now
         geocodeJob = viewModelScope.launch {
-            val address = resolver.resolve(loc.latitude, loc.longitude) ?: return@launch
+            val address = resolver.resolve(loc.latitude, loc.longitude, settings.value.googleKeyInUse) ?: return@launch
             _address.value = address
             addressFrom = loc
         }
@@ -262,8 +271,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val lat = if (s.manualEnabled && s.manualLat != null) s.manualLat else loc?.latitude
         val lng = if (s.manualEnabled && s.manualLng != null) s.manualLng else loc?.longitude
         if (lat == null || lng == null) return null
-        val satellite = s.mapType == MapType.SATELLITE && MapThumbnailProvider.satelliteAvailable
-        return MapKey.of(lat, lng, s.mapZoom, satellite)
+        return MapKey.of(lat, lng, s.mapZoom, s.satelliteMap, s.googleKeyInUse)
     }
 
     /** Current fix as text for the Edit Address dialog. */
@@ -272,6 +280,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------------ settings
 
     fun updateSettings(transform: (AppSettings) -> AppSettings) = settingsRepo.update(transform)
+
+    /** Null when Google accepts [key] for maps; otherwise Google's reason. */
+    suspend fun checkGoogleKey(key: String): String? = mapProvider.checkGoogleKey(key)
 
     // ------------------------------------------------------------------ logo
 
@@ -339,7 +350,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val known = _address.value
         if (known != null && !AddressPolicy.isWrong(addressFrom?.distanceTo(loc))) return known
         // Runs on its own so that a slow network can't hold the photo up for longer than the limit.
-        val lookup = viewModelScope.async { resolver.resolve(loc.latitude, loc.longitude) }
+        val key = settings.value.googleKeyInUse
+        val lookup = viewModelScope.async { resolver.resolve(loc.latitude, loc.longitude, key) }
         return withTimeoutOrNull(ADDRESS_WAIT_MS) { lookup.await() }
     }
 
@@ -431,13 +443,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val lat = photoLat ?: s.manualLat.takeIf { manual }
         val lng = photoLng ?: s.manualLng.takeIf { manual }
         val address = when {
-            photoLat != null && photoLng != null -> resolver.resolve(photoLat, photoLng)
+            photoLat != null && photoLng != null -> resolver.resolve(photoLat, photoLng, s.googleKeyInUse)
             manual -> ResolvedAddress(s.manualTitle.ifBlank { "Custom location" }, s.manualAddress, null)
             else -> null
         }
         val map = if (s.showMap && lat != null && lng != null) {
-            val satellite = s.mapType == MapType.SATELLITE && MapThumbnailProvider.satelliteAvailable
-            mapProvider.thumbnail(lat, lng, s.mapZoom, useSatellite = satellite)
+            mapProvider.thumbnail(lat, lng, s.mapZoom, useSatellite = s.satelliteMap, googleKey = s.googleKeyInUse)
         } else {
             null
         }

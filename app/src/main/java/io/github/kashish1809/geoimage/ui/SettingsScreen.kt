@@ -27,6 +27,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.KeyboardType
+import io.github.kashish1809.geoimage.data.MapSource
+import kotlinx.coroutines.launch
 import io.github.kashish1809.geoimage.BuildConfig
 import io.github.kashish1809.geoimage.MainViewModel
 import io.github.kashish1809.geoimage.data.CoordinateFormat
@@ -62,8 +73,16 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 RadioRow(option.label, s.coordinateFormat == option) { vm.updateSettings { it.copy(coordinateFormat = option) } }
             }
 
-            Section("Map thumbnail")
-            val satelliteReady = MapThumbnailProvider.satelliteAvailable
+            Section("Map and address")
+            MapSource.entries.forEach { option ->
+                RadioRow(option.label, s.mapSource == option) { vm.updateSettings { it.copy(mapSource = option) } }
+            }
+            if (s.mapSource == MapSource.GOOGLE) {
+                GoogleKeyField(vm, s.googleApiKey)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("Map style")
+            val satelliteReady = s.satelliteAvailable
             MapType.entries.forEach { option ->
                 val enabled = option == MapType.STANDARD || satelliteReady
                 RadioRow(option.label, s.mapType == option && enabled, enabled) {
@@ -72,7 +91,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
             if (!satelliteReady) {
                 Text(
-                    "Satellite needs a satellite map provider set in gradle.properties (geoimage.satelliteTileUrl). See the README.",
+                    "Satellite needs Google Maps with your key, or a satellite map provider set in gradle.properties (geoimage.satelliteTileUrl).",
                     color = Muted,
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -105,13 +124,66 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
 
             Section("About")
             Text("GeoImage ${BuildConfig.VERSION_NAME}")
-            Text("Map data ${BuildConfig.TILE_ATTRIBUTION}", color = Muted, style = MaterialTheme.typography.bodySmall)
-            if (BuildConfig.SATELLITE_ATTRIBUTION.isNotBlank()) {
-                Text("Satellite imagery ${BuildConfig.SATELLITE_ATTRIBUTION}", color = Muted, style = MaterialTheme.typography.bodySmall)
+            if (s.usesGoogle) {
+                Text("Maps and addresses ${MapThumbnailProvider.GOOGLE_CREDIT}", color = Muted, style = MaterialTheme.typography.bodySmall)
+            } else {
+                Text("Map data ${BuildConfig.TILE_ATTRIBUTION}", color = Muted, style = MaterialTheme.typography.bodySmall)
+                if (BuildConfig.SATELLITE_ATTRIBUTION.isNotBlank()) {
+                    Text("Satellite imagery ${BuildConfig.SATELLITE_ATTRIBUTION}", color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+                Text("Addresses come from your phone's built-in geocoder.", color = Muted, style = MaterialTheme.typography.bodySmall)
             }
-            Text("Addresses come from your phone's built-in geocoder.", color = Muted, style = MaterialTheme.typography.bodySmall)
         }
     }
+}
+
+/** Where the user pastes their Google key. It's saved, and checked with Google, on Save. */
+@Composable
+private fun GoogleKeyField(vm: MainViewModel, savedKey: String) {
+    var text by rememberSaveable(savedKey) { mutableStateOf(savedKey) }
+    var checking by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    OutlinedTextField(
+        value = text,
+        onValueChange = { text = it.trim(); result = null },
+        label = { Text("Google Maps API key") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(
+            enabled = !checking && text.isNotBlank(),
+            onClick = {
+                val key = text.trim()
+                vm.updateSettings { it.copy(googleApiKey = key) }
+                checking = true
+                result = null
+                scope.launch {
+                    val problem = vm.checkGoogleKey(key)
+                    result = problem?.let { "Google refused the key: $it" } ?: "The key works."
+                    checking = false
+                }
+            },
+        ) { Text(if (checking) "Checking…" else "Save and check") }
+        if (savedKey.isNotBlank()) {
+            TextButton(onClick = {
+                text = ""
+                result = null
+                vm.updateSettings { it.copy(googleApiKey = "") }
+            }) { Text("Remove key") }
+        }
+    }
+    result?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    Text(
+        "Make a key in Google Cloud Console with the Maps Static API and Geocoding API turned on. " +
+            "Google needs a billing account, and small use stays within its free monthly amount. " +
+            "Until a key is saved, OpenStreetMap and your phone's address lookup are used. " +
+            "The key stays on this phone and is left out of backups.",
+        color = Muted,
+        style = MaterialTheme.typography.bodySmall,
+    )
 }
 
 private fun zoomHint(z: Int) = when {

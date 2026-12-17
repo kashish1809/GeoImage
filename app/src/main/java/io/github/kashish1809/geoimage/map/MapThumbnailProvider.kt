@@ -16,6 +16,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
@@ -41,10 +43,93 @@ class MapThumbnailProvider(context: Context) {
         zoom: Int,
         sizePx: Int = 320,
         useSatellite: Boolean = false,
+        googleKey: String? = null,
     ): Bitmap? = withContext(Dispatchers.IO) {
+        if (!googleKey.isNullOrBlank()) {
+            return@withContext runCatching {
+                google(googleKey, latitude, longitude, zoom.coerceIn(3, 19), sizePx, useSatellite)
+            }.getOrNull()
+        }
         val source = if (useSatellite && satelliteAvailable) satellite else standard
         runCatching { build(source, latitude, longitude, zoom.coerceIn(3, 19), sizePx) }.getOrNull()
     }
+
+    /**
+     * Asks Google for one small map with this key. Returns null when the key works, or Google's
+     * own explanation when it doesn't.
+     */
+    suspend fun checkGoogleKey(key: String): String? = withContext(Dispatchers.IO) {
+        val connection = (URL(googleUrl(key, 28.6139, 77.2090, 12, 64, satellite = false)).openConnection() as HttpURLConnection)
+            .apply {
+                connectTimeout = 8_000
+                readTimeout = 8_000
+            }
+        try {
+            if (connection.responseCode == HttpURLConnection.HTTP_OK) {
+                null
+            } else {
+                val text = connection.errorStream?.use { it.readBytes().decodeToString() }.orEmpty()
+                text.trim().take(300).ifBlank { "Google answered with error ${connection.responseCode}." }
+            }
+        } catch (e: Exception) {
+            "Couldn't reach Google. Check the internet connection."
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    /**
+     * One map picture from Google's Maps Static API, with Google's own pin. Not cached on disk.
+     */
+    private fun google(key: String, lat: Double, lng: Double, zoom: Int, size: Int, satellite: Boolean): Bitmap? {
+        // The free size limit is 640 px; Google scales it up 2x when asked.
+        val scale = if (size > 640) 2 else 1
+        val request = (size / scale).coerceIn(64, 640)
+        val connection = (URL(googleUrl(key, lat, lng, zoom, request, satellite, scale)).openConnection() as HttpURLConnection)
+            .apply {
+                connectTimeout = 8_000
+                readTimeout = 8_000
+            }
+        return try {
+            if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
+            val bytes = connection.inputStream.use { it.readBytes() }
+            val image = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+            if (image.width == size && image.height == size) {
+                image
+            } else {
+                Bitmap.createScaledBitmap(image, size, size, true).also { if (it !== image) image.recycle() }
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun googleUrl(
+        key: String,
+        lat: Double,
+        lng: Double,
+        zoom: Int,
+        size: Int,
+        satellite: Boolean,
+        scale: Int = 1,
+    ): String {
+        val center = String.format(Locale.US, "%.6f,%.6f", lat, lng)
+        val parts = mutableListOf(
+            "center=$center",
+            "zoom=$zoom",
+            "size=${size}x$size",
+            "scale=$scale",
+            "maptype=${if (satellite) "satellite" else "roadmap"}",
+            "markers=" + enc("color:black|$center"),
+            "language=" + enc(Locale.getDefault().toLanguageTag()),
+            "key=" + enc(key.trim()),
+        )
+        // Grey roads to match the app's black and white look. Satellite photos stay as they are.
+        if (!satellite) parts += "style=" + enc("saturation:-100")
+        return "https://maps.googleapis.com/maps/api/staticmap?" + parts.joinToString("&")
+    }
+
+    private fun enc(value: String) = URLEncoder.encode(value, "UTF-8")
 
     /** Deletes tiles downloaded over a month ago, so travelling doesn't fill the cache. */
     suspend fun removeOldTiles() = withContext(Dispatchers.IO) {
@@ -154,6 +239,8 @@ class MapThumbnailProvider(context: Context) {
     }
 
     companion object {
+        const val GOOGLE_CREDIT = "© Google"
+
         /** True when a satellite tile server has been set in gradle.properties. */
         val satelliteAvailable: Boolean get() = BuildConfig.SATELLITE_TILE_URL_TEMPLATE.isNotBlank()
 

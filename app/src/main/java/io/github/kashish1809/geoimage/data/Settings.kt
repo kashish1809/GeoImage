@@ -53,6 +53,12 @@ enum class VideoQuality(val label: String) {
     UHD("2160p (4K), if the camera supports it"),
 }
 
+/** Where the stamp's map picture and address come from. */
+enum class MapSource(val label: String) {
+    OPEN_STREET_MAP("OpenStreetMap (free, no key needed)"),
+    GOOGLE("Google Maps (needs your own API key)"),
+}
+
 enum class MapType(val label: String) {
     STANDARD("Standard"),
     SATELLITE("Satellite"),
@@ -98,7 +104,21 @@ data class AppSettings(
     val showLevel: Boolean = false,
     val photoQuality: PhotoQuality = PhotoQuality.HIGH,
     val videoQuality: VideoQuality = VideoQuality.FHD,
+    val mapSource: MapSource = MapSource.OPEN_STREET_MAP,
+    /** Kept in its own file, which is left out of backups. */
+    val googleApiKey: String = "",
 ) {
+    /** True when Google Maps is picked and a key has been entered. */
+    val usesGoogle: Boolean get() = mapSource == MapSource.GOOGLE && googleApiKey.isNotBlank()
+
+    /** Satellite works with Google, or with OpenStreetMap when a satellite tile server is set. */
+    val satelliteAvailable: Boolean get() = usesGoogle || MapThumbnailProvider.satelliteAvailable
+
+    val satelliteMap: Boolean get() = mapType == MapType.SATELLITE && satelliteAvailable
+
+    /** The Google key to use for maps and addresses, or null for OpenStreetMap and the phone. */
+    val googleKeyInUse: String? get() = googleApiKey.trim().takeIf { usesGoogle }
+
     fun toStampOptions() = StampOptions(
         template = template,
         showMap = showMap,
@@ -113,7 +133,7 @@ data class AppSettings(
         textSize = stampTextSize,
         textColor = stampTextColor,
         background = stampBackground,
-        mapCredit = MapThumbnailProvider.credit(mapType == MapType.SATELLITE),
+        mapCredit = if (usesGoogle) MapThumbnailProvider.GOOGLE_CREDIT else MapThumbnailProvider.credit(satelliteMap),
     )
 }
 
@@ -121,6 +141,10 @@ data class AppSettings(
 class SettingsRepository(context: Context) {
     private val prefs = context.applicationContext
         .getSharedPreferences("geoimage_settings", Context.MODE_PRIVATE)
+
+    /** The Google key lives apart from the other settings so backups can leave it out. */
+    private val keys = context.applicationContext
+        .getSharedPreferences("geoimage_keys", Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(load())
     val state: StateFlow<AppSettings> = _state.asStateFlow()
 
@@ -173,6 +197,8 @@ class SettingsRepository(context: Context) {
             showLevel = prefs.getBoolean("showLevel", d.showLevel),
             photoQuality = enumOr(prefs.getString("photoQuality", null), d.photoQuality),
             videoQuality = enumOr(prefs.getString("videoQuality", null), d.videoQuality),
+            mapSource = enumOr(prefs.getString("mapSource", null), d.mapSource),
+            googleApiKey = keys.getString("googleApiKey", "") ?: "",
         )
     }
 
@@ -217,7 +243,11 @@ class SettingsRepository(context: Context) {
             .putBoolean("showLevel", s.showLevel)
             .putString("photoQuality", s.photoQuality.name)
             .putString("videoQuality", s.videoQuality.name)
+            .putString("mapSource", s.mapSource.name)
             .apply()
+        if (keys.getString("googleApiKey", "") != s.googleApiKey) {
+            keys.edit().putString("googleApiKey", s.googleApiKey).apply()
+        }
     }
 
     private inline fun <reified T : Enum<T>> enumOr(name: String?, default: T): T =

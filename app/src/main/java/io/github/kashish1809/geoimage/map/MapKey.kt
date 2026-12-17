@@ -7,7 +7,14 @@ import kotlin.math.roundToLong
  * Which map thumbnail to show. Coordinates are rounded to 0.0001 degrees (about 11 m) so the
  * thumbnail isn't rebuilt for tiny GPS movements.
  */
-data class MapKey(private val latSteps: Long, private val lngSteps: Long, val zoom: Int, val satellite: Boolean) {
+data class MapKey(
+    private val latSteps: Long,
+    private val lngSteps: Long,
+    val zoom: Int,
+    val satellite: Boolean,
+    /** Null for OpenStreetMap; otherwise the Google key, so a new key fetches a new map. */
+    val googleKey: String? = null,
+) {
     val latitude: Double get() = latSteps / STEPS_PER_DEGREE
     val longitude: Double get() = lngSteps / STEPS_PER_DEGREE
 
@@ -19,11 +26,12 @@ data class MapKey(private val latSteps: Long, private val lngSteps: Long, val zo
         private const val STEPS_PER_DEGREE = 1e4
         private const val FAR_STEPS = 15L
 
-        fun of(latitude: Double, longitude: Double, zoom: Int, satellite: Boolean) = MapKey(
+        fun of(latitude: Double, longitude: Double, zoom: Int, satellite: Boolean, googleKey: String? = null) = MapKey(
             (latitude * STEPS_PER_DEGREE).roundToLong(),
             (longitude * STEPS_PER_DEGREE).roundToLong(),
             zoom,
             satellite,
+            googleKey,
         )
     }
 }

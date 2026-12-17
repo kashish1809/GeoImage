@@ -2,4 +2,6 @@
 <!-- The log lists where you have been and points to photos that a new phone won't have. -->
 <full-backup-content>
     <exclude domain="file" path="captures.json" />
+    <!-- Your own Google Maps key stays on this phone. -->
+    <exclude domain="sharedpref" path="geoimage_keys.xml" />
 </full-backup-content>

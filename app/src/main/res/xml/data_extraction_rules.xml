@@ -3,8 +3,10 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="captures.json" />
+        <exclude domain="sharedpref" path="geoimage_keys.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="captures.json" />
+        <exclude domain="sharedpref" path="geoimage_keys.xml" />
     </device-transfer>
 </data-extraction-rules>

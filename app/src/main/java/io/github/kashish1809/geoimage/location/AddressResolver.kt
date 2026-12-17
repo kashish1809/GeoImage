@@ -9,6 +9,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 import java.util.Locale
 import kotlin.coroutines.resume
 
@@ -20,15 +24,22 @@ data class ResolvedAddress(
     val countryCode: String?,
 )
 
-/** Reverse geocoding with Android's built-in Geocoder (no API key needed). */
+/**
+ * Reverse geocoding with Android's built-in Geocoder (no API key needed), or with Google's
+ * Geocoding API when the user has picked Google Maps and entered their own key.
+ */
 class AddressResolver(context: Context) {
     private val appContext = context.applicationContext
     private val plusCodePrefix =
         Regex("^[23456789CFGHJMPQRVWX]{2,8}\\+[23456789CFGHJMPQRVWX]{0,3},?\\s*", RegexOption.IGNORE_CASE)
 
-    suspend fun resolve(latitude: Double, longitude: Double): ResolvedAddress? {
+    suspend fun resolve(latitude: Double, longitude: Double, googleKey: String? = null): ResolvedAddress? {
         // The geocoder throws on coordinates that can't exist, which a damaged photo can contain.
         if (latitude !in -90.0..90.0 || longitude !in -180.0..180.0) return null
+        if (!googleKey.isNullOrBlank()) {
+            // If Google can't answer (no network, key refused), the phone's own lookup still can.
+            fromGoogle(googleKey, latitude, longitude)?.let { return it }
+        }
         if (!Geocoder.isPresent()) return null
         val geocoder = Geocoder(appContext, Locale.getDefault())
         val address = withTimeoutOrNull(10_000L) {
@@ -65,6 +76,27 @@ class AddressResolver(context: Context) {
             }
         }
 
+    private suspend fun fromGoogle(key: String, lat: Double, lng: Double): ResolvedAddress? =
+        withContext(Dispatchers.IO) {
+            val url = "https://maps.googleapis.com/maps/api/geocode/json" +
+                "?latlng=" + String.format(Locale.US, "%.6f,%.6f", lat, lng) +
+                "&language=" + URLEncoder.encode(Locale.getDefault().toLanguageTag(), "UTF-8") +
+                "&key=" + URLEncoder.encode(key.trim(), "UTF-8")
+            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8_000
+                readTimeout = 8_000
+            }
+            try {
+                if (connection.responseCode != HttpURLConnection.HTTP_OK) return@withContext null
+                val body = connection.inputStream.use { it.readBytes().decodeToString() }
+                parseGoogle(body)?.let { it.copy(fullAddress = it.fullAddress.replace(plusCodePrefix, "").trim()) }
+            } catch (e: Exception) {
+                null
+            } finally {
+                connection.disconnect()
+            }
+        }
+
     private fun toResolved(a: Address): ResolvedAddress {
         val city = a.locality ?: a.subAdminArea ?: a.subLocality
         val title = listOfNotNull(city, a.adminArea, a.countryName)
@@ -79,4 +111,50 @@ class AddressResolver(context: Context) {
             countryCode = a.countryCode,
         )
     }
+}
+
+/**
+ * Reads the first street-level result from a Geocoding API answer. Results that are only a plus
+ * code are skipped, since the stamp shows its own plus code.
+ */
+internal fun parseGoogle(json: String): ResolvedAddress? {
+    val root = JSONObject(json)
+    if (root.optString("status") != "OK") return null
+    val results = root.optJSONArray("results") ?: return null
+    for (i in 0 until results.length()) {
+        val result = results.getJSONObject(i)
+        val types = result.optJSONArray("types")
+        val typeList = (0 until (types?.length() ?: 0)).map { types!!.getString(it) }
+        if ("plus_code" in typeList) continue
+        val parts = result.optJSONArray("address_components") ?: continue
+        var city: String? = null
+        var district: String? = null
+        var area: String? = null
+        var state: String? = null
+        var country: String? = null
+        var countryCode: String? = null
+        for (j in 0 until parts.length()) {
+            val part = parts.getJSONObject(j)
+            val kinds = part.optJSONArray("types") ?: continue
+            val kindList = (0 until kinds.length()).map { kinds.getString(it) }
+            val long = part.optString("long_name").takeIf { it.isNotBlank() }
+            when {
+                "locality" in kindList -> city = city ?: long
+                "administrative_area_level_2" in kindList -> district = district ?: long
+                "sublocality" in kindList || "sublocality_level_1" in kindList -> area = area ?: long
+                "administrative_area_level_1" in kindList -> state = state ?: long
+                "country" in kindList -> {
+                    country = long
+                    countryCode = part.optString("short_name").takeIf { it.isNotBlank() }
+                }
+            }
+        }
+        val title = listOfNotNull(city ?: district ?: area, state, country)
+            .distinct()
+            .joinToString(", ")
+        val full = result.optString("formatted_address")
+        if (title.isBlank() && full.isBlank()) continue
+        return ResolvedAddress(title = title.ifBlank { full }, fullAddress = full, countryCode = countryCode)
+    }
+    return null
 }
