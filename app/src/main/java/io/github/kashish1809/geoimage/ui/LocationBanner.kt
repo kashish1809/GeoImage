@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LocationOff
+import androidx.compose.material.icons.outlined.LocationOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,7 +25,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.kashish1809.geoimage.location.LocationIssue
-import io.github.kashish1809.geoimage.ui.theme.Amber
 
 /** Says why the stamp has no location, or a rough one, with a button to the setting that fixes it. */
 @Composable
@@ -44,7 +43,7 @@ fun LocationBanner(issue: LocationIssue, modifier: Modifier = Modifier) {
             .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Filled.LocationOff, contentDescription = null, tint = Amber, modifier = Modifier.size(20.dp))
+        Icon(Icons.Outlined.LocationOff, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
         Text(
             message,
