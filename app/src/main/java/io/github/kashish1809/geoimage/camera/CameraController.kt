@@ -79,6 +79,9 @@ class CameraController(private val context: Context) {
 
     val isRecording: Boolean get() = activeRecording != null
 
+    /** Called on the main thread with (min, max, current) zoom whenever the camera's zoom changes. */
+    var onZoomChanged: ((min: Float, max: Float, ratio: Float) -> Unit)? = null
+
     suspend fun bind(
         owner: LifecycleOwner,
         previewView: PreviewView,
@@ -88,6 +91,7 @@ class CameraController(private val context: Context) {
         flashOption: FlashOption,
     ) {
         val cameraProvider = provider ?: ProcessCameraProvider.getInstance(context).await().also { provider = it }
+        camera?.cameraInfo?.zoomState?.removeObservers(owner)
         cameraProvider.unbindAll()
         overlayEffect?.close()
         overlayEffect = null
@@ -118,6 +122,7 @@ class CameraController(private val context: Context) {
             imageCapture = capture
             camera = cameraProvider.bindToLifecycle(owner, selector, preview, capture)
             videoStampActive = false
+            observeZoom(owner)
             return
         }
 
@@ -153,6 +158,13 @@ class CameraController(private val context: Context) {
             cameraProvider.bindToLifecycle(owner, selector, preview, video)
         }
         if (flashOption == FlashOption.ON) camera?.cameraControl?.enableTorch(true)
+        observeZoom(owner)
+    }
+
+    private fun observeZoom(owner: LifecycleOwner) {
+        camera?.cameraInfo?.zoomState?.observe(owner) { state ->
+            onZoomChanged?.invoke(state.minZoomRatio, state.maxZoomRatio, state.zoomRatio)
+        }
     }
 
     /** Draws the current stamp on a video frame, rotated so it is upright in the saved video. */
@@ -265,6 +277,11 @@ class CameraController(private val context: Context) {
     }
 
     fun maxZoom(): Float = camera?.cameraInfo?.zoomState?.value?.maxZoomRatio ?: 1f
+
+    fun minZoom(): Float = camera?.cameraInfo?.zoomState?.value?.minZoomRatio ?: 1f
+
+    /** Current zoom ratio as the camera reports it. */
+    fun currentZoom(): Float = camera?.cameraInfo?.zoomState?.value?.zoomRatio ?: 1f
 
     fun focusAt(previewView: PreviewView, x: Float, y: Float) {
         val point = previewView.meteringPointFactory.createPoint(x, y)
