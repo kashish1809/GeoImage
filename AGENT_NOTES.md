@@ -172,3 +172,22 @@ How to use it:
 - 16:9 in `CameraScreen.kt`: the inner preview box uses `wrapContentHeight(unbounded = true)` and an
   offset of the top bar's height, so it starts under the status bar and runs behind the bottom
   controls. The top bar has `zIndex(1f)`. Chip and button labels use `OverPicture` (a text shadow).
+
+### 2026-12-17 17:50 UTC, Agent A
+- Owner's asks this round, all on `main`:
+  - `MapType` is now STANDARD, SATELLITE, TERRAIN, HYBRID with `googleName`. `AppSettings.satelliteAvailable`
+    and `satelliteMap` are gone: use `mapTypeAvailable(type)` and `mapTypeInUse`. `MapKey.of` takes a
+    `type` in place of `satellite`. Picker in `ui/MapTypeDialog.kt` with previews from `vm.mapPreview`.
+  - Sign (logo) options: `LogoSize` and `LogoPlacement` in `StampModel.kt`, passed through `StampOptions`.
+  - Custom fields: `data/CustomField.kt`, `AppSettings.customFields`, `StampData.fields`, drawn after the
+    waiting line in `bodyLines` and before the address in Banner.
+  - Weather: `weather/` package (Open-Meteo, no key). `StampData.weather`; the view model refreshes it
+    only in the foreground and fixes the line at the shutter (`writePhoto(weather = …)`).
+  - Stamp width: `StampRenderer.stampWidth(w, h)` caps the stamp at 1.1× the short side; used by the
+    overlay, photos and the video overlay effect.
+  - Brand mark: `drawBrandMark` in `StampRenderer.kt` draws the launcher icon's paths beside "GeoImage".
+  - Updates: `update/` package and `ui/UpdateDialog.kt`, repo from `BuildConfig.UPDATE_REPO`.
+  - Settings rewritten: `ui/SettingsParts.kt` (group cards, rows, choice dialog) and pages in
+    `ui/SettingsScreen.kt` for the sign, fields, theme and Google key.
+  - Reports map: `ui/CapturesMap.kt` with osmdroid 6.1.20 (`-dontwarn org.osmdroid.**` in proguard).
+- features.md and README.md updated for all of the above.
