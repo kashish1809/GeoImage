@@ -44,6 +44,9 @@ import androidx.compose.material.icons.filled.GridOff
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Timer10
+import androidx.compose.material.icons.filled.Timer3
+import androidx.compose.material.icons.filled.TimerOff
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material3.CircularProgressIndicator
@@ -81,9 +84,12 @@ import io.github.kashish1809.geoimage.MainViewModel
 import io.github.kashish1809.geoimage.camera.CameraController
 import io.github.kashish1809.geoimage.data.AspectOption
 import io.github.kashish1809.geoimage.data.FlashOption
+import io.github.kashish1809.geoimage.data.TimerOption
 import io.github.kashish1809.geoimage.stamp.StampPosition
 import io.github.kashish1809.geoimage.ui.theme.Amber
 import io.github.kashish1809.geoimage.ui.theme.RecordRed
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -146,6 +152,8 @@ fun CameraScreen(
     var recordedSeconds by remember { mutableLongStateOf(0L) }
     var busy by remember { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<CameraDialog?>(null) }
+    var countdown by remember { mutableIntStateOf(0) }
+    var countdownJob by remember { mutableStateOf<Job?>(null) }
     val videoMode = mode == CaptureMode.VIDEO
 
     LaunchedEffect(lensFacing, settings.aspectRatio, videoMode) {
@@ -157,6 +165,12 @@ fun CameraScreen(
         }
     }
     LaunchedEffect(settings.flashMode) { controller.setFlash(settings.flashMode) }
+    // Switching mode or camera stops a running self-timer.
+    LaunchedEffect(mode, lensFacing) {
+        countdownJob?.cancel()
+        countdownJob = null
+        countdown = 0
+    }
     LaunchedEffect(stampAtTop) { controller.stampAtTop = stampAtTop }
 
     DisposableEffect(controller) {
@@ -176,25 +190,62 @@ fun CameraScreen(
         onDispose { listener.disable() }
     }
 
+    fun takePhotoNow() {
+        if (busy) return
+        busy = true
+        val share = mode == CaptureMode.SHARE_PHOTO
+        scope.launch {
+            try {
+                val photo = controller.takePhoto()
+                val record = vm.savePhoto(photo)
+                if (share) {
+                    shareRecord(context, record)
+                } else {
+                    Toast.makeText(context, "Saved to Pictures/${settings.folderName}", Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                Toast.makeText(context, "Photo not saved: ${e.message}", Toast.LENGTH_LONG).show()
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun cancelCountdown() {
+        countdownJob?.cancel()
+        countdownJob = null
+        countdown = 0
+    }
+
     fun onShutter() {
         when (mode) {
             CaptureMode.PHOTO, CaptureMode.SHARE_PHOTO -> {
+                if (countdownJob != null) {
+                    // A second press during the countdown cancels it.
+                    cancelCountdown()
+                    return
+                }
                 if (busy) return
-                busy = true
-                val share = mode == CaptureMode.SHARE_PHOTO
-                scope.launch {
+                val seconds = settings.timer.seconds
+                if (seconds == 0) {
+                    takePhotoNow()
+                    return
+                }
+                countdownJob = scope.launch {
+                    val self = coroutineContext[Job]
                     try {
-                        val photo = controller.takePhoto()
-                        val record = vm.savePhoto(photo)
-                        if (share) {
-                            shareRecord(context, record)
-                        } else {
-                            Toast.makeText(context, "Saved to Pictures/${settings.folderName}", Toast.LENGTH_SHORT).show()
+                        for (left in seconds downTo 1) {
+                            countdown = left
+                            delay(1_000L)
                         }
-                    } catch (e: Exception) {
-                        Toast.makeText(context, "Photo not saved: ${e.message}", Toast.LENGTH_LONG).show()
+                        countdown = 0
+                        takePhotoNow()
                     } finally {
-                        busy = false
+                        // Only clear state that still belongs to this countdown.
+                        if (countdownJob === self) {
+                            countdown = 0
+                            countdownJob = null
+                        }
                     }
                 }
             }
@@ -267,6 +318,17 @@ fun CameraScreen(
                     it.copy(flashMode = next)
                 }
             }
+            TopIcon(
+                when (settings.timer) {
+                    TimerOption.OFF -> Icons.Filled.TimerOff
+                    TimerOption.THREE -> Icons.Filled.Timer3
+                    TimerOption.TEN -> Icons.Filled.Timer10
+                },
+                "Self-timer",
+                enabled = !videoMode,
+            ) {
+                vm.updateSettings { it.copy(timer = it.timer.next()) }
+            }
             TopIcon(Icons.Filled.EditNote, "Note") { dialog = CameraDialog.NOTE }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TopIcon(Icons.Filled.AspectRatio, "Aspect ratio", enabled = !recording) {
@@ -317,6 +379,15 @@ fun CameraScreen(
                             color = Color.White,
                         )
                     }
+                }
+                if (countdown > 0) {
+                    Text(
+                        countdown.toString(),
+                        color = Color.White,
+                        fontSize = 96.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
                 }
                 if (busy) {
                     CircularProgressIndicator(
