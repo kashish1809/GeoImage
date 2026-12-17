@@ -391,13 +391,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         record
     }
 
-    private var pendingVideo: Pair<Long, StampData>? = null
+    /** What was known when a recording started. Its address may only arrive while it runs. */
+    private class PendingVideo(val startedAt: Long, val settings: AppSettings, val location: Location?)
+
+    private var pendingVideo: PendingVideo? = null
 
     fun createVideoOutput(): OutputOptions {
         val s = settings.value
         val data = stampData.value
         val now = System.currentTimeMillis()
-        pendingVideo = now to data
+        pendingVideo = PendingVideo(now, s, _location.value)
         val location = if (data.latitude != null && data.longitude != null) {
             Location("geoimage").apply {
                 latitude = data.latitude
@@ -411,16 +414,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun onVideoSaved(outputUri: Uri): CaptureRecord {
         val uri = MediaSaver.finalizeVideoUri(getApplication(), outputUri)
-        val (startedAt, data) = pendingVideo ?: (System.currentTimeMillis() to stampData.value)
+        val video = pendingVideo ?: PendingVideo(System.currentTimeMillis(), settings.value, _location.value)
         pendingVideo = null
+        val s = video.settings
+        val address = if (s.manualEnabled) null else addressFor(video.location)
+        val data = StampFormatter.build(s, video.location, address, video.startedAt, forFile = true)
         val record = CaptureRecord(
-            id = startedAt,
+            id = video.startedAt,
             uri = uri.toString(),
             type = MediaType.VIDEO,
-            timestamp = startedAt,
+            timestamp = video.startedAt,
             latitude = data.latitude,
             longitude = data.longitude,
-            title = data.title,
+            title = StampFormatter.placeName(s, address),
             address = data.address,
             note = data.note,
         )
