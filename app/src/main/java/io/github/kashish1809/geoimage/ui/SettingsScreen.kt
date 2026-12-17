@@ -32,6 +32,7 @@ import io.github.kashish1809.geoimage.MainViewModel
 import io.github.kashish1809.geoimage.data.CoordinateFormat
 import io.github.kashish1809.geoimage.data.DateFormatOption
 import io.github.kashish1809.geoimage.data.MapType
+import io.github.kashish1809.geoimage.data.PhotoQuality
 import io.github.kashish1809.geoimage.map.MapThumbnailProvider
 import kotlin.math.roundToInt
 
@@ -89,6 +90,10 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             ToggleRow("Show a level line on the viewfinder", s.showLevel) { v -> vm.updateSettings { it.copy(showLevel = v) } }
 
             Section("Saving")
+            Text("Photo quality")
+            PhotoQuality.entries.forEach { option ->
+                RadioRow(option.label, s.photoQuality == option) { vm.updateSettings { it.copy(photoQuality = option) } }
+            }
             ToggleRow("Also keep the photo without the stamp", s.keepOriginal) { v -> vm.updateSettings { it.copy(keepOriginal = v) } }
             Text("Folder: Pictures/${s.folderName} and Movies/${s.folderName}", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
 

@@ -332,11 +332,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val geo = geoTag(s, data, place, loc)
         val baseName = "GeoImage_${MediaSaver.fileStamp(now)}"
         if (s.keepOriginal) {
-            MediaSaver.savePhoto(app, raw, s.folderName, "${baseName}_original.jpg", geo, now)
+            MediaSaver.savePhoto(app, raw, s.folderName, "${baseName}_original.jpg", geo, now, s.photoQuality.jpegQuality)
         }
         val stamped = StampRenderer.stampOnto(raw, data, s.toStampOptions(), _mapBitmap.value, activeLogo())
         val uri = try {
-            MediaSaver.savePhoto(app, stamped, s.folderName, "$baseName.jpg", geo, now)
+            MediaSaver.savePhoto(app, stamped, s.folderName, "$baseName.jpg", geo, now, s.photoQuality.jpegQuality)
         } finally {
             stamped.recycle()
             if (!raw.isRecycled) raw.recycle()
@@ -403,7 +403,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
         val stamped = StampRenderer.stampOnto(upright, data, s.toStampOptions(), map, activeLogo())
         val saved = try {
-            MediaSaver.savePhoto(app, stamped, s.folderName, "GeoImage_${MediaSaver.fileStamp(now)}_stamped.jpg", geo, takenAt)
+            MediaSaver.savePhoto(app, stamped, s.folderName, "GeoImage_${MediaSaver.fileStamp(now)}_stamped.jpg", geo, takenAt, s.photoQuality.jpegQuality)
         } finally {
             stamped.recycle()
             if (!upright.isRecycled) upright.recycle()
