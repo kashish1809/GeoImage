@@ -341,5 +341,12 @@ fun VideoRecordEvent.Finalize.hasUsableVideo(): Boolean = when (error) {
     else -> false
 }
 
+/** Why there is no video, in words. */
+fun VideoRecordEvent.Finalize.problem(): String = when (error) {
+    VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA -> "the recording was too short"
+    VideoRecordEvent.Finalize.ERROR_INSUFFICIENT_STORAGE -> "your phone is out of storage"
+    else -> "camera error $error"
+}
+
 /** Exposure compensation limits in camera steps; one step is [stepEv] EV. */
 data class ExposureRange(val min: Int, val max: Int, val stepEv: Float)

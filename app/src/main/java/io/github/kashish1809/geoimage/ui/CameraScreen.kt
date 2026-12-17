@@ -104,6 +104,7 @@ import io.github.kashish1809.geoimage.MainViewModel
 import io.github.kashish1809.geoimage.camera.CameraController
 import io.github.kashish1809.geoimage.camera.ExposureRange
 import io.github.kashish1809.geoimage.camera.hasUsableVideo
+import io.github.kashish1809.geoimage.camera.problem
 import io.github.kashish1809.geoimage.data.AspectOption
 import io.github.kashish1809.geoimage.data.FlashOption
 import io.github.kashish1809.geoimage.data.TimerOption
@@ -342,7 +343,7 @@ fun CameraScreen(
                                     Toast.makeText(context, "Video saved to Movies/${settings.folderName}$note", Toast.LENGTH_SHORT).show()
                                 }
                             } else {
-                                Toast.makeText(context, "Video not saved (error ${event.error})", Toast.LENGTH_LONG).show()
+                                Toast.makeText(context, "Video not saved: ${event.problem()}", Toast.LENGTH_LONG).show()
                             }
                         }
                         else -> Unit
