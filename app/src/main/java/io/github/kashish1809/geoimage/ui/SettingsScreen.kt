@@ -147,7 +147,7 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenHelp: () -> Unit
 @Composable
 private fun MainPage(s: AppSettings, vm: MainViewModel, onOpenHelp: () -> Unit, open: (SettingsPage) -> Unit) {
     val logo by vm.logo.collectAsStateWithLifecycle()
-    val update: (AppSettings.() -> AppSettings) -> Unit = { change -> vm.updateSettings { it.change() } }
+    fun update(change: AppSettings.() -> AppSettings) = vm.updateSettings { it.change() }
     var mapTypeOpen by remember { mutableStateOf(false) }
 
     SettingsGroup("Stamp") {
