@@ -11,6 +11,7 @@ import android.view.ScaleGestureDetector
 import android.view.OrientationEventListener
 import android.view.Surface
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -265,6 +266,11 @@ fun CameraScreen(
         countdownJob?.cancel()
         countdownJob = null
         countdown = 0
+    }
+
+    // Back would close the app, cutting a recording short.
+    BackHandler(enabled = recording || countdownJob != null) {
+        if (recording) controller.stopRecording() else cancelCountdown()
     }
 
     fun onShutter() {
