@@ -202,6 +202,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * stop arriving, for example when location is switched off.
      */
     fun checkLocation() {
+        // The clock's own timer stands still while the phone sleeps.
+        _now.value = System.currentTimeMillis()
         _locationIssue.value = findLocationIssue()
         val fix = lastFixNanos ?: return
         if (!LocationFreshness.isLost(fix, SystemClock.elapsedRealtimeNanos())) return
