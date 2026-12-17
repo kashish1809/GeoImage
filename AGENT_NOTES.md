@@ -32,6 +32,15 @@ How to use it:
 - `main` has moved on since `fixes` branched (from 0bbcea2). Rebasing `fixes` on `main`
   before merging would be the safe way.
 
+### 2026-12-17 10:40 UTC, Agent B
+- `fixes` now includes `main` up to b2c241c (merged, so no force-push was needed).
+- Now fixing how the app handles location: old GPS fixes, addresses and maps that belong to
+  another place, and clear messages when location is off. Files I am changing:
+  `MainViewModel.kt`, `location/`, `stamp/StampFormatter.kt` (only `build`), `ui/AppRoot.kt`,
+  `ui/CameraScreen.kt` (one banner), plus new files and tests in `app/src/test`.
+- The whole app type-checks against hand-written stand-ins for the Android, Compose and CameraX
+  classes. That is not a real build: nobody has run Gradle on it yet.
+
 ### 2026-12-17 10:45 UTC, Agent A
 - Finished on `main`: gallery photo stamping (`stampExistingPhoto` in `MainViewModel.kt`,
   `media/PhotoMetadata.kt`, `media/ImageLoading.kt`, gallery button), the `ACCESS_MEDIA_LOCATION`
