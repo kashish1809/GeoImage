@@ -1,11 +1,37 @@
 package io.github.kashish1809.geoimage
 
+import io.github.kashish1809.geoimage.data.AppSettings
 import io.github.kashish1809.geoimage.data.CoordinateFormat
+import io.github.kashish1809.geoimage.location.ResolvedAddress
 import io.github.kashish1809.geoimage.stamp.StampFormatter
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StampFormatterTest {
+    private val mumbai = ResolvedAddress("Mumbai, Maharashtra, India", "Apollo Bandar, Colaba, Mumbai", "IN")
+
+    @Test
+    fun theViewfinderSaysWhatItIsWaitingFor() {
+        assertEquals("Waiting for GPS…", StampFormatter.placeTitle(null, hasCoords = false, forFile = false))
+        assertEquals("Locating address…", StampFormatter.placeTitle(null, hasCoords = true, forFile = false))
+    }
+
+    @Test
+    fun savedFilesNeverSayTheyAreWaiting() {
+        assertEquals("Location not available", StampFormatter.placeTitle(null, hasCoords = false, forFile = true))
+        assertEquals("Address not available", StampFormatter.placeTitle(null, hasCoords = true, forFile = true))
+        assertTrue(StampFormatter.build(AppSettings(), null, null, now = 0).waitingForLocation)
+        assertFalse(StampFormatter.build(AppSettings(), null, null, now = 0, forFile = true).waitingForLocation)
+    }
+
+    @Test
+    fun aKnownAddressIsUsedInBoth() {
+        assertEquals(mumbai.title, StampFormatter.placeTitle(mumbai, hasCoords = true, forFile = false))
+        assertEquals(mumbai.title, StampFormatter.placeTitle(mumbai, hasCoords = true, forFile = true))
+    }
+
     @Test
     fun secondsThatRoundUpCarryIntoTheMinute() {
         assertEquals(
