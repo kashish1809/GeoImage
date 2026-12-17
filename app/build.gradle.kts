@@ -95,4 +95,6 @@ dependencies {
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
 
     testImplementation("junit:junit:4.13.2")
+    // Android's own org.json is only a stub in unit tests; this is the real one.
+    testImplementation("org.json:json:20240303")
 }
