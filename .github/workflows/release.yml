@@ -1,0 +1,77 @@
+name: Release
+
+# Builds the signed APK and publishes it as a GitHub release. Start it from the Actions tab,
+# or by pushing a version tag.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, such as v1.0
+        required: true
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check that this version is ready
+        env:
+          SIGNING_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || fail "The version should look like v1.0 or v1.0.1."
+          grep -qF "versionName = \"${VERSION#v}\"" app/build.gradle.kts || fail "versionName in app/build.gradle.kts isn't ${VERSION#v}."
+          [ -f "docs/releases/$VERSION.md" ] || fail "Write the release notes in docs/releases/$VERSION.md first."
+          if gh release view "$VERSION" >/dev/null 2>&1; then fail "$VERSION has already been released."; fi
+          [ -n "$SIGNING_KEYSTORE" ] && [ -n "$SIGNING_PASSWORD" ] || fail "There is no signing key yet. Run scripts/create-signing-key.sh on your computer."
+          printf '%s' "$SIGNING_KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.jks"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Test and build the signed APK
+        env:
+          SIGNING_KEYSTORE_FILE: ${{ runner.temp }}/release.jks
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "GeoImage-$VERSION.apk"
+
+      - name: Check the signature
+        run: |
+          TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$TOOLS/apksigner" verify --print-certs "GeoImage-$VERSION.apk" | tee certs.txt
+          if grep -q "Android Debug" certs.txt; then echo "::error::The APK was signed with the debug key."; exit 1; fi
+
+      - name: Publish
+        run: |
+          builds() { gh api "repos/$GITHUB_REPOSITORY/actions/workflows/android.yml/runs?per_page=1$1" --jq .total_count; }
+          sed -e "s/{{BUILDS}}/$(builds '')/" -e "s/{{PASSED}}/$(builds '&status=success')/" \
+              -e "s/{{FAILED}}/$(builds '&status=failure')/" -e "s/{{REPLACED}}/$(builds '&status=cancelled')/" \
+              -e "s/{{COMMITS}}/$(git rev-list --count HEAD)/" "docs/releases/$VERSION.md" > notes.md
+          gh release create "$VERSION" "GeoImage-$VERSION.apk" --target "$GITHUB_SHA" --title "GeoImage $VERSION" --notes-file notes.md
+
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
