@@ -154,6 +154,8 @@ data class AppSettings(
     /** Adds the temperature and sky to the stamp. Off until turned on, since it asks Open-Meteo. */
     val showWeather: Boolean = false,
     val temperatureUnit: TemperatureUnit = TemperatureUnit.CELSIUS,
+    /** Look for a newer release on GitHub once a day. */
+    val autoCheckUpdates: Boolean = true,
     /** Open the share menu as soon as a photo or video is saved. */
     val shareAfterCapture: Boolean = false,
     /** The label on the Reporting design. */
@@ -275,6 +277,7 @@ class SettingsRepository(context: Context) {
             shareAfterCapture = prefs.getBoolean("shareAfterCapture", d.shareAfterCapture),
             customFields = CustomField.decode(prefs.getString("customFields", null)),
             showWeather = prefs.getBoolean("showWeather", d.showWeather),
+            autoCheckUpdates = prefs.getBoolean("autoCheckUpdates", d.autoCheckUpdates),
             temperatureUnit = enumOr(prefs.getString("temperatureUnit", null), d.temperatureUnit),
             reportLabel = prefs.getString("reportLabel", d.reportLabel) ?: d.reportLabel,
             reportColor = enumOr(prefs.getString("reportColor", null), d.reportColor),
@@ -333,6 +336,7 @@ class SettingsRepository(context: Context) {
             .putBoolean("shareAfterCapture", s.shareAfterCapture)
             .putString("customFields", CustomField.encode(s.customFields))
             .putBoolean("showWeather", s.showWeather)
+            .putBoolean("autoCheckUpdates", s.autoCheckUpdates)
             .putString("temperatureUnit", s.temperatureUnit.name)
             .putString("reportLabel", s.reportLabel)
             .putString("reportColor", s.reportColor.name)

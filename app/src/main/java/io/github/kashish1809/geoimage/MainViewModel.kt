@@ -39,6 +39,9 @@ import io.github.kashish1809.geoimage.stamp.StampData
 import io.github.kashish1809.geoimage.stamp.StampFormatter
 import io.github.kashish1809.geoimage.stamp.StampOptions
 import io.github.kashish1809.geoimage.stamp.StampRenderer
+import io.github.kashish1809.geoimage.update.AvailableUpdate
+import io.github.kashish1809.geoimage.update.UpdateCheck
+import io.github.kashish1809.geoimage.update.UpdateChecker
 import io.github.kashish1809.geoimage.weather.WeatherClient
 import io.github.kashish1809.geoimage.weather.WeatherFormat
 import io.github.kashish1809.geoimage.weather.WeatherNow
@@ -101,6 +104,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** The user's own logo for the stamp, if they picked one. */
     val logo: StateFlow<Bitmap?> = _logo.asStateFlow()
 
+    private val updateChecker = UpdateChecker(app)
+    private val _update = MutableStateFlow<AvailableUpdate?>(null)
+    /** A newer release to offer, until the user answers. */
+    val availableUpdate: StateFlow<AvailableUpdate?> = _update.asStateFlow()
+
     private val weatherClient = WeatherClient()
     private val _weather = MutableStateFlow<WeatherNow?>(null)
     private var weatherJob: Job? = null
@@ -149,6 +157,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch {
             settings.map { it.showHeading }.distinctUntilChanged().collect { syncHeading() }
+        }
+        viewModelScope.launch {
+            // A few seconds in, so the camera opens first. At most once a day.
+            delay(UPDATE_CHECK_DELAY_MS)
+            val now = System.currentTimeMillis()
+            if (settings.value.autoCheckUpdates && updateChecker.dueForAutomaticCheck(now)) {
+                val result = updateChecker.check()
+                if (result != UpdateCheck.Offline) updateChecker.lastCheck = now
+                if (result is UpdateCheck.Found && result.update.version != updateChecker.skippedVersion) {
+                    _update.value = result.update
+                }
+            }
         }
         viewModelScope.launch {
             // Checked each minute and on every move; refreshWeather only asks when it's due.
@@ -286,6 +306,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val lat = (if (s.manualEnabled) s.manualLat else null) ?: loc?.latitude ?: return null
         val lng = (if (s.manualEnabled) s.manualLng else null) ?: loc?.longitude ?: return null
         return lat to lng
+    }
+
+    // ------------------------------------------------------------------ updates
+
+    /** Checks GitHub now, from Settings. A found update is offered even if it was skipped before. */
+    suspend fun checkForUpdatesNow(): UpdateCheck {
+        val result = updateChecker.check()
+        if (result is UpdateCheck.Found) _update.value = result.update
+        return result
+    }
+
+    /** Closes the update offer. [skip] stops it being offered again for that version. */
+    fun dismissUpdate(skip: Boolean) {
+        val shown = _update.value ?: return
+        if (skip) updateChecker.skippedVersion = shown.version
+        _update.value = null
     }
 
     // ------------------------------------------------------------------ weather
@@ -661,6 +697,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
         const val MAP_RETRY_MS = 10_000L
         const val WEATHER_RETRY_MS = 3 * 60_000L
+        const val UPDATE_CHECK_DELAY_MS = 5_000L
 
         /** How long saving a photo may wait for its address. */
         const val ADDRESS_WAIT_MS = 4_000L

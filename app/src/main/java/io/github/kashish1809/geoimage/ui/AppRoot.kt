@@ -163,6 +163,7 @@ fun GeoImageRoot(vm: MainViewModel = viewModel()) {
         )
         Screen.Help -> HelpScreen(onBack = { screen = Screen.Settings })
     }
+    UpdateDialog(vm)
 }
 
 @Composable
