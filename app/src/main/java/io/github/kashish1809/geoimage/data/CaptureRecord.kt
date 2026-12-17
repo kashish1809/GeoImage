@@ -46,24 +46,30 @@ class RecordStore(context: Context) {
 
     fun find(id: Long): CaptureRecord? = _state.value.firstOrNull { it.id == id }
 
-    private fun load(): List<CaptureRecord> = runCatching {
+    private fun load(): List<CaptureRecord> {
         if (!file.exists()) return emptyList()
-        val array = JSONArray(file.readText())
-        (0 until array.length()).map { i ->
-            val o = array.getJSONObject(i)
-            CaptureRecord(
-                id = o.getLong("id"),
-                uri = o.getString("uri"),
-                type = runCatching { MediaType.valueOf(o.getString("type")) }.getOrDefault(MediaType.PHOTO),
-                timestamp = o.getLong("timestamp"),
-                latitude = if (o.isNull("latitude")) null else o.getDouble("latitude"),
-                longitude = if (o.isNull("longitude")) null else o.getDouble("longitude"),
-                title = o.optString("title"),
-                address = o.optString("address"),
-                note = o.optString("note"),
-            )
+        val array = try {
+            JSONArray(file.readText())
+        } catch (e: Exception) {
+            // Set the unreadable log aside instead of writing over it with the next capture.
+            runCatching { file.copyTo(File(file.parentFile, "${file.name}.damaged"), overwrite = true) }
+            return emptyList()
         }
-    }.getOrDefault(emptyList())
+        // One damaged entry must not hide all the others.
+        return (0 until array.length()).mapNotNull { i -> runCatching { read(array.getJSONObject(i)) }.getOrNull() }
+    }
+
+    private fun read(o: JSONObject) = CaptureRecord(
+        id = o.getLong("id"),
+        uri = o.getString("uri"),
+        type = runCatching { MediaType.valueOf(o.getString("type")) }.getOrDefault(MediaType.PHOTO),
+        timestamp = o.getLong("timestamp"),
+        latitude = if (o.isNull("latitude")) null else o.getDouble("latitude"),
+        longitude = if (o.isNull("longitude")) null else o.getDouble("longitude"),
+        title = o.optString("title"),
+        address = o.optString("address"),
+        note = o.optString("note"),
+    )
 
     private fun persist() {
         val array = JSONArray()
