@@ -79,7 +79,7 @@ class MapThumbnailProvider(context: Context) {
     }
 
     /**
-     * One map picture from Google's Maps Static API, with Google's own pin. Not cached on disk.
+     * One map picture from Google's Maps Static API, with Google's own red pin. Not cached on disk.
      */
     private fun google(key: String, lat: Double, lng: Double, zoom: Int, size: Int, satellite: Boolean): Bitmap? {
         // The free size limit is 640 px; Google scales it up 2x when asked.
@@ -120,7 +120,7 @@ class MapThumbnailProvider(context: Context) {
             "size=${size}x$size",
             "scale=$scale",
             "maptype=${if (satellite) "satellite" else "roadmap"}",
-            "markers=" + enc("color:black|$center"),
+            "markers=" + enc("color:red|$center"),
             "language=" + enc(Locale.getDefault().toLanguageTag()),
             "key=" + enc(key.trim()),
         )
@@ -228,18 +228,21 @@ class MapThumbnailProvider(context: Context) {
             color = Color.argb(90, 0, 0, 0)
         }
         canvas.drawOval(RectF(cx - 8f * s, tipY - 3f * s, cx + 8f * s, tipY + 3f * s), shadow)
-        // A white edge keeps the black pin clear of dark parts of the map.
+        // A white edge keeps the red pin clear of dark parts of the map.
         canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             style = Paint.Style.STROKE
             strokeWidth = 5f * s
         })
-        canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK })
+        canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PIN_RED })
         canvas.drawCircle(cx, headY, radius * 0.42f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
     }
 
     companion object {
         const val GOOGLE_CREDIT = "© Google"
+
+        /** The pin is the one red thing on the grey map, so the spot is easy to find. */
+        private val PIN_RED = Color.rgb(229, 57, 53)
 
         /** True when a satellite tile server has been set in gradle.properties. */
         val satelliteAvailable: Boolean get() = BuildConfig.SATELLITE_TILE_URL_TEMPLATE.isNotBlank()
