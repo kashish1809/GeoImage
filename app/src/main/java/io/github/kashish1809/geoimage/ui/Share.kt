@@ -39,7 +39,9 @@ fun openVideo(context: Context, record: CaptureRecord) {
 }
 
 fun openInMaps(context: Context, lat: Double, lng: Double, label: String) {
-    val query = Uri.encode("$lat,$lng($label)")
+    // The label goes in brackets, so brackets inside it would cut it short.
+    val name = label.replace(Regex("[()]"), " ")
+    val query = Uri.encode("$lat,$lng($name)")
     startSafely(context, Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lng?q=$query")))
 }
 
