@@ -20,6 +20,7 @@ import io.github.kashish1809.geoimage.location.AddressPolicy
 import io.github.kashish1809.geoimage.location.AddressResolver
 import io.github.kashish1809.geoimage.location.LocationTracker
 import io.github.kashish1809.geoimage.location.ResolvedAddress
+import io.github.kashish1809.geoimage.map.MapKey
 import io.github.kashish1809.geoimage.map.MapThumbnailProvider
 import io.github.kashish1809.geoimage.media.GeoTag
 import io.github.kashish1809.geoimage.media.ImageLoading
@@ -44,7 +45,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import kotlin.math.roundToLong
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -106,7 +106,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .collect { key ->
                     // Null when the tiles can't be loaded. The stamp then shows a placeholder, not the last place's map.
                     _mapBitmap.value = key?.let {
-                        mapProvider.thumbnail(it.lat / 1e4, it.lng / 1e4, it.zoom, useSatellite = it.satellite)
+                        mapProvider.thumbnail(it.latitude, it.longitude, it.zoom, useSatellite = it.satellite)
                     }
                 }
         }
@@ -145,16 +145,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private data class MapKey(val lat: Long, val lng: Long, val zoom: Int, val satellite: Boolean)
-
-    /** Rounded to ~10 m so the map is not re-fetched for tiny GPS jitter. */
     private fun mapKey(s: AppSettings, loc: Location?): MapKey? {
         if (!s.showMap) return null
         val lat = if (s.manualEnabled && s.manualLat != null) s.manualLat else loc?.latitude
         val lng = if (s.manualEnabled && s.manualLng != null) s.manualLng else loc?.longitude
         if (lat == null || lng == null) return null
         val satellite = s.mapType == MapType.SATELLITE && MapThumbnailProvider.satelliteAvailable
-        return MapKey((lat * 1e4).roundToLong(), (lng * 1e4).roundToLong(), s.mapZoom, satellite)
+        return MapKey.of(lat, lng, s.mapZoom, satellite)
     }
 
     /** Current fix as text for the Edit Address dialog. */
