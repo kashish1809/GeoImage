@@ -88,6 +88,9 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.3.0")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
 
+    // Builds the QR code on the Scan Location stamp. Only the encoder, no camera scanning.
+    implementation("com.google.zxing:core:3.5.3")
+
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("io.coil-kt:coil-video:2.7.0")
 
