@@ -165,6 +165,7 @@ fun CameraScreen(
     var zoom by remember { mutableFloatStateOf(1f) }
     var exposureRange by remember { mutableStateOf<ExposureRange?>(null) }
     var exposureIndex by remember { mutableIntStateOf(0) }
+    var hasFlash by remember { mutableStateOf(true) }
     var showExposure by remember { mutableStateOf(false) }
     var minZoom by remember { mutableFloatStateOf(1f) }
     var maxZoom by remember { mutableFloatStateOf(1f) }
@@ -195,6 +196,7 @@ fun CameraScreen(
         try {
             controller.bind(lifecycleOwner, previewView, lensFacing, settings.aspectRatio, videoMode, settings.flashMode)
             zoom = 1f
+            hasFlash = controller.hasFlash()
             exposureRange = controller.exposureRange()
             exposureIndex = 0
         } catch (e: Exception) {
@@ -380,7 +382,8 @@ fun CameraScreen(
                     FlashOption.ON -> Icons.Filled.FlashOn
                     FlashOption.AUTO -> Icons.Filled.FlashAuto
                 },
-                "Flash"
+                "Flash",
+                enabled = hasFlash,
             ) {
                 vm.updateSettings {
                     val next = when (it.flashMode) {

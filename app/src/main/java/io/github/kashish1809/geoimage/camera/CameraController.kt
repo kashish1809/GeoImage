@@ -295,6 +295,9 @@ class CameraController(private val context: Context) {
         camera?.cameraControl?.setExposureCompensationIndex(index.coerceIn(range.min, range.max))
     }
 
+    /** False on most front cameras. */
+    fun hasFlash(): Boolean = camera?.cameraInfo?.hasFlashUnit() ?: false
+
     fun maxZoom(): Float = camera?.cameraInfo?.zoomState?.value?.maxZoomRatio ?: 1f
 
     fun minZoom(): Float = camera?.cameraInfo?.zoomState?.value?.minZoomRatio ?: 1f
