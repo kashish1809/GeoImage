@@ -5,6 +5,9 @@ import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.kashish1809.geoimage.ui.GeoImageRoot
 import io.github.kashish1809.geoimage.ui.theme.GeoImageTheme
 
@@ -21,8 +24,16 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            GeoImageTheme {
-                GeoImageRoot()
+            // The same view model the screens use, so a change in Settings restyles the app at once.
+            val vm: MainViewModel = viewModel()
+            val settings by vm.settings.collectAsStateWithLifecycle()
+            GeoImageTheme(
+                font = settings.appFont,
+                palette = settings.appPalette,
+                customHue = settings.customHue,
+                background = settings.appBackground,
+            ) {
+                GeoImageRoot(vm)
             }
         }
     }

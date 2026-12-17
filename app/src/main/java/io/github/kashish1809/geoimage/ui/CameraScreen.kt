@@ -72,6 +72,7 @@ import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.IconButton
@@ -121,6 +122,7 @@ import io.github.kashish1809.geoimage.data.AspectOption
 import io.github.kashish1809.geoimage.data.FlashOption
 import io.github.kashish1809.geoimage.data.TimerOption
 import io.github.kashish1809.geoimage.stamp.StampPosition
+import io.github.kashish1809.geoimage.ui.theme.LocalHighlight
 import io.github.kashish1809.geoimage.ui.theme.Muted
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -793,11 +795,12 @@ private fun GridOverlay() {
 /** Turns sharing right after capture on and off. It shows in red while on. */
 @Composable
 private fun ShareToggle(on: Boolean, onClick: () -> Unit) {
-    val tint = if (on) ActiveRed else Color.White
+    val highlight = LocalHighlight.current
+    val tint = if (on) highlight else Color.White
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(20.dp))
-            .border(1.dp, if (on) ActiveRed else Color(0x66FFFFFF), RoundedCornerShape(20.dp))
+            .border(1.dp, if (on) highlight else Color(0x66FFFFFF), RoundedCornerShape(20.dp))
             .toggleable(value = on, role = Role.Switch, onValueChange = { onClick() })
             .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -835,7 +838,7 @@ private fun RoundChip(label: String, selected: Boolean, onClick: () -> Unit) {
 private fun ModeChip(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Text(
         text = label,
-        color = if (selected) Color.White else Muted,
+        color = if (selected) MaterialTheme.colorScheme.primary else Muted,
         fontSize = 14.sp,
         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         maxLines = 1,

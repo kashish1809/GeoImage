@@ -29,9 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-
-/** Red marks an option that is switched on, like the map pin. */
-val ActiveRed = Color(0xFFE53935)
+import io.github.kashish1809.geoimage.ui.theme.LocalHighlight
 
 private val PanelColor = Color(0xF01E1E1E)
 private val CellLine = Color(0x33FFFFFF)
@@ -68,9 +66,10 @@ fun QuickMenu(tiles: List<QuickTile>, modifier: Modifier = Modifier) {
 
 @Composable
 private fun Tile(tile: QuickTile, modifier: Modifier) {
+    val highlight = LocalHighlight.current
     val tint = when {
         !tile.enabled -> Color.Gray
-        tile.active -> ActiveRed
+        tile.active -> highlight
         else -> Color.White
     }
     Column(
