@@ -78,13 +78,15 @@ fun GeoImageRoot(vm: MainViewModel = viewModel()) {
         if (context.hasLocationPermission()) vm.startLocationUpdates()
     }
 
-    // GPS runs only while the app is on screen.
+    // GPS runs only while the app is on screen, and camera access is checked again on return.
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> if (context.hasLocationPermission()) vm.startLocationUpdates()
                 Lifecycle.Event.ON_STOP -> vm.stopLocationUpdates()
+                // Camera access may have just been allowed in the phone's settings.
+                Lifecycle.Event.ON_RESUME -> cameraGranted = context.hasPermission(Manifest.permission.CAMERA)
                 else -> Unit
             }
         }
