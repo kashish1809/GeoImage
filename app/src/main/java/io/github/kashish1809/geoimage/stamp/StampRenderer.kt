@@ -147,6 +147,7 @@ object StampRenderer {
         }
         val meta = listOfNotNull(
             data.coordinates.takeIf { o.showCoordinates && it.isNotBlank() },
+            data.details.takeIf { it.isNotBlank() },
             data.dateTime.takeIf { o.showDateTime },
         ).joinToString("  •  ")
         if (meta.isNotBlank()) layouts += layout(meta, textPaint(27f * t, st.text, shadow = st.shadow), textW, maxLines = 2)
@@ -235,6 +236,7 @@ object StampRenderer {
         val address = addressText(data, o)
         if (address.isNotBlank()) lines += address to false
         if (o.showCoordinates && data.coordinates.isNotBlank()) lines += data.coordinates to false
+        if (data.details.isNotBlank()) lines += data.details to false
         if (o.showDateTime && data.dateTime.isNotBlank()) lines += data.dateTime to false
         if (o.showNote && data.note.isNotBlank()) lines += "Note : ${data.note}" to true
         return lines

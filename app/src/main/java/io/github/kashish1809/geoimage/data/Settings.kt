@@ -76,6 +76,8 @@ data class AppSettings(
     val mapType: MapType = MapType.STANDARD,
     val timer: TimerOption = TimerOption.OFF,
     val volumeShutter: Boolean = true,
+    val showAltitude: Boolean = false,
+    val showAccuracy: Boolean = false,
 ) {
     fun toStampOptions() = StampOptions(
         template = template,
@@ -143,6 +145,8 @@ class SettingsRepository(context: Context) {
             mapType = enumOr(prefs.getString("mapType", null), d.mapType),
             timer = enumOr(prefs.getString("timer", null), d.timer),
             volumeShutter = prefs.getBoolean("volumeShutter", d.volumeShutter),
+            showAltitude = prefs.getBoolean("showAltitude", d.showAltitude),
+            showAccuracy = prefs.getBoolean("showAccuracy", d.showAccuracy),
         )
     }
 
@@ -180,6 +184,8 @@ class SettingsRepository(context: Context) {
             .putString("mapType", s.mapType.name)
             .putString("timer", s.timer.name)
             .putBoolean("volumeShutter", s.volumeShutter)
+            .putBoolean("showAltitude", s.showAltitude)
+            .putBoolean("showAccuracy", s.showAccuracy)
             .apply()
     }
 

@@ -40,8 +40,18 @@ object StampFormatter {
             latitude = lat,
             longitude = lng,
             waitingForLocation = !hasCoords,
+            details = if (manual) "" else formatDetails(
+                altitude = location?.takeIf { s.showAltitude && it.hasAltitude() }?.altitude,
+                accuracyMeters = location?.takeIf { s.showAccuracy && it.hasAccuracy() }?.accuracy,
+            ),
         )
     }
+
+    /** "Altitude 34 m  •  Accuracy ±5 m"; parts that are null are left out. */
+    fun formatDetails(altitude: Double?, accuracyMeters: Float?): String = listOfNotNull(
+        altitude?.let { String.format(Locale.US, "Altitude %d m", Math.round(it)) },
+        accuracyMeters?.let { String.format(Locale.US, "Accuracy ±%d m", Math.round(it)) },
+    ).joinToString("  •  ")
 
     /**
      * Stamp text for a photo taken earlier, from its own location and time. [offsetMinutes] is
