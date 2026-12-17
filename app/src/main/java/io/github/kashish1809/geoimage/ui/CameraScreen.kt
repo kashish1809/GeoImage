@@ -572,7 +572,7 @@ fun CameraScreen(
                             menuOpen = false
                             dialog = CameraDialog.NOTE
                         },
-                        QuickTile("Switch camera", Icons.Outlined.Cameraswitch, enabled = !recording) { switchCamera() },
+                        QuickTile("Flip", Icons.Outlined.Cameraswitch, enabled = !recording) { switchCamera() },
                         QuickTile(
                             "Sound",
                             if (settings.shutterSound) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff,
@@ -584,7 +584,7 @@ fun CameraScreen(
                         QuickTile("Flag", Icons.Outlined.Flag, active = settings.showFlag) {
                             vm.updateSettings { it.copy(showFlag = !it.showFlag) }
                         },
-                        QuickTile("More settings", Icons.Outlined.Settings, enabled = !recording) {
+                        QuickTile("Settings", Icons.Outlined.Settings, enabled = !recording) {
                             menuOpen = false
                             onOpenSettings()
                         },
