@@ -137,7 +137,13 @@ class MapThumbnailProvider(context: Context) {
             color = Color.argb(90, 0, 0, 0)
         }
         canvas.drawOval(RectF(cx - 8f * s, tipY - 3f * s, cx + 8f * s, tipY + 3f * s), shadow)
-        canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(229, 57, 53) })
+        // A white edge keeps the black pin clear of dark parts of the map.
+        canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.STROKE
+            strokeWidth = 5f * s
+        })
+        canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK })
         canvas.drawCircle(cx, headY, radius * 0.42f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
     }
 
