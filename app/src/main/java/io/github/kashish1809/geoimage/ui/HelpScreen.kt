@@ -105,10 +105,19 @@ fun HelpScreen(onBack: () -> Unit) {
                     "It comes from Open-Meteo, needs the internet, and is left off when it is out of date."
             )
 
+            Heading("Recording a route")
+            Para(
+                "Open the menu at the top right and tap Route. GeoImage records where you go, even with " +
+                    "the screen off, and shows a notification while it does. Tap the label on the camera, " +
+                    "Route again, or Stop in the notification to finish. Routes are in Reports: tap one to " +
+                    "see it on the map, or share it as a GPX file for other map apps."
+            )
+
             Heading("Updates")
             Para(
-                "GeoImage looks for a newer release once a day. When one is out, tap Download, then " +
-                    "open the file to install it. Turn this off, or check now, in Settings under Updates."
+                "GeoImage looks for a newer release once a day. When one is out, tap Update now. It downloads " +
+                    "inside the app, then tap Install. The first time, Android asks you to allow installs " +
+                    "from GeoImage. Turn the check off, or check now, in Settings under Updates."
             )
             Spacer(Modifier.height(24.dp))
         }
