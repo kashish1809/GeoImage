@@ -42,6 +42,8 @@ import io.github.kashish1809.geoimage.stamp.StampRenderer
 import io.github.kashish1809.geoimage.update.AvailableUpdate
 import io.github.kashish1809.geoimage.update.UpdateCheck
 import io.github.kashish1809.geoimage.update.UpdateChecker
+import io.github.kashish1809.geoimage.update.InstallState
+import io.github.kashish1809.geoimage.update.UpdateInstaller
 import io.github.kashish1809.geoimage.weather.WeatherClient
 import io.github.kashish1809.geoimage.weather.WeatherFormat
 import io.github.kashish1809.geoimage.weather.WeatherNow
@@ -108,6 +110,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _update = MutableStateFlow<AvailableUpdate?>(null)
     /** A newer release to offer, until the user answers. */
     val availableUpdate: StateFlow<AvailableUpdate?> = _update.asStateFlow()
+    val updateInstaller = UpdateInstaller(app)
+    private val _install = MutableStateFlow<InstallState>(InstallState.Idle)
+    /** Where downloading the offered update stands. */
+    val installState: StateFlow<InstallState> = _install.asStateFlow()
+    private var installJob: Job? = null
 
     private val weatherClient = WeatherClient()
     private val _weather = MutableStateFlow<WeatherNow?>(null)
@@ -161,6 +168,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             // A few seconds in, so the camera opens first. At most once a day.
             delay(UPDATE_CHECK_DELAY_MS)
+            // An update that was downloaded earlier has been installed, or isn't wanted now.
+            withContext(Dispatchers.IO) { updateInstaller.clearOld() }
             val now = System.currentTimeMillis()
             if (settings.value.autoCheckUpdates && updateChecker.dueForAutomaticCheck(now)) {
                 val result = updateChecker.check()
@@ -321,7 +330,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun dismissUpdate(skip: Boolean) {
         val shown = _update.value ?: return
         if (skip) updateChecker.skippedVersion = shown.version
+        cancelUpdateDownload()
         _update.value = null
+    }
+
+    /** Downloads the offered release's APK and checks it, ready for Android's installer. */
+    fun downloadUpdate() {
+        val update = _update.value ?: return
+        if (installJob?.isActive == true) return
+        _install.value = InstallState.Downloading(null)
+        installJob = viewModelScope.launch {
+            val result = updateInstaller.download(update) { progress -> _install.value = InstallState.Downloading(progress) }
+            _install.value = result
+        }
+    }
+
+    fun cancelUpdateDownload() {
+        installJob?.cancel()
+        installJob = null
+        _install.value = InstallState.Idle
     }
 
     // ------------------------------------------------------------------ weather
