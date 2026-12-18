@@ -42,6 +42,11 @@ import io.github.kashish1809.geoimage.stamp.StampRenderer
 import io.github.kashish1809.geoimage.update.AvailableUpdate
 import io.github.kashish1809.geoimage.update.UpdateCheck
 import io.github.kashish1809.geoimage.update.UpdateChecker
+import io.github.kashish1809.geoimage.route.Gpx
+import io.github.kashish1809.geoimage.route.Route
+import io.github.kashish1809.geoimage.route.RouteNames
+import io.github.kashish1809.geoimage.route.RouteService
+import io.github.kashish1809.geoimage.route.RouteStore
 import io.github.kashish1809.geoimage.update.InstallState
 import io.github.kashish1809.geoimage.update.UpdateInstaller
 import io.github.kashish1809.geoimage.weather.WeatherClient
@@ -717,6 +722,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun exportCsv(): File = ReportExporter.exportCsv(getApplication(), records.value)
 
     suspend fun exportKml(): File = ReportExporter.exportKml(getApplication(), records.value)
+
+    // ------------------------------------------------------------------ routes
+
+    private val routeStore = RouteStore.get(app)
+    /** Recorded routes, newest first; the one being recorded has no end time. */
+    val routes: StateFlow<List<Route>> = routeStore.routes
+
+    /** Starts recording a route. Only call while the app is open. */
+    fun startRoute() = RouteService.start(getApplication())
+
+    fun stopRoute() = RouteService.stop(getApplication())
+
+    fun deleteRoute(route: Route) = routeStore.delete(route.id)
+
+    /** Writes the route as a GPX file to share. */
+    suspend fun exportGpx(route: Route): File = withContext(Dispatchers.IO) {
+        val dir = File(getApplication<Application>().cacheDir, "exports").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        File(dir, "geoimage_route_${MediaSaver.fileStamp(route.startedAt)}.gpx")
+            .apply { writeText(Gpx.build(route, RouteNames.title(route))) }
+    }
 
     private companion object {
         /** Picked photos are stamped at up to this many pixels on the long side. */
