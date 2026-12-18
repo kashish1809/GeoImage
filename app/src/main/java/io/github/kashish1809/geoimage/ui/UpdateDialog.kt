@@ -131,14 +131,6 @@ fun UpdateDialog(vm: MainViewModel) {
     )
 }
 
-private fun startSafely(context: Context, intent: Intent) {
-    try {
-        context.startActivity(intent)
-    } catch (e: ActivityNotFoundException) {
-        Toast.makeText(context, "This phone can't open that screen", Toast.LENGTH_SHORT).show()
-    }
-}
-
 fun openLink(context: Context, url: String) {
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
