@@ -1,6 +1,14 @@
 package io.github.kashish1809.geoimage.ui
 
 import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
+import androidx.compose.material.icons.outlined.Route
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import io.github.kashish1809.geoimage.route.Route
+import io.github.kashish1809.geoimage.route.RouteMath
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.ContextWrapper
@@ -168,6 +176,23 @@ fun CameraScreen(
     val records by vm.records.collectAsStateWithLifecycle()
     val locationIssue by vm.locationIssue.collectAsStateWithLifecycle()
     val stampAtTop = settings.stampPosition == StampPosition.TOP
+    val routes by vm.routes.collectAsStateWithLifecycle()
+    val activeRoute = routes.firstOrNull { it.recording }
+    var confirmStopRoute by remember { mutableStateOf(false) }
+    // The notification that shows the route is recording needs this on Android 13 and newer. The
+    // route records either way, so the answer only decides whether the notification is shown.
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        vm.startRoute()
+    }
+    fun toggleRoute() {
+        when {
+            activeRoute != null -> confirmStopRoute = true
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED -> askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            else -> vm.startRoute()
+        }
+    }
     val pickLogo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -539,6 +564,15 @@ fun CameraScreen(
                         )
                     }
                 }
+                activeRoute?.let { route ->
+                    RoutePill(
+                        route,
+                        Modifier
+                            .align(if (stampAtTop) Alignment.BottomStart else Alignment.TopStart)
+                            .padding(top = if (stampAtTop) 0.dp else underTopBar + 52.dp, bottom = if (stampAtTop) 52.dp else 0.dp)
+                            .padding(horizontal = 10.dp),
+                    ) { confirmStopRoute = true }
+                }
                 val range = exposureRange
                 if (showExposure && range != null && range.max > range.min) {
                     Column(
@@ -663,6 +697,10 @@ fun CameraScreen(
                         QuickTile("Map", Icons.Outlined.Map, active = settings.showMap) {
                             vm.updateSettings { it.copy(showMap = !it.showMap) }
                         },
+                        QuickTile("Route", Icons.Outlined.Route, active = activeRoute != null) {
+                            menuOpen = false
+                            toggleRoute()
+                        },
                         QuickTile("Flag", Icons.Outlined.Flag, active = settings.showFlag) {
                             vm.updateSettings { it.copy(showFlag = !it.showFlag) }
                         },
@@ -745,6 +783,21 @@ fun CameraScreen(
                 Icon(Icons.Outlined.Dashboard, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
             }
         }
+    }
+
+    if (confirmStopRoute) {
+        AlertDialog(
+            onDismissRequest = { confirmStopRoute = false },
+            title = { Text("Stop recording the route?") },
+            text = { Text("The route is saved in Reports, where you can see it on the map and share it as a GPX file.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.stopRoute()
+                    confirmStopRoute = false
+                }) { Text("Stop") }
+            },
+            dismissButton = { TextButton(onClick = { confirmStopRoute = false }) { Text("Keep recording") } },
+        )
     }
 
     when (dialog) {
@@ -995,4 +1048,32 @@ private fun flashLabel(mode: FlashOption): String = when (mode) {
     FlashOption.OFF -> "Flash off"
     FlashOption.ON -> "Flash on"
     FlashOption.AUTO -> "Flash automatic"
+}
+
+/** Small label over the viewfinder while a route records: how far and how long. Tap it to stop. */
+@Composable
+private fun RoutePill(route: Route, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    // Ticks once a minute so the time moves even when the phone stands still.
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(route.id) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(30_000)
+        }
+    }
+    Row(
+        modifier = modifier
+            .background(Color(0x99000000), RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Route, contentDescription = null, tint = LocalHighlight.current, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(
+            "${RouteMath.formatDistance(route.distanceMeters)} · ${RouteMath.formatDuration(route.durationMs(now))}",
+            color = Color.White,
+            fontSize = 12.sp,
+        )
+    }
 }
