@@ -28,12 +28,14 @@ import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.CopyrightOverlay
 import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.Polyline
+import io.github.kashish1809.geoimage.route.Route
 import org.osmdroid.views.overlay.TilesOverlay
 import java.io.File
 
 /**
- * A pannable map with one pin for every capture that has a place. Tapping a pin opens that
- * capture. Uses OpenStreetMap tiles, cached in app storage.
+ * A pannable map with one pin for every capture that has a place, and a line for each recorded
+ * route. Tapping a pin opens that capture. Uses OpenStreetMap tiles, cached in app storage.
  */
 @Composable
 fun CapturesMap(
@@ -42,6 +44,9 @@ fun CapturesMap(
     dark: Boolean,
     onOpen: (CaptureRecord) -> Unit,
     modifier: Modifier = Modifier,
+    routes: List<Route> = emptyList(),
+    /** A route to zoom to, instead of fitting everything. */
+    focus: Route? = null,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -71,7 +76,20 @@ fun CapturesMap(
         modifier = modifier,
         update = { view ->
             view.overlayManager.tilesOverlay.setColorFilter(if (dark) TilesOverlay.INVERT_COLORS else null)
-            view.overlays.removeAll { it is Marker }
+            view.overlays.removeAll { it is Marker || it is Polyline }
+            val density = context.resources.displayMetrics.density
+            // Routes go under the pins, so a pin on a route can still be tapped.
+            routes.filter { it.points.size >= 2 }.forEach { route ->
+                view.overlays.add(
+                    Polyline(view).apply {
+                        setPoints(route.points.map { GeoPoint(it.latitude, it.longitude) })
+                        outlinePaint.color = pinColor.toArgb()
+                        outlinePaint.strokeWidth = (if (route.id == focus?.id) 6 else 4) * density
+                        outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
+                        outlinePaint.alpha = if (focus == null || route.id == focus.id) 230 else 90
+                    }
+                )
+            }
             val pin = pinDrawable(context, pinColor.toArgb())
             placed.forEach { record ->
                 view.overlays.add(
@@ -84,7 +102,10 @@ fun CapturesMap(
                     }
                 )
             }
-            frame(view, placed.map { GeoPoint(it.latitude!!, it.longitude!!) })
+            val framed = focus?.points?.takeIf { it.isNotEmpty() }?.map { GeoPoint(it.latitude, it.longitude) }
+                ?: (placed.map { GeoPoint(it.latitude!!, it.longitude!!) } +
+                    routes.flatMap { r -> r.points.map { GeoPoint(it.latitude, it.longitude) } })
+            frame(view, framed)
             view.invalidate()
         },
     )
