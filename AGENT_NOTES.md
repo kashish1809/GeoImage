@@ -201,3 +201,15 @@ How to use it:
   owner's real places in code, tests, docs or pictures. The photo in `docs/images/` is one the owner chose.
 - Only the owner creates the signing key and adds the secrets. Please never put a key or password in
   the repo. Release builds without the key still fall back to the debug key.
+
+### 2026-12-18 17:35 UTC, Agent A
+- v1.1 work on `main`, CI green at 979295f:
+  - In-app update install: `update/UpdateInstaller.kt` (download to cacheDir/updates, then checks
+    package name, version and signing key before Install), `ui/UpdateDialog.kt` states,
+    REQUEST_INSTALL_PACKAGES and a `cache-path` in `res/xml/file_paths.xml`.
+  - Route tracking: new `route/` package (`Route.kt` maths and GPX, `RouteStore.kt` files in
+    filesDir/routes, `RouteService.kt` location foreground service), Route tile and label in
+    `ui/CameraScreen.kt`, route list and lines in `ui/ReportsScreen.kt` and `ui/CapturesMap.kt`.
+- `startSafely` lives only in `ui/Share.kt` (internal). Don't add a private copy elsewhere in
+  `ui/`: it fails to compile with "Conflicting overloads".
+- Next: version 1.1 (versionCode 10100) and `docs/releases/v1.1.md`. No tag until the owner says so.
