@@ -90,3 +90,13 @@ object Gpx {
     private fun xml(value: String): String = value
         .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 }
+
+object RouteNames {
+    /** "Route on Fri 18 Dec, 10:53 PM", in the phone's time zone. */
+    fun title(route: Route): String = "Route on " + SimpleDateFormat("EEE d MMM, h:mm a", Locale.getDefault()).format(Date(route.startedAt))
+
+    /** "1.25 km · 42 min · 120 points". */
+    fun summary(route: Route, now: Long = System.currentTimeMillis()): String =
+        "${RouteMath.formatDistance(route.distanceMeters)} · ${RouteMath.formatDuration(route.durationMs(now))} · " +
+            "${route.points.size} ${if (route.points.size == 1) "point" else "points"}"
+}
