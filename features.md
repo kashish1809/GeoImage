@@ -8,7 +8,7 @@ Every feature that is in the code today, grouped by where you find it in the app
 
 | Feature | Details |
 |---|---|
-| ⚠️ Options menu | The arrow at the top right drops down a grid of evenly sized cells: Flash, Timer, Exposure, Level, Grid, Note, Flip (switch camera), Sound, Share, Map, Flag and Settings, with a ratio picker strip (4:3, 16:9) underneath. Options that are on show in red (or in the theme's colour). A tap outside the menu, or Back, closes it. The flash button also stays at the top left |
+| ⚠️ Options menu | The arrow at the top right drops down a grid of evenly sized cells: Flash, Timer, Exposure, Level, Grid, Note, Flip (switch camera), Sound, Share, Map, Route, Flag and Settings, with a ratio picker strip (4:3, 16:9) underneath. Options that are on show in red (or in the theme's colour). A tap outside the menu, or Back, closes it. The flash button also stays at the top left |
 | ⚠️ Share after capture | The Share button at the top (and the Share cell in the menu) turns on sharing: each photo or video opens the phone's share menu as soon as it's saved. Shows in red while on |
 | Modes | Video, Photo, then Reports |
 | Live viewfinder | CameraX preview, fills the frame at the chosen aspect ratio |
@@ -147,6 +147,18 @@ Set from the Design button, and used for the preview, photos and videos alike.
 | Export CSV | Spreadsheet of all captures, shared through the share sheet |
 | Export KML | Map file of all captures with a location, for Google Earth or Google My Maps |
 | ⚠️ Captures map | Map button at the top of Reports. Shows a pin for every capture with a place on a map you can pan and pinch-zoom; it zooms to fit all pins. Tap a pin to open that capture. Pins use the app's highlight colour and the map darkens with dark themes. OpenStreetMap tiles, cached in the app, no key needed |
+| ⚠️ Routes | Recorded routes are listed above the captures with their date, distance, time and number of points. Tap one to see it alone on the map, share it as a GPX file, or delete it (with a confirm). The map also draws every route as a line next to the capture pins |
+
+## Route tracking
+
+| Feature | Details |
+|---|---|
+| ⚠️ Start and stop | Route in the top-right menu starts recording where you go. A small label over the viewfinder shows the distance and time; tap it, or Route again, to stop. You can also stop from the notification |
+| ⚠️ Keeps going in the background | Recording runs as a foreground service with a "Recording your route" notification, so it continues with the screen off or another app open. The notification shows the distance and time and has a Stop button |
+| Clean points | Fixes come every 5 seconds or so. Fixes less accurate than 35 m, and moves under 5 m, are skipped so the line doesn't wobble while you stand still |
+| Saved as you go | Each point is written to the phone straight away. If the app is closed while recording, the route is kept and ends at its last point |
+| GPX export | Shares the route as a GPX 1.1 file with time and height for each point, which Google Earth, Strava, OsmAnd and most map apps open |
+| Notification permission | On Android 13 and newer the app asks once to show notifications when you start a route. The route records either way |
 
 ## Settings
 
@@ -169,7 +181,10 @@ All settings are remembered between launches.
 
 | Feature | Details |
 |---|---|
-| ⚠️ Update check | Looks at the newest GitHub release of GeoImage (not drafts or pre-releases) once a day, a few seconds after the app opens, and when you tap Check now. If it's newer than the installed version, a dialog shows its notes with Download, Skip this version and Later. Download opens the release's APK, or the release page if it has none, in the browser; Android then installs it |
+| ⚠️ Update check | Looks at the newest GitHub release of GeoImage (not drafts or pre-releases) once a day, a few seconds after the app opens, and when you tap Check now. If it's newer than the installed version, a dialog shows its notes with Update now, Skip this version and Later |
+| ⚠️ Install in the app | Update now downloads the release's APK inside the app with a progress bar and a Cancel button, then shows Install, which opens Android's installer. The first time, Android asks you to allow installs from GeoImage. If the release has no APK, the button opens the release page instead |
+| Safety checks | Only https downloads up to 200 MB. Before offering Install, the app checks that the file is GeoImage, is newer than the installed version and is signed with the same key. If not, it says why (for example, a test build needs GeoImage uninstalled first) |
+| Retry | If the download fails, the dialog offers Try again or the release page. Old downloads are cleared the next time the app opens |
 | Release repo | Set by `geoimage.updateRepo` in `gradle.properties` (default `kashish1809/GeoImage`). The check reads GitHub's public API, so releases must be in a public repo |
 | Signing | An update only installs over the app if both were signed with the same key, so every release is signed with one fixed key by the release workflow (see "Signing key" in README.md) |
 
@@ -180,7 +195,10 @@ All settings are remembered between launches.
 | Camera | Taking photos and videos (required) |
 | Location | Address, map, coordinates and GPS metadata |
 | Microphone | Sound in videos (optional; videos record silently without it) |
-| Internet | Map tiles, address lookup, weather and update checks |
+| Internet | Map tiles, address lookup, weather, update checks and downloads |
+| Notifications (Android 13+) | The notification while a route records (asked when you start one) |
+| Foreground service (location) | Keeps a route recording with the screen off |
+| Install apps | Installing an update you downloaded in the app (Android asks once) |
 | Media location (Android 10+) | Reading the GPS saved in photos you pick to stamp (asked only when you use that button) |
 | Storage (Android 9 and older only) | Saving to the public Pictures and Movies folders |
 
@@ -219,7 +237,8 @@ Everything from the reference screenshot is now in the code. Still open:
 Unit tests (JUnit, in `app/src/test`) cover the plus code encoder, coordinate formatting, the
 stamp's title and extra line, compass and level angle maths, address and GPS rules, the map key and
 map types, picked-photo metadata, the time zone in KML exports, custom fields, weather wording and
-refresh rules, and version comparison and release parsing for updates. Run them with
+refresh rules, version comparison and release parsing for updates, the update install checks, and
+route distance, point filtering, saved route lines and GPX output. Run them with
 `./gradlew testDebugUnitTest`.
 
 GitHub Actions (`.github/workflows/android.yml`) runs the tests, builds a debug APK and a
