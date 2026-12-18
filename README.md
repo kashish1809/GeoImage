@@ -57,7 +57,8 @@ Download the APK from the newest [release](https://github.com/kashish1809/GeoIma
 **Settings**
 - Grouped into Stamp, Map, Camera, Saving, Look, Updates, and Help and about, one line per setting
 - Theme: font, colour palette (including a custom colour) and background
-- Automatic update check against GitHub releases, with Download, Skip this version and Later
+- Automatic update check against GitHub releases; updates download and install inside the app, with Skip this version and Later
+- Route tracking in the background with a notification, routes on the Reports map, and GPX export
 
 ## Tech
 
@@ -172,7 +173,8 @@ app/src/main/java/io/github/kashish1809/geoimage/
 ├── media/    MediaSaver.kt, ReportExporter.kt, ImageLoading.kt, PhotoMetadata.kt
 │                                      saving, EXIF read/write, CSV/KML, picked photos
 ├── stamp/    StampRenderer.kt, StampFormatter.kt, StampModel.kt
-├── update/   Updates.kt, UpdateChecker.kt     GitHub release check
+├── route/    Route.kt, RouteStore.kt, RouteService.kt   route recording, storage and GPX
+├── update/   Updates.kt, UpdateChecker.kt, UpdateInstaller.kt   GitHub release check and in-app install
 ├── weather/  Weather.kt, WeatherClient.kt     Open-Meteo weather line
 └── ui/       CameraScreen.kt, QuickMenu.kt, Dialogs.kt, GalleryScreens.kt, ReportsScreen.kt,
               CapturesMap.kt, SettingsScreen.kt, SettingsParts.kt, MapTypeDialog.kt, UpdateDialog.kt, ...
