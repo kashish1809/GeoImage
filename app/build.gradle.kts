@@ -28,8 +28,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // 1.2.3 is 10203. See "Version numbers" in README.md.
-        versionCode = 10000
-        versionName = "1.0"
+        versionCode = 10100
+        versionName = "1.1"
 
         buildConfigField("String", "TILE_URL_TEMPLATE", "\"$tileUrl\"")
         buildConfigField("String", "TILE_ATTRIBUTION", "\"$tileAttribution\"")
