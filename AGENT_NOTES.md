@@ -198,6 +198,6 @@ How to use it:
 - The owner's version rule: v2.0 for major, v1.1 for minor, v1.0.1 for small updates. Raise `versionName`
   and `versionCode` together, and add `docs/releases/<version>.md`.
 - The repo is public now, so the sample stamp and tests use the Gateway of India. Please don't use the
-  owner's real places in code, tests, docs or pictures.
+  owner's real places in code, tests, docs or pictures. The photo in `docs/images/` is one the owner chose.
 - Only the owner creates the signing key and adds the secrets. Please never put a key or password in
   the repo. Release builds without the key still fall back to the debug key.

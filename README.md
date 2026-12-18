@@ -2,11 +2,13 @@
 
 GeoImage is an Android camera app that stamps every photo and video with where and when it was taken: a small map with a pin, the place name, the full street address with its plus code, latitude and longitude, the date and time with the GMT offset, and your own note.
 
+![A photo of a green valley with the GeoImage stamp](docs/images/geotagged-photo.jpg)
+
 <img src="docs/images/camera-screen.jpg" width="280" alt="The camera screen with the live stamp">
 
 ![The five stamp designs](docs/images/stamp-designs.jpg)
 
-*Drawn previews with a sample map, not phone screenshots.*
+*A real photo, stamped by the app's own stamp code with the place typed in and a sample map. The camera screen is a drawn preview.*
 
 ## Install
 
