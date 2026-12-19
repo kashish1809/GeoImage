@@ -7,6 +7,7 @@ import io.github.kashish1809.geoimage.stamp.LogoSize
 import io.github.kashish1809.geoimage.stamp.ReportColor
 import io.github.kashish1809.geoimage.stamp.StampBackground
 import io.github.kashish1809.geoimage.stamp.StampOptions
+import io.github.kashish1809.geoimage.stamp.StampAlign
 import io.github.kashish1809.geoimage.stamp.StampPosition
 import io.github.kashish1809.geoimage.stamp.StampTemplate
 import io.github.kashish1809.geoimage.stamp.StampTextColor
@@ -133,6 +134,7 @@ data class AppSettings(
     val manualLat: Double? = null,
     val manualLng: Double? = null,
     val stampPosition: StampPosition = StampPosition.BOTTOM,
+    val stampAlign: StampAlign = StampAlign.LEFT,
     val stampTextSize: StampTextSize = StampTextSize.MEDIUM,
     val stampTextColor: StampTextColor = StampTextColor.WHITE,
     val stampBackground: StampBackground = StampBackground.MEDIUM,
@@ -202,6 +204,7 @@ data class AppSettings(
         showFlag = showFlag,
         showBrand = showBrand,
         position = stampPosition,
+        align = stampAlign,
         textSize = stampTextSize,
         textColor = stampTextColor,
         background = stampBackground,
@@ -260,6 +263,7 @@ class SettingsRepository(context: Context) {
             manualLat = prefs.getString("manualLat", null)?.toDoubleOrNull(),
             manualLng = prefs.getString("manualLng", null)?.toDoubleOrNull(),
             stampPosition = enumOr(prefs.getString("stampPosition", null), d.stampPosition),
+            stampAlign = enumOr(prefs.getString("stampAlign", null), d.stampAlign),
             stampTextSize = enumOr(prefs.getString("stampTextSize", null), d.stampTextSize),
             stampTextColor = enumOr(prefs.getString("stampTextColor", null), d.stampTextColor),
             stampBackground = enumOr(prefs.getString("stampBackground", null), d.stampBackground),
@@ -320,6 +324,7 @@ class SettingsRepository(context: Context) {
             .putString("manualLat", s.manualLat?.toString())
             .putString("manualLng", s.manualLng?.toString())
             .putString("stampPosition", s.stampPosition.name)
+            .putString("stampAlign", s.stampAlign.name)
             .putString("stampTextSize", s.stampTextSize.name)
             .putString("stampTextColor", s.stampTextColor.name)
             .putString("stampBackground", s.stampBackground.name)
