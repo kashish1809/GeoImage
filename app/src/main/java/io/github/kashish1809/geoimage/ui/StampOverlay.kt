@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.kashish1809.geoimage.MainViewModel
 import io.github.kashish1809.geoimage.data.AppSettings
+import io.github.kashish1809.geoimage.stamp.StampAlign
 import io.github.kashish1809.geoimage.stamp.StampPosition
 import io.github.kashish1809.geoimage.stamp.StampRenderer
 import kotlinx.coroutines.Dispatchers
@@ -55,9 +56,23 @@ fun StampOverlay(vm: MainViewModel, settings: AppSettings, modifier: Modifier = 
                 contentDescription = "Location stamp preview",
                 contentScale = ContentScale.FillWidth,
                 modifier = Modifier
-                    .align(if (options.position == StampPosition.TOP) Alignment.TopStart else Alignment.BottomStart)
+                    .align(stampAlignment(options.position, options.align))
                     .width(widthDp),
             )
         }
+    }
+}
+
+/** Where the stamp sits on the viewfinder: top or bottom, and left, center or right. */
+internal fun stampAlignment(position: StampPosition, align: StampAlign): Alignment = when (position) {
+    StampPosition.TOP -> when (align) {
+        StampAlign.LEFT -> Alignment.TopStart
+        StampAlign.CENTER -> Alignment.TopCenter
+        StampAlign.RIGHT -> Alignment.TopEnd
+    }
+    StampPosition.BOTTOM -> when (align) {
+        StampAlign.LEFT -> Alignment.BottomStart
+        StampAlign.CENTER -> Alignment.BottomCenter
+        StampAlign.RIGHT -> Alignment.BottomEnd
     }
 }
