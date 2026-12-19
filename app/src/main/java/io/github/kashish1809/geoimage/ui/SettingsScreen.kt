@@ -171,6 +171,12 @@ private fun MainPage(s: AppSettings, vm: MainViewModel, onOpenHelp: () -> Unit, 
             subtitle = if (shownFields == 0) "Project, site, employee ID and more" else "$shownFields on the stamp",
         ) { open(SettingsPage.FIELDS) }
         SwitchRow(
+            "GeoImage watermark",
+            s.showBrand,
+            Icons.Outlined.Approval,
+            subtitle = "The GeoImage logo and name on each stamp",
+        ) { v -> update { copy(showBrand = v) } }
+        SwitchRow(
             "Weather",
             s.showWeather,
             Icons.Outlined.WbCloudy,
