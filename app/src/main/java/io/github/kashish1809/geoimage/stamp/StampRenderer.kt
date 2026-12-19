@@ -28,7 +28,6 @@ object StampRenderer {
     private const val BRAND = "GeoImage"
 
     /** 0xFFE53935, the red of the map pin, written as a plain number like the pin's own. */
-    private const val BRAND_PIN_RED: Int = -0x1ac6cb
 
     /**
      * Renders a transparent bitmap [width] pixels wide, as tall as the stamp needs.
@@ -241,7 +240,7 @@ object StampRenderer {
             val textLeftAt = width - pad - p.measureText(BRAND)
             val baseline = h - pad * 0.8f
             val mark = 26f * s
-            drawBrandMark(c, textLeftAt - mark - 5f * s, baseline + p.descent() - mark, mark, st.dim)
+            drawBrandMark(c, textLeftAt - mark - 5f * s, baseline + p.descent() - mark, mark)
             c.drawText(BRAND, textLeftAt, baseline, p)
         }
         if (logo != null) {
@@ -291,7 +290,15 @@ object StampRenderer {
             drawLogo(c, logo, RectF(width - margin - logoSize, y, width - margin, y + logoSize))
             y += logoBlock
         }
-        layouts.forEach { y = drawLayout(c, it, margin, y) + lineGap }
+        layouts.forEachIndexed { i, l ->
+            if (o.showBrand && i == layouts.lastIndex && l.lineCount > 0) {
+                // The logo goes just left of the right-aligned GeoImage name.
+                val mark = l.height * 0.95f
+                val textLeftAt = margin + l.getLineLeft(0)
+                drawBrandMark(c, textLeftAt - mark - 6f * s, y + (l.height - mark) / 2f, mark)
+            }
+            y = drawLayout(c, l, margin, y) + lineGap
+        }
         return bmp
     }
 
@@ -333,28 +340,31 @@ object StampRenderer {
         val tagW = mark + gap + p.measureText(BRAND) + 2 * padH
         c.drawRoundRect(RectF(right - tagW, top, right, top + tagH), radius * 0.6f, radius * 0.6f, fill(st.tag))
         val cy = top + tagH / 2f
-        drawBrandMark(c, right - tagW + padH, cy - mark / 2f, mark, st.text)
+        drawBrandMark(c, right - tagW + padH, cy - mark / 2f, mark)
         val baseline = cy - (p.ascent() + p.descent()) / 2f
         c.drawText(BRAND, right - tagW + padH + mark + gap, baseline, p)
     }
 
     /**
-     * The app's own mark, the same drawing as its launcher icon: a camera whose lens is a red
-     * map pin. Drawn from paths so it stays sharp at any photo size.
+     * The app's logo exactly as its launcher icon shows it: a black rounded tile with a white
+     * camera whose lens is a black map pin with a white centre. Drawn from the icon's own paths,
+     * so it stays sharp at any photo size and reads on light and dark stamps alike.
      */
-    private fun drawBrandMark(c: Canvas, left: Float, top: Float, size: Float, bodyColor: Int) {
+    private fun drawBrandMark(c: Canvas, left: Float, top: Float, size: Float) {
+        val corner = size * 0.22f
+        c.drawRoundRect(RectF(left, top, left + size, top + size), corner, corner, fill(Color.BLACK))
         val m = Matrix()
-        // The icon's drawing sits in a 56 unit square of its 108 unit canvas, from (26, 26).
-        m.setTranslate(-26f, -26f)
-        m.postScale(size / 56f, size / 56f)
+        // Launchers show the middle 72 units of the icon's 108 unit canvas, from (18, 18).
+        m.setTranslate(-18f, -18f)
+        m.postScale(size / 72f, size / 72f)
         m.postTranslate(left, top)
         fun draw(path: Path, color: Int) {
             val copy = Path(path)
             copy.transform(m)
             c.drawPath(copy, fill(color))
         }
-        draw(MarkPaths.body, bodyColor)
-        draw(MarkPaths.pin, BRAND_PIN_RED)
+        draw(MarkPaths.body, Color.WHITE)
+        draw(MarkPaths.pin, Color.BLACK)
         draw(MarkPaths.dot, Color.WHITE)
     }
 
