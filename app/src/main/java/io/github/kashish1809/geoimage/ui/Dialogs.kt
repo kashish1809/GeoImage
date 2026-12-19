@@ -47,6 +47,7 @@ import io.github.kashish1809.geoimage.location.ResolvedAddress
 import io.github.kashish1809.geoimage.stamp.ReportColor
 import io.github.kashish1809.geoimage.stamp.StampBackground
 import io.github.kashish1809.geoimage.stamp.StampData
+import io.github.kashish1809.geoimage.stamp.StampAlign
 import io.github.kashish1809.geoimage.stamp.StampPosition
 import io.github.kashish1809.geoimage.stamp.StampRenderer
 import io.github.kashish1809.geoimage.stamp.StampTemplate
@@ -313,6 +314,10 @@ fun TemplateDialog(
                 Text("Style", style = MaterialTheme.typography.titleSmall)
                 ChoiceRow("Position", StampPosition.entries, settings.stampPosition, { it.label }) { v ->
                     onChange { it.copy(stampPosition = v) }
+                }
+                // Only shows on sideways photos, where the stamp is narrower than the photo.
+                ChoiceRow("Side", StampAlign.entries, settings.stampAlign, { it.label }) { v ->
+                    onChange { it.copy(stampAlign = v) }
                 }
                 ChoiceRow("Text size", StampTextSize.entries, settings.stampTextSize, { it.label }) { v ->
                     onChange { it.copy(stampTextSize = v) }
