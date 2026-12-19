@@ -53,6 +53,7 @@ import io.github.kashish1809.geoimage.weather.WeatherClient
 import io.github.kashish1809.geoimage.weather.WeatherFormat
 import io.github.kashish1809.geoimage.weather.WeatherNow
 import io.github.kashish1809.geoimage.weather.WeatherPolicy
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -64,6 +65,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -684,7 +688,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return MediaSaver.videoOutput(getApplication(), s.folderName, "GeoImage_${MediaSaver.fileStamp(now)}.mp4", location)
     }
 
-    suspend fun onVideoSaved(outputUri: Uri): CaptureRecord {
+    /**
+     * Logs a finished video. Runs on its own, so the video is still added to the list if the
+     * camera screen closes while it is being saved.
+     */
+    fun saveVideo(outputUri: Uri): Deferred<CaptureRecord> = viewModelScope.async { onVideoSaved(outputUri) }
+
+    private suspend fun onVideoSaved(outputUri: Uri): CaptureRecord {
         val uri = MediaSaver.finalizeVideoUri(getApplication(), outputUri)
         val video = pendingVideo ?: PendingVideo(System.currentTimeMillis(), settings.value, _location.value)
         pendingVideo = null
@@ -737,21 +747,44 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------------ routes
 
-    private val routeStore = RouteStore.get(app)
-    /** Recorded routes, newest first; the one being recorded has no end time. */
-    val routes: StateFlow<List<Route>> = routeStore.routes
+    // Opened on first use, off the main thread, since it reads every route's points from storage.
+    private val routeStore by lazy { RouteStore.get(getApplication()) }
 
-    /** Starts recording a route. Only call while the app is open. */
-    fun startRoute() = RouteService.start(getApplication())
+    /** Recorded routes, newest first; the one being recorded has no end time. */
+    val routes: StateFlow<List<Route>> = flow { emitAll(routeStore.routes) }
+        .flowOn(Dispatchers.IO)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** The route being recorded, if any. Changes with every new point. */
+    val activeRoute: StateFlow<Route?> = routes.map { list -> list.firstOrNull { it.recording } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Whether a route is recording. Changes only when one starts or stops, so screens that just
+     * need to know this aren't redrawn for every point. */
+    val routeRecording: StateFlow<Boolean> = activeRoute.map { it != null }.distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /**
+     * Starts recording a route. Only call while the app is open. Returns false without location
+     * permission, because Android stops a location service that starts without it.
+     */
+    fun startRoute(): Boolean {
+        val app = getApplication<Application>()
+        if (!RouteService.hasLocation(app)) return false
+        RouteService.start(app)
+        return true
+    }
 
     fun stopRoute() = RouteService.stop(getApplication())
 
-    fun deleteRoute(route: Route) = routeStore.delete(route.id)
+    fun deleteRoute(route: Route) {
+        viewModelScope.launch(Dispatchers.IO) { routeStore.delete(route.id) }
+    }
 
     /** Writes the route as a GPX file to share. */
     suspend fun exportGpx(route: Route): File = withContext(Dispatchers.IO) {
         val dir = File(getApplication<Application>().cacheDir, "exports").apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() }
+        ReportExporter.clearOldExports(dir)
         File(dir, "geoimage_route_${MediaSaver.fileStamp(route.startedAt)}.gpx")
             .apply { writeText(Gpx.build(route, RouteNames.title(route))) }
     }
