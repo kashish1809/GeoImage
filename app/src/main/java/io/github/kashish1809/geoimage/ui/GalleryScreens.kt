@@ -46,6 +46,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import io.github.kashish1809.geoimage.media.PickedPhotos
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -90,25 +91,16 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
         if (selected.any { it !in ids }) selected = selected.filterTo(HashSet()) { it in ids }
     }
 
+    var stampMessage by remember { mutableStateOf<String?>(null) }
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         scope.launch {
-            val (last, failed) = vm.stampPickedPhotos(uris)
-            when {
-                // One photo: open it, as before.
-                uris.size == 1 && last != null -> {
-                    if (last.latitude == null) {
-                        Toast.makeText(context, "This photo has no saved location, so the stamp has none", Toast.LENGTH_LONG).show()
-                    }
-                    onOpen(last)
-                }
-                last == null -> Toast.makeText(context, "Those photos could not be opened", Toast.LENGTH_SHORT).show()
-                else -> {
-                    val saved = uris.size - failed
-                    val note = if (failed > 0) ", $failed could not be opened" else ""
-                    Toast.makeText(context, "Stamped $saved photos$note", Toast.LENGTH_LONG).show()
-                }
-            }
+            val result = vm.stampPickedPhotos(uris)
+            val canReadLocation = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+                context.hasPermission(Manifest.permission.ACCESS_MEDIA_LOCATION)
+            stampMessage = PickedPhotos.summary(uris.size, result.stamped, result.noLocation, result.failed, canReadLocation)
+            // One photo that was stamped opens straight away, as before.
+            if (uris.size == 1) result.last?.let(onOpen)
         }
     }
     // Android 10+ hides a photo's GPS unless the app may read media location, so ask first.
@@ -250,6 +242,14 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
         }
     }
 
+    stampMessage?.let { message ->
+        AlertDialog(
+            onDismissRequest = { stampMessage = null },
+            title = { Text("Stamp photos") },
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = { stampMessage = null }) { Text("OK") } },
+        )
+    }
     if (confirmDeleteSelected) {
         val count = selected.size
         AlertDialog(
