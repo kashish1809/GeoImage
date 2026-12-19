@@ -11,8 +11,10 @@ class ImageLoadingTest {
     }
 
     @Test
-    fun hugePhotosAreReducedButNeverBelowTheTarget() {
-        assertEquals(2, ImageLoading.sampleSizeFor(longest = 12_000, maxSide = 4096))
-        assertEquals(4, ImageLoading.sampleSizeFor(longest = 4032, maxSide = 512))
+    fun hugePhotosAreReducedToFitTheTarget() {
+        // A 50 megapixel photo is read at half size instead of in full.
+        assertEquals(2, ImageLoading.sampleSizeFor(longest = 8160, maxSide = 4096))
+        assertEquals(4, ImageLoading.sampleSizeFor(longest = 12_000, maxSide = 4096))
+        assertEquals(8, ImageLoading.sampleSizeFor(longest = 4032, maxSide = 512))
     }
 }

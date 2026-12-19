@@ -2,6 +2,8 @@ package io.github.kashish1809.geoimage.media
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.Build
+import android.graphics.ImageDecoder
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
@@ -13,7 +15,39 @@ import kotlin.math.roundToInt
 /** Loads pictures the user picks, at a size that fits in memory. */
 object ImageLoading {
 
-    /** Decodes [uri] so that its longer side is no more than about 2x [maxSide]. */
+    /** A picked photo, loaded small enough to fit in memory. */
+    class Picked(val bitmap: Bitmap, val upright: Boolean)
+
+    /**
+     * Loads a photo picked to be stamped, at no more than [maxSide] on its longer side. Phones
+     * now take 50 megapixel photos and more, which don't fit in memory at full size. On Android 9
+     * and newer the photo is scaled while it is read, which also handles HEIC photos and turns
+     * the photo upright; older phones read a smaller copy of it.
+     */
+    fun decodePicked(context: Context, uri: Uri, maxSide: Int): Picked? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            runCatching {
+                val source = ImageDecoder.createSource(context.contentResolver, uri)
+                ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                    val longest = max(info.size.width, info.size.height)
+                    if (longest > maxSide) {
+                        val scale = maxSide.toFloat() / longest
+                        decoder.setTargetSize(
+                            (info.size.width * scale).roundToInt().coerceAtLeast(1),
+                            (info.size.height * scale).roundToInt().coerceAtLeast(1),
+                        )
+                    }
+                    // Drawn on with a Canvas, so it must be an ordinary, changeable bitmap.
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    decoder.isMutableRequired = true
+                }
+            }.getOrNull()?.let { return Picked(it, upright = true) }
+        }
+        val bitmap = runCatching { decodeSampled(context, uri, maxSide) }.getOrNull() ?: return null
+        return Picked(bitmap, upright = false)
+    }
+
+    /** Decodes [uri] so that its longer side is no more than [maxSide], or a little under. */
     fun decodeSampled(context: Context, uri: Uri, maxSide: Int): Bitmap? {
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -24,14 +58,15 @@ object ImageLoading {
         val options = BitmapFactory.Options().apply {
             inSampleSize = sampleSizeFor(longest, maxSide)
             inPreferredConfig = Bitmap.Config.ARGB_8888
+            inMutable = true
         }
         return resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
     }
 
-    /** Largest power of two that keeps the longest side at or above [maxSide]. */
+    /** Smallest power of two that brings the longest side down to [maxSide] or less. */
     fun sampleSizeFor(longest: Int, maxSide: Int): Int {
         var sample = 1
-        while (longest / (sample * 2) >= maxSide) sample *= 2
+        while (longest / sample > maxSide) sample *= 2
         return sample
     }
 
