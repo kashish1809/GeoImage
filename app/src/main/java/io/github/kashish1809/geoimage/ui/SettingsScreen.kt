@@ -3,6 +3,16 @@
 package io.github.kashish1809.geoimage.ui
 
 import android.widget.Toast
+import android.app.Activity
+import androidx.activity.result.IntentSenderRequest
+import androidx.compose.material.icons.outlined.Backup
+import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.DriveFolderUpload
+import androidx.compose.material.icons.outlined.Wifi
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
+import io.github.kashish1809.geoimage.backup.DriveAuth
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -256,11 +266,106 @@ private fun MainPage(s: AppSettings, vm: MainViewModel, onOpenHelp: () -> Unit, 
         ) { open(SettingsPage.THEME) }
     }
 
+    BackupGroup(s, vm, onOpenHelp)
+
     UpdatesGroup(s, vm)
 
     SettingsGroup("Help and about") {
         NavRow("Help and guides", Icons.AutoMirrored.Outlined.HelpOutline, onClick = onOpenHelp)
         SettingRow("GeoImage ${BuildConfig.VERSION_NAME}", Icons.Outlined.Info, subtitle = credits(s))
+    }
+}
+
+@Composable
+private fun BackupGroup(s: AppSettings, vm: MainViewModel, onOpenHelp: () -> Unit) {
+    val context = LocalContext.current
+    val records by vm.records.collectAsStateWithLifecycle()
+    val drive by vm.driveState.collectAsStateWithLifecycle()
+    var signingIn by remember { mutableStateOf(false) }
+
+    fun signInFailed(e: Exception?) {
+        signingIn = false
+        val code = (e as? ApiException)?.statusCode
+        // Google answers "developer error" when this app's key fingerprint isn't registered yet.
+        val text = if (code == CommonStatusCodes.DEVELOPER_ERROR) {
+            "Google sign-in isn't set up for this copy of GeoImage yet. See Help, Google Drive uploads."
+        } else {
+            "Couldn't sign in to Google${e?.message?.let { ": $it" } ?: ""}"
+        }
+        Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+    }
+
+    val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        signingIn = false
+        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
+        try {
+            val auth = Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(result.data)
+            if (auth.accessToken != null) vm.driveAuthorized()
+        } catch (e: ApiException) {
+            signInFailed(e)
+        }
+    }
+
+    fun connectDrive() {
+        signingIn = true
+        Identity.getAuthorizationClient(context).authorize(DriveAuth.request())
+            .addOnSuccessListener { auth ->
+                val pending = auth.pendingIntent
+                if (auth.hasResolution() && pending != null) {
+                    consent.launch(IntentSenderRequest.Builder(pending.intentSender).build())
+                } else {
+                    signingIn = false
+                    vm.driveAuthorized()
+                }
+            }
+            .addOnFailureListener { signInFailed(it) }
+    }
+
+    SettingsGroup("Backup") {
+        SettingRow(
+            "Back up now",
+            Icons.Outlined.Backup,
+            subtitle = if (records.isEmpty()) "Nothing to back up yet" else
+                "Send all ${records.size} captures to Google Drive or another cloud app",
+            enabled = records.isNotEmpty(),
+            onClick = { shareRecords(context, records.sortedBy { it.timestamp }, "Back up ${records.size} captures") },
+        )
+        SettingRow(
+            "Auto upload to Google Drive",
+            Icons.Outlined.CloudUpload,
+            subtitle = when {
+                signingIn -> "Signing in…"
+                !s.autoUploadDrive -> "Uploads each photo and video to a GeoImage folder in your Drive"
+                drive.needsSignIn -> "Sign in again to carry on. Tap here."
+                drive.waiting > 0 -> "${drive.waiting} waiting to upload" + if (s.driveWifiOnly) ", on Wi-Fi" else ""
+                drive.uploaded > 0 -> "On. ${drive.uploaded} uploaded so far"
+                else -> "On. New captures go to the GeoImage folder in your Drive"
+            },
+            enabled = !signingIn,
+            onClick = { if (s.autoUploadDrive && drive.needsSignIn) connectDrive() },
+        ) {
+            Switch(
+                checked = s.autoUploadDrive,
+                enabled = !signingIn,
+                onCheckedChange = { on -> if (on) connectDrive() else vm.stopDriveUploads() },
+            )
+        }
+        if (!s.autoUploadDrive) {
+            NavRow("Setting up Drive uploads", Icons.AutoMirrored.Outlined.HelpOutline, subtitle = "A one-time Google setup, in Help", onClick = onOpenHelp)
+        }
+        if (s.autoUploadDrive) {
+            SwitchRow("Upload on Wi-Fi only", s.driveWifiOnly, Icons.Outlined.Wifi) { v -> vm.setDriveWifiOnly(v) }
+            SettingRow(
+                "Upload earlier captures",
+                Icons.Outlined.DriveFolderUpload,
+                subtitle = "Adds the ${records.size} captures already in GeoImage. Ones already uploaded are sent again.",
+                enabled = records.isNotEmpty(),
+                onClick = {
+                    vm.uploadAllToDrive()
+                    Toast.makeText(context, "Uploading ${records.size} captures to Drive", Toast.LENGTH_SHORT).show()
+                },
+            )
+        }
     }
 }
 

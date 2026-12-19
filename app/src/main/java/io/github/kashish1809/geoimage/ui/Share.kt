@@ -17,7 +17,7 @@ fun shareRecord(context: Context, record: CaptureRecord) {
 }
 
 /** Shares several captures in one go. Photos and videos can be mixed. */
-fun shareRecords(context: Context, records: List<CaptureRecord>) {
+fun shareRecords(context: Context, records: List<CaptureRecord>, title: String = "Share ${records.size} captures") {
     if (records.size == 1) return shareRecord(context, records.first())
     val uris = ArrayList(records.map { Uri.parse(it.uri) })
     val mime = when {
@@ -30,7 +30,7 @@ fun shareRecords(context: Context, records: List<CaptureRecord>) {
         putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    startSafely(context, Intent.createChooser(send, "Share ${records.size} captures"))
+    startSafely(context, Intent.createChooser(send, title))
 }
 
 fun shareFile(context: Context, file: File, mime: String) {
