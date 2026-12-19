@@ -146,6 +146,8 @@ data class AppSettings(
     val showAccuracy: Boolean = false,
     val showHeading: Boolean = false,
     val shutterSound: Boolean = true,
+    /** Play a stamping animation while gallery photos are stamped. */
+    val stampAnimation: Boolean = true,
     val showLevel: Boolean = false,
     val photoQuality: PhotoQuality = PhotoQuality.HIGH,
     val videoQuality: VideoQuality = VideoQuality.FHD,
@@ -271,6 +273,7 @@ class SettingsRepository(context: Context) {
             showAccuracy = prefs.getBoolean("showAccuracy", d.showAccuracy),
             showHeading = prefs.getBoolean("showHeading", d.showHeading),
             shutterSound = prefs.getBoolean("shutterSound", d.shutterSound),
+            stampAnimation = prefs.getBoolean("stampAnimation", d.stampAnimation),
             showLevel = prefs.getBoolean("showLevel", d.showLevel),
             photoQuality = enumOr(prefs.getString("photoQuality", null), d.photoQuality),
             videoQuality = enumOr(prefs.getString("videoQuality", null), d.videoQuality),
@@ -330,6 +333,7 @@ class SettingsRepository(context: Context) {
             .putBoolean("showAccuracy", s.showAccuracy)
             .putBoolean("showHeading", s.showHeading)
             .putBoolean("shutterSound", s.shutterSound)
+            .putBoolean("stampAnimation", s.stampAnimation)
             .putBoolean("showLevel", s.showLevel)
             .putString("photoQuality", s.photoQuality.name)
             .putString("videoQuality", s.videoQuality.name)
