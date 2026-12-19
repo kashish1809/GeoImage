@@ -80,7 +80,8 @@ object StampRenderer {
         val out = if (photo.isMutable) photo else photo.copy(Bitmap.Config.ARGB_8888, true)
         val stamp = render(stampWidth(out.width, out.height), data, options, map, min(out.width, out.height), logo)
         val top = if (options.position == StampPosition.TOP) 0f else (out.height - stamp.height).toFloat()
-        Canvas(out).drawBitmap(stamp, 0f, top, null)
+        val left = options.align.leftOf(out.width, stamp.width)
+        Canvas(out).drawBitmap(stamp, left, top, null)
         stamp.recycle()
         return out
     }
