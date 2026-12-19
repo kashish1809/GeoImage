@@ -7,7 +7,6 @@ import androidx.core.content.ContextCompat
 import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
-import io.github.kashish1809.geoimage.route.Route
 import io.github.kashish1809.geoimage.route.RouteMath
 import android.annotation.SuppressLint
 import android.content.Context
@@ -145,6 +144,7 @@ import io.github.kashish1809.geoimage.stamp.StampPosition
 import io.github.kashish1809.geoimage.ui.theme.LocalHighlight
 import io.github.kashish1809.geoimage.ui.theme.Muted
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -176,21 +176,27 @@ fun CameraScreen(
     val records by vm.records.collectAsStateWithLifecycle()
     val locationIssue by vm.locationIssue.collectAsStateWithLifecycle()
     val stampAtTop = settings.stampPosition == StampPosition.TOP
-    val routes by vm.routes.collectAsStateWithLifecycle()
-    val activeRoute = routes.firstOrNull { it.recording }
+    // Only whether a route is recording: the distance is read by the label itself, so a new point
+    // redraws that label and not the whole camera screen.
+    val routeOn by vm.routeRecording.collectAsStateWithLifecycle()
     var confirmStopRoute by remember { mutableStateOf(false) }
+    fun beginRoute() {
+        if (!vm.startRoute()) {
+            Toast.makeText(context, "Allow location for GeoImage to record a route", Toast.LENGTH_LONG).show()
+        }
+    }
     // The notification that shows the route is recording needs this on Android 13 and newer. The
     // route records either way, so the answer only decides whether the notification is shown.
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        vm.startRoute()
+        beginRoute()
     }
     fun toggleRoute() {
         when {
-            activeRoute != null -> confirmStopRoute = true
+            routeOn -> confirmStopRoute = true
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
                 PackageManager.PERMISSION_GRANTED -> askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-            else -> vm.startRoute()
+            else -> beginRoute()
         }
     }
     val pickLogo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -450,8 +456,17 @@ fun CameraScreen(
                             recording = false
                             if (event.hasUsableVideo()) {
                                 val share = settings.shareAfterCapture
+                                // Started outside this screen, so the video is logged even if it closes.
+                                val saving = vm.saveVideo(event.outputResults.outputUri)
                                 scope.launch {
-                                    val record = vm.onVideoSaved(event.outputResults.outputUri)
+                                    val record = try {
+                                        saving.await()
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        Toast.makeText(context, "Video saved, but it couldn't be added to Preview: ${e.message}", Toast.LENGTH_LONG).show()
+                                        return@launch
+                                    }
                                     val note = if (controller.videoStampActive) "" else " (stamp not supported on this device)"
                                     Toast.makeText(context, "Video saved to Movies/${settings.folderName}$note", Toast.LENGTH_SHORT).show()
                                     if (share) shareRecord(context, record)
@@ -564,9 +579,9 @@ fun CameraScreen(
                         )
                     }
                 }
-                activeRoute?.let { route ->
+                if (routeOn) {
                     RoutePill(
-                        route,
+                        vm,
                         Modifier
                             .align(if (stampAtTop) Alignment.BottomStart else Alignment.TopStart)
                             .padding(top = if (stampAtTop) 0.dp else underTopBar + 52.dp, bottom = if (stampAtTop) 52.dp else 0.dp)
@@ -697,7 +712,7 @@ fun CameraScreen(
                         QuickTile("Map", Icons.Outlined.Map, active = settings.showMap) {
                             vm.updateSettings { it.copy(showMap = !it.showMap) }
                         },
-                        QuickTile("Route", Icons.Outlined.Route, active = activeRoute != null) {
+                        QuickTile("Route", Icons.Outlined.Route, active = routeOn) {
                             menuOpen = false
                             toggleRoute()
                         },
@@ -1052,8 +1067,10 @@ private fun flashLabel(mode: FlashOption): String = when (mode) {
 
 /** Small label over the viewfinder while a route records: how far and how long. Tap it to stop. */
 @Composable
-private fun RoutePill(route: Route, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    // Ticks once a minute so the time moves even when the phone stands still.
+private fun RoutePill(vm: MainViewModel, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val active by vm.activeRoute.collectAsStateWithLifecycle()
+    val route = active ?: return
+    // Ticks so the time moves even when the phone stands still.
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(route.id) {
         while (true) {
