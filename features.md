@@ -48,7 +48,7 @@ Every feature that is in the code today, grouped by where you find it in the app
 | Coordinates | Latitude and longitude, decimal (`18.92198°`) or degrees/minutes/seconds (`18°55'19.1"N`) |
 | Date and time | Day name, date, time and GMT offset, e.g. `Thursday, 17/12/2026 03:19 PM GMT +05:30` |
 | Note | Your own text line, set from the note button in the top bar (up to 120 characters) |
-| GeoImage tag | Small app label above the stamp, with the GeoImage camera-and-pin mark beside the name (the Banner design shows the mark too) |
+| GeoImage watermark | Small label with the GeoImage logo (the app icon: a white camera with a black map pin as its lens, on a black tile) beside the name. Every design shows it. Turn it off with GeoImage watermark in Settings under Stamp, or GeoImage tag in the Design screen |
 | ⚠️ Custom fields | Up to 5 lines of your own, such as `Project: Ring road` or `Employee ID: 4471`. Settings → Stamp → Custom fields. Each has a label (with quick picks: Project, Site, Employee ID, Client, Job no.), a value of up to 60 characters and its own on/off switch. Leave the label empty to show the value alone |
 | ⚠️ Weather | Off by default; turn on in Settings → Stamp → Weather. Adds a line like `28°C Partly cloudy • Wind 13 km/h • Humidity 61%` from Open-Meteo (free, no key, for non-commercial use). Units: Celsius with km/h or Fahrenheit with mph. Refreshed every 15 minutes or after moving 2 km, only while the app is open. Weather older than 2 hours or more than 10 km away is left off the stamp. The line is fixed at the moment you press the shutter |
 | ⚠️ Stamp width | In landscape the stamp is no wider than 1.1× the photo's short side and sits at the left, so it no longer runs under the camera buttons. Portrait photos are unchanged |
