@@ -5,7 +5,6 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
-import java.io.InputStream
 import java.util.Calendar
 import java.util.SimpleTimeZone
 import java.util.TimeZone
@@ -24,7 +23,7 @@ data class PhotoMetadata(
 object PhotoMetadataReader {
 
     fun read(context: Context, uri: Uri): PhotoMetadata {
-        val exif = openOriginal(context, uri)?.use { ExifInterface(it) }
+        val exif = readExif(context, uri)
         val position = usablePosition(exif?.latLong)
         val offset = parseOffsetMinutes(
             exif?.getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL)
@@ -46,15 +45,38 @@ object PhotoMetadataReader {
     }
 
     /**
-     * Android hides a photo's GPS from apps unless they hold "access media location" and ask for
-     * the original file. Try that first and fall back to the plain stream.
+     * Reads the photo's EXIF, trying the ways in that keep its GPS first. Android hides a photo's
+     * GPS unless the app holds "access media location" and opens the original through MediaStore,
+     * but the file picker hands out a document address instead, so it is turned into the
+     * MediaStore address first. The first copy that has a position wins.
      */
-    private fun openOriginal(context: Context, uri: Uri): InputStream? {
-        val resolver = context.contentResolver
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && uri.authority == MediaStore.AUTHORITY) {
-            runCatching { resolver.openInputStream(MediaStore.setRequireOriginal(uri)) }.getOrNull()?.let { return it }
+    private fun readExif(context: Context, uri: Uri): ExifInterface? {
+        var fallback: ExifInterface? = null
+        for (candidate in originalsFirst(context, uri)) {
+            val exif = open(context, candidate) ?: continue
+            if (usablePosition(exif.latLong) != null) return exif
+            if (fallback == null) fallback = exif
         }
-        return runCatching { resolver.openInputStream(uri) }.getOrNull()
+        return fallback
+    }
+
+    private fun originalsFirst(context: Context, uri: Uri): List<Uri> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return listOf(uri)
+        val media = if (uri.authority == MediaStore.AUTHORITY) {
+            uri
+        } else {
+            // A photo picked from the phone's own images, through the file picker.
+            runCatching { MediaStore.getMediaUri(context, uri) }.getOrNull()
+        }
+        return listOfNotNull(media?.let { MediaStore.setRequireOriginal(it) }, uri, media).distinct()
+    }
+
+    /** A file descriptor lets ExifInterface jump around the file, which HEIC photos need. */
+    private fun open(context: Context, uri: Uri): ExifInterface? {
+        val resolver = context.contentResolver
+        runCatching { resolver.openFileDescriptor(uri, "r")?.use { ExifInterface(it.fileDescriptor) } }
+            .getOrNull()?.let { return it }
+        return runCatching { resolver.openInputStream(uri)?.use { ExifInterface(it) } }.getOrNull()
     }
 
     /**
