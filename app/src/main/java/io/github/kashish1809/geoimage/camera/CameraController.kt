@@ -42,6 +42,7 @@ import androidx.concurrent.futures.await
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import io.github.kashish1809.geoimage.data.AspectOption
+import io.github.kashish1809.geoimage.stamp.StampAlign
 import io.github.kashish1809.geoimage.stamp.StampRenderer
 import io.github.kashish1809.geoimage.data.FlashOption
 import io.github.kashish1809.geoimage.data.VideoQuality
@@ -84,6 +85,10 @@ class CameraController(private val context: Context) {
     /** Draw the video stamp along the top of the frame instead of the bottom. */
     @Volatile
     var stampAtTop: Boolean = false
+
+    /** Left, center or right, when the stamp is narrower than the frame. */
+    @Volatile
+    var stampAlign: StampAlign = StampAlign.LEFT
 
     /** False when this device refused the video overlay; videos are then saved without a stamp. */
     var videoStampActive: Boolean = false
@@ -209,7 +214,12 @@ class CameraController(private val context: Context) {
         m.postTranslate(-bounds.left, -bounds.top)
         canvas.save()
         canvas.concat(m)
-        canvas.drawBitmap(stamp, 0f, if (stampAtTop) 0f else (uprightH - stamp.height).toFloat(), null)
+        canvas.drawBitmap(
+            stamp,
+            stampAlign.leftOf(uprightW, stamp.width),
+            if (stampAtTop) 0f else (uprightH - stamp.height).toFloat(),
+            null,
+        )
         canvas.restore()
         return true
     }

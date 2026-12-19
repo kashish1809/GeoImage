@@ -278,6 +278,7 @@ fun CameraScreen(
         countdown = 0
     }
     LaunchedEffect(stampAtTop) { controller.stampAtTop = stampAtTop }
+    LaunchedEffect(settings.stampAlign) { controller.stampAlign = settings.stampAlign }
     DisposableEffect(view, recording) {
         view.keepScreenOn = recording
         onDispose { view.keepScreenOn = false }
