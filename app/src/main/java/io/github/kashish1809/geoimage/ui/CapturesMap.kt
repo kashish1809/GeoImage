@@ -52,6 +52,9 @@ fun CapturesMap(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val open by rememberUpdatedState(onOpen)
     val map = remember { newMapView(context) }
+    // What the map was last zoomed to fit. It is fitted again only when that changes, so a new
+    // point on a recording route doesn't undo the user's own panning and zooming.
+    val framedFor = remember { arrayOfNulls<Any>(1) }
 
     DisposableEffect(lifecycle, map) {
         val observer = LifecycleEventObserver { _, event ->
@@ -102,10 +105,14 @@ fun CapturesMap(
                     }
                 )
             }
-            val framed = focus?.points?.takeIf { it.isNotEmpty() }?.map { GeoPoint(it.latitude, it.longitude) }
-                ?: (placed.map { GeoPoint(it.latitude!!, it.longitude!!) } +
-                    routes.flatMap { r -> r.points.map { GeoPoint(it.latitude, it.longitude) } })
-            frame(view, framed)
+            val frameKey = listOf(focus?.id, placed.map { it.id }, routes.filter { it.points.isNotEmpty() }.map { it.id })
+            if (framedFor[0] != frameKey) {
+                framedFor[0] = frameKey
+                val framed = focus?.points?.takeIf { it.isNotEmpty() }?.map { GeoPoint(it.latitude, it.longitude) }
+                    ?: (placed.map { GeoPoint(it.latitude!!, it.longitude!!) } +
+                        routes.flatMap { r -> r.points.map { GeoPoint(it.latitude, it.longitude) } })
+                frame(view, framed)
+            }
             view.invalidate()
         },
     )
