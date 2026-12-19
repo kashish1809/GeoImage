@@ -11,7 +11,7 @@ object PickedPhotos {
         if (total == 1 && stamped == 1) return null
         if (total == 1 && noLocation == 1) {
             return if (canReadLocation) {
-                "This photo has no location saved in it, so it can't be stamped."
+                "This photo has no location saved in it, so it can't be stamped. Chat apps and some cloud photo apps remove the location when a photo is sent or downloaded."
             } else {
                 "GeoImage can't read this photo's location. Allow media location for GeoImage in the phone's settings, then try again."
             }

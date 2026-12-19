@@ -13,7 +13,7 @@ class PickedPhotosTest {
 
     @Test fun onePhotoWithoutLocation() {
         assertEquals(
-            "This photo has no location saved in it, so it can't be stamped.",
+            "This photo has no location saved in it, so it can't be stamped. Chat apps and some cloud photo apps remove the location when a photo is sent or downloaded.",
             PickedPhotos.summary(1, 0, 1, 0, canReadLocation = true),
         )
     }
