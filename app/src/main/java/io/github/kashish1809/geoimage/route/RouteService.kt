@@ -12,8 +12,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.HandlerThread
 import android.os.IBinder
-import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -33,8 +33,10 @@ import io.github.kashish1809.geoimage.R
 class RouteService : Service() {
     private val client by lazy { LocationServices.getFusedLocationProviderClient(this) }
     private val store by lazy { RouteStore.get(this) }
+    // Points are saved to storage as they arrive, so they are handled off the main thread.
+    private val worker = HandlerThread("geoimage-route").apply { start() }
     private var listening = false
-    private var lastNotified = 0L
+    @Volatile private var lastNotified = 0L
 
     private val callback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
@@ -95,7 +97,7 @@ class RouteService : Service() {
                 .setMinUpdateIntervalMillis(2_000L)
                 .setMinUpdateDistanceMeters(RouteMath.MIN_STEP_M.toFloat())
                 .build()
-            client.requestLocationUpdates(request, callback, Looper.getMainLooper())
+            client.requestLocationUpdates(request, callback, worker.looper)
             listening = true
         }
     }
@@ -114,6 +116,8 @@ class RouteService : Service() {
             listening = false
             store.stop(System.currentTimeMillis())
         }
+        // A late update posted after this is dropped quietly.
+        worker.quitSafely()
         super.onDestroy()
     }
 
