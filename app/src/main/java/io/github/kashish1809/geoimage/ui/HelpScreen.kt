@@ -105,6 +105,13 @@ fun HelpScreen(onBack: () -> Unit) {
                     "It comes from Open-Meteo, needs the internet, and is left off when it is out of date."
             )
 
+            Heading("Stamping photos you already have")
+            Para(
+                "In Preview, tap the photo button at the top and pick one or more photos. GeoImage saves a " +
+                    "stamped copy of each, using the place and time saved in the photo. Photos with no " +
+                    "location saved in them are skipped, and GeoImage tells you how many."
+            )
+
             Heading("Recording a route")
             Para(
                 "Open the menu at the top right and tap Route. GeoImage records where you go, even with " +
