@@ -15,6 +15,8 @@ import androidx.core.location.LocationManagerCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.kashish1809.geoimage.data.AppSettings
+import io.github.kashish1809.geoimage.backup.DriveQueue
+import io.github.kashish1809.geoimage.backup.DriveState
 import io.github.kashish1809.geoimage.data.CaptureRecord
 import io.github.kashish1809.geoimage.data.MapType
 import io.github.kashish1809.geoimage.data.MediaType
@@ -546,7 +548,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             address = data.address,
             note = data.note,
         )
-        recordStore.add(record)
+        logCapture(record)
     }
 
     /** What happened to one photo picked for stamping. */
@@ -616,8 +618,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             address = data.address,
             note = data.note,
         )
-        recordStore.add(record)
-        PickedStamp.Stamped(record)
+        PickedStamp.Stamped(logCapture(record))
     }
 
     /** How far a batch of picked photos has got. */
@@ -711,7 +712,50 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             address = data.address,
             note = data.note,
         )
-        return withContext(Dispatchers.IO) { recordStore.add(record) }
+        return withContext(Dispatchers.IO) { logCapture(record) }
+    }
+
+    // ------------------------------------------------------------------ backup
+
+    private val driveQueue = DriveQueue.get(app)
+    /** Where uploading to Google Drive stands. */
+    val driveState: StateFlow<DriveState> = driveQueue.state
+
+    /** Adds a capture to the log, and queues it for Google Drive when uploads are on. */
+    private fun logCapture(record: CaptureRecord): CaptureRecord {
+        val added = recordStore.add(record)
+        val s = settings.value
+        if (s.autoUploadDrive) {
+            driveQueue.add(listOf(added))
+            DriveQueue.schedule(getApplication(), s.driveWifiOnly)
+        }
+        return added
+    }
+
+    /** Called once Google has let GeoImage use the user's Drive. Turns uploads on. */
+    fun driveAuthorized() {
+        driveQueue.setNeedsSignIn(false)
+        updateSettings { it.copy(autoUploadDrive = true) }
+        DriveQueue.schedule(getApplication(), settings.value.driveWifiOnly)
+    }
+
+    fun stopDriveUploads() {
+        updateSettings { it.copy(autoUploadDrive = false) }
+        DriveQueue.cancel(getApplication())
+        viewModelScope.launch(Dispatchers.IO) { driveQueue.clear() }
+    }
+
+    fun setDriveWifiOnly(on: Boolean) {
+        updateSettings { it.copy(driveWifiOnly = on) }
+        if (settings.value.autoUploadDrive) DriveQueue.schedule(getApplication(), on)
+    }
+
+    /** Queues every capture in the log, for captures taken before uploads were turned on. */
+    fun uploadAllToDrive() {
+        viewModelScope.launch(Dispatchers.IO) {
+            driveQueue.add(records.value.sortedBy { it.timestamp })
+            DriveQueue.schedule(getApplication(), settings.value.driveWifiOnly)
+        }
     }
 
     // ------------------------------------------------------------------ gallery & reports
