@@ -121,6 +121,22 @@ fun HelpScreen(onBack: () -> Unit) {
                     "see it on the map, or share it as a GPX file for other map apps."
             )
 
+            Heading("Backing up to Google Drive")
+            Para(
+                "Settings, then Back up now, sends all your captures to Google Drive or any cloud app on " +
+                    "your phone. Pick Drive in the list, then a folder."
+            )
+            Para(
+                "Auto upload to Google Drive sends each new photo and video to a GeoImage folder in your " +
+                    "Drive by itself, on Wi-Fi unless you change that. The first time, Google asks you to " +
+                    "let GeoImage add files to your Drive. GeoImage can only see the files it uploads."
+            )
+            Para(
+                "Auto upload needs a free Google sign-in key for GeoImage, set up once by whoever builds the " +
+                    "app. Without it, switching it on says that sign-in isn't set up. The steps are in the " +
+                    "README on GitHub, under Google Drive uploads."
+            )
+
             Heading("Updates")
             Para(
                 "GeoImage looks for a newer release once a day. When one is out, tap Update now. It downloads " +
