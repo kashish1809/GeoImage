@@ -191,6 +191,16 @@ All settings are remembered between launches.
 | Release repo | Set by `geoimage.updateRepo` in `gradle.properties` (default `kashish1809/GeoImage`). The check reads GitHub's public API, so releases must be in a public repo |
 | Signing | An update only installs over the app if both were signed with the same key, so every release is signed with one fixed key by the release workflow (see "Signing key" in README.md) |
 
+## Backup
+
+| Feature | Details |
+|---|---|
+| Back up now | Settings → Backup. Sends every capture through the share menu, so they can be saved to Google Drive or any other cloud app in one go. No setup |
+| ⚠️ Auto upload to Google Drive | Each new photo and video uploads by itself to a GeoImage folder in your Drive, in the background, and keeps trying until it's sent. Google asks once for permission to add files; GeoImage can only see the files it uploads. Needs a one-time Google setup (see "Google Drive uploads" in README.md) |
+| Wi-Fi only | On by default, so videos don't use mobile data |
+| Upload earlier captures | Sends the captures already in GeoImage too |
+| Sign in again | If Google asks for it, Settings says so and a tap signs in again. Waiting captures stay queued |
+
 ## Permissions
 
 | Permission | Why |
