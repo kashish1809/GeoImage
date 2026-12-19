@@ -62,9 +62,19 @@ object ReportExporter {
 
     private fun write(context: Context, name: String, content: String): File {
         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() }
+        clearOldExports(dir)
         return File(dir, name).apply { writeText(content) }
     }
+
+    /**
+     * Removes exports older than an hour. Newer ones stay, because the app they were shared to may
+     * still be reading them when the next export is made.
+     */
+    fun clearOldExports(dir: File, now: Long = System.currentTimeMillis()) {
+        dir.listFiles()?.forEach { if (now - it.lastModified() > EXPORT_KEEP_MS) it.delete() }
+    }
+
+    private const val EXPORT_KEEP_MS = 60 * 60 * 1000L
 
     /** Text starting with = + - or @ would run as a formula in a spreadsheet, so mark it as text. */
     private fun plainText(value: String): String = if (value.firstOrNull() in listOf('=', '+', '-', '@')) "'$value" else value
