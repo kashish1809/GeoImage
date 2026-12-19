@@ -33,9 +33,21 @@ class AddressResolver(context: Context) {
     private val plusCodePrefix =
         Regex("^[23456789CFGHJMPQRVWX]{2,8}\\+[23456789CFGHJMPQRVWX]{0,3},?\\s*", RegexOption.IGNORE_CASE)
 
+    // Recent answers, so photos stamped in a batch at one place, or the camera coming back to a
+    // spot, don't look the same address up again. Places about 11 m apart share an entry.
+    private val recent = object : LinkedHashMap<String, ResolvedAddress>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ResolvedAddress>?) = size > CACHE_SIZE
+    }
+
     suspend fun resolve(latitude: Double, longitude: Double, googleKey: String? = null): ResolvedAddress? {
         // The geocoder throws on coordinates that can't exist, which a damaged photo can contain.
         if (latitude !in -90.0..90.0 || longitude !in -180.0..180.0) return null
+        val cacheKey = String.format(Locale.US, "%.4f,%.4f,%s", latitude, longitude, if (googleKey.isNullOrBlank()) "" else "g")
+        synchronized(recent) { recent[cacheKey] }?.let { return it }
+        return lookUp(latitude, longitude, googleKey)?.also { found -> synchronized(recent) { recent[cacheKey] = found } }
+    }
+
+    private suspend fun lookUp(latitude: Double, longitude: Double, googleKey: String?): ResolvedAddress? {
         if (!googleKey.isNullOrBlank()) {
             // If Google can't answer (no network, key refused), the phone's own lookup still can.
             fromGoogle(googleKey, latitude, longitude)?.let { return it }
@@ -158,3 +170,6 @@ internal fun parseGoogle(json: String): ResolvedAddress? {
     }
     return null
 }
+
+/** How many recent addresses [AddressResolver] remembers. */
+private const val CACHE_SIZE = 32
