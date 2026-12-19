@@ -624,7 +624,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** How far a batch of picked photos has got. */
-    data class StampProgress(val done: Int, val total: Int)
+    data class StampProgress(val done: Int, val total: Int, val current: Uri? = null)
 
     /** What came out of a batch: the last stamped photo, and how many were stamped or skipped. */
     data class StampResult(val last: CaptureRecord?, val stamped: Int, val noLocation: Int, val failed: Int)
@@ -641,7 +641,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         var failed = 0
         try {
             uris.forEachIndexed { done, uri ->
-                _stampProgress.value = StampProgress(done, uris.size)
+                _stampProgress.value = StampProgress(done, uris.size, uri)
                 // One photo that can't be saved or is too large must not stop the others.
                 val outcome = try {
                     stampExistingPhoto(uri)
