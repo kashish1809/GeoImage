@@ -41,6 +41,14 @@ android {
     }
 
     signingConfigs {
+        // A fixed debug key, kept in the repo, so every test build has the same fingerprint.
+        // Google sign-in (for Drive uploads) is tied to that fingerprint.
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         // Set by the release workflow from the repo's secrets. See "Signing key" in README.md.
         System.getenv("SIGNING_KEYSTORE_FILE")?.let { path ->
             create("release") {
@@ -108,6 +116,9 @@ dependencies {
     implementation("androidx.camera:camera-effects:$cameraX")
 
     implementation("com.google.android.gms:play-services-location:21.3.0")
+    // Google sign-in for uploading to the user's Drive, and background uploads.
+    implementation("com.google.android.gms:play-services-auth:21.3.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
 
     // Builds the QR code on the Scan Location stamp. Only the encoder, no camera scanning.
