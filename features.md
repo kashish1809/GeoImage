@@ -222,6 +222,9 @@ If camera access is refused, the app shows a screen explaining why it's needed, 
 | Stamp drawn off the main thread | The live stamp and the template previews are drawn in the background, so the viewfinder doesn't stutter when the location or settings change |
 | Fewer redraws | GPS moves under a metre are ignored, and the stamp clock updates once a minute, right as the minute changes |
 | GPS and compass pause in the background | Location (and the compass, when used) stop when the app is hidden and restart when it's opened |
+| Route recording kept light | While a route records, only the small distance label on the camera is redrawn for each new point, not the whole screen. Points are saved on a background thread, and routes are read from storage in the background when the app opens |
+| Addresses remembered | The last 32 addresses are kept, so stamping many photos taken at one place, or coming back to a spot, doesn't look the same address up again |
+| No garbage while filming | The video stamp reuses its drawing objects for every frame instead of making new ones 30 times a second |
 | Release build optimised | Release builds are shrunk and optimised with R8 and ship Compose's baseline profiles through profileinstaller. Debug builds are much slower, so judge smoothness on a release build |
 
 ⚠️ marks features that need checking on more phones.
