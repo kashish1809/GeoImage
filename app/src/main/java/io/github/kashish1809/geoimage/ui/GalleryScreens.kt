@@ -66,6 +66,7 @@ import coil.compose.AsyncImage
 import io.github.kashish1809.geoimage.MainViewModel
 import io.github.kashish1809.geoimage.data.CaptureRecord
 import io.github.kashish1809.geoimage.data.MediaType
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
@@ -80,6 +81,7 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
     val sorted = remember(records) { records.sortedByDescending { it.timestamp } }
     val progress by vm.stampProgress.collectAsStateWithLifecycle()
     val stamping = progress != null
+    val animateStamp by remember(vm) { vm.settings.map { it.stampAnimation } }.collectAsStateWithLifecycle(true)
     // Long-press a capture to start picking several; tap to add or remove more.
     var selected by remember { mutableStateOf(emptySet<Long>()) }
     var confirmDeleteSelected by remember { mutableStateOf(false) }
@@ -159,7 +161,10 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
                     .padding(padding),
                 contentAlignment = Alignment.Center,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                val current = progress
+                if (animateStamp && current != null) {
+                    StampingAnimation(current)
+                } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     CircularProgressIndicator()
                     val total = progress?.total ?: 0
                     Text(
