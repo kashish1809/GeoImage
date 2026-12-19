@@ -129,6 +129,24 @@ GeoImage checks the newest release of `kashish1809/GeoImage` on GitHub once a da
 - The releases must be readable without signing in, so the repo (or a separate releases repo) must be public.
 - Each release APK must be signed with the same key as the installed app, or Android won't install it over the old one. The release workflow takes care of this.
 
+## Google Drive uploads
+
+Settings → Backup has two ways to keep captures in the cloud:
+
+- **Back up now** sends every capture through Android's share menu, so you can save them to Google Drive or any other cloud app. It needs no setup.
+- **Auto upload to Google Drive** uploads each new photo and video to a `GeoImage` folder in the user's Drive, in the background. It only asks for the `drive.file` permission, so GeoImage can see only the files it uploads.
+
+Auto upload needs a free Google OAuth client for this app, set up once in Google Cloud:
+
+1. Open [Google Cloud console](https://console.cloud.google.com/), create a project (for example "GeoImage"), and turn on the **Google Drive API** for it.
+2. Under **Google Auth Platform → Branding** (the OAuth consent screen), pick **External** and fill in the app name and your email. Under **Audience**, add the Google accounts that will use it as test users, or publish the app.
+3. Under **Clients**, create a client of type **Android** with package name `io.github.kashish1809.geoimage` and the release key's SHA-1:
+   `D7:15:F0:C9:40:4A:00:15:35:EE:7D:6C:41:CE:5D:78:78:B9:32:DE`
+4. Create a second Android client with the same package name and the test builds' SHA-1:
+   `76:B0:B1:E3:99:62:A3:F8:CC:43:FA:01:82:AD:AF:5F:C4:71:82:3F`
+
+Nothing needs to go into the code: Google recognises the app by its package name and key. The release workflow prints the release key's SHA-1 in its "Check the signature" step. Test builds are signed with `app/debug.keystore`, which is in the repo on purpose so their fingerprint stays the same.
+
 ## Version numbers
 
 | Change | Example | When |
@@ -173,6 +191,7 @@ app/src/main/java/io/github/kashish1809/geoimage/
 ├── media/    MediaSaver.kt, ReportExporter.kt, ImageLoading.kt, PhotoMetadata.kt
 │                                      saving, EXIF read/write, CSV/KML, picked photos
 ├── stamp/    StampRenderer.kt, StampFormatter.kt, StampModel.kt
+├── backup/   DriveBackup.kt                  Google Drive upload queue and worker
 ├── route/    Route.kt, RouteStore.kt, RouteService.kt   route recording, storage and GPX
 ├── update/   Updates.kt, UpdateChecker.kt, UpdateInstaller.kt   GitHub release check and in-app install
 ├── weather/  Weather.kt, WeatherClient.kt     Open-Meteo weather line
