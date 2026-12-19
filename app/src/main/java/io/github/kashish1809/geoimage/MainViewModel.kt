@@ -12,7 +12,6 @@ import android.os.SystemClock
 import androidx.camera.video.OutputOptions
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
-import androidx.exifinterface.media.ExifInterface
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.kashish1809.geoimage.data.AppSettings
@@ -53,6 +52,7 @@ import io.github.kashish1809.geoimage.weather.WeatherClient
 import io.github.kashish1809.geoimage.weather.WeatherFormat
 import io.github.kashish1809.geoimage.weather.WeatherNow
 import io.github.kashish1809.geoimage.weather.WeatherPolicy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -569,13 +569,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val lat = meta?.latitude
         val lng = meta?.longitude
         if (meta == null || lat == null || lng == null) return@withContext PickedStamp.NoLocation
-        val decoded = withContext(Dispatchers.IO) {
-            runCatching { ImageLoading.decodeSampled(app, uri, MAX_PICKED_SIDE) }.getOrNull()
-        } ?: return@withContext PickedStamp.Unreadable
-        val upright = ImageLoading.applyExifOrientation(
-            ImageLoading.fitWithin(decoded, MAX_PICKED_SIDE),
-            meta.orientation ?: ExifInterface.ORIENTATION_NORMAL,
-        )
+        val picked = withContext(Dispatchers.IO) { ImageLoading.decodePicked(app, uri, MAX_PICKED_SIDE) }
+            ?: return@withContext PickedStamp.Unreadable
+        val sized = ImageLoading.fitWithin(picked.bitmap, MAX_PICKED_SIDE)
+        val upright = if (picked.upright) sized else ImageLoading.applyExifOrientation(sized, meta.orientation)
 
         val address = resolver.resolve(lat, lng, s.googleKeyInUse)
         val map = if (s.showMap) {
@@ -647,7 +644,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     stampExistingPhoto(uri)
                 } catch (e: IOException) {
                     PickedStamp.Unreadable
-                } catch (e: IllegalStateException) {
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: RuntimeException) {
                     PickedStamp.Unreadable
                 } catch (e: OutOfMemoryError) {
                     PickedStamp.Unreadable
