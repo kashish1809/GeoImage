@@ -545,40 +545,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         recordStore.add(record)
     }
 
+    /** What happened to one photo picked for stamping. */
+    sealed interface PickedStamp {
+        data class Stamped(val record: CaptureRecord) : PickedStamp
+        /** The photo has no location saved in it, so there is nothing true to stamp. */
+        data object NoLocation : PickedStamp
+        data object Unreadable : PickedStamp
+    }
+
     /**
      * Stamps a photo picked from the gallery with the place and time it was taken (from its
-     * EXIF), saves the stamped copy and logs it. Returns null if the photo can't be read.
+     * EXIF), saves the stamped copy and logs it. Photos without a saved location are left alone.
      */
-    suspend fun stampExistingPhoto(uri: Uri): CaptureRecord? = withContext(Dispatchers.Default) {
+    suspend fun stampExistingPhoto(uri: Uri): PickedStamp = withContext(Dispatchers.Default) {
         val app = getApplication<Application>()
         val s = settings.value
         val meta = withContext(Dispatchers.IO) { runCatching { PhotoMetadataReader.read(app, uri) }.getOrNull() }
+        // Checked before decoding, so skipping a photo costs almost nothing.
+        val lat = meta?.latitude
+        val lng = meta?.longitude
+        if (meta == null || lat == null || lng == null) return@withContext PickedStamp.NoLocation
         val decoded = withContext(Dispatchers.IO) {
             runCatching { ImageLoading.decodeSampled(app, uri, MAX_PICKED_SIDE) }.getOrNull()
-        } ?: return@withContext null
+        } ?: return@withContext PickedStamp.Unreadable
         val upright = ImageLoading.applyExifOrientation(
             ImageLoading.fitWithin(decoded, MAX_PICKED_SIDE),
-            meta?.orientation ?: ExifInterface.ORIENTATION_NORMAL,
+            meta.orientation ?: ExifInterface.ORIENTATION_NORMAL,
         )
 
-        // The photo's own GPS wins; without it, fall back to a manual location if one is set.
-        val manual = s.manualEnabled && s.manualLat != null && s.manualLng != null
-        val photoLat = meta?.latitude
-        val photoLng = meta?.longitude
-        val lat = photoLat ?: s.manualLat.takeIf { manual }
-        val lng = photoLng ?: s.manualLng.takeIf { manual }
-        val address = when {
-            photoLat != null && photoLng != null -> resolver.resolve(photoLat, photoLng, s.googleKeyInUse)
-            manual -> ResolvedAddress(s.manualTitle.ifBlank { "Custom location" }, s.manualAddress, null)
-            else -> null
-        }
-        val map = if (s.showMap && lat != null && lng != null) {
+        val address = resolver.resolve(lat, lng, s.googleKeyInUse)
+        val map = if (s.showMap) {
             mapProvider.thumbnail(lat, lng, s.mapZoom, type = s.mapTypeInUse, googleKey = s.googleKeyInUse)
         } else {
             null
         }
-        val takenAt = meta?.takenAt
-        val data = StampFormatter.buildForPhoto(s, lat, lng, address, takenAt, meta?.offsetMinutes)
+        val takenAt = meta.takenAt
+        val data = StampFormatter.buildForPhoto(s, lat, lng, address, takenAt, meta.offsetMinutes)
 
         val now = System.currentTimeMillis()
         val geo = GeoTag(
@@ -614,13 +616,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             note = data.note,
         )
         recordStore.add(record)
+        PickedStamp.Stamped(record)
     }
 
     /** How far a batch of picked photos has got. */
     data class StampProgress(val done: Int, val total: Int)
 
-    /** What came out of a batch: the last stamped photo and how many couldn't be opened. */
-    data class StampResult(val last: CaptureRecord?, val failed: Int)
+    /** What came out of a batch: the last stamped photo, and how many were stamped or skipped. */
+    data class StampResult(val last: CaptureRecord?, val stamped: Int, val noLocation: Int, val failed: Int)
 
     private val _stampProgress = MutableStateFlow<StampProgress?>(null)
     /** Set while picked photos are being stamped. */
@@ -629,26 +632,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Stamps picked photos one by one. Carries on if the gallery is closed. */
     suspend fun stampPickedPhotos(uris: List<Uri>): StampResult = viewModelScope.async {
         var last: CaptureRecord? = null
+        var stamped = 0
+        var noLocation = 0
         var failed = 0
         try {
             uris.forEachIndexed { done, uri ->
                 _stampProgress.value = StampProgress(done, uris.size)
                 // One photo that can't be saved or is too large must not stop the others.
-                val record = try {
+                val outcome = try {
                     stampExistingPhoto(uri)
                 } catch (e: IOException) {
-                    null
+                    PickedStamp.Unreadable
                 } catch (e: IllegalStateException) {
-                    null
+                    PickedStamp.Unreadable
                 } catch (e: OutOfMemoryError) {
-                    null
+                    PickedStamp.Unreadable
                 }
-                if (record != null) last = record else failed++
+                when (outcome) {
+                    is PickedStamp.Stamped -> {
+                        last = outcome.record
+                        stamped++
+                    }
+                    PickedStamp.NoLocation -> noLocation++
+                    PickedStamp.Unreadable -> failed++
+                }
             }
         } finally {
             _stampProgress.value = null
         }
-        StampResult(last, failed)
+        StampResult(last, stamped, noLocation, failed)
     }.await()
 
     /** What was known when a recording started. Its address may only arrive while it runs. */
