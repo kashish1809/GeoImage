@@ -150,6 +150,10 @@ data class AppSettings(
     val shutterSound: Boolean = true,
     /** Play a stamping animation while gallery photos are stamped. */
     val stampAnimation: Boolean = true,
+    /** Upload each capture to the GeoImage folder in the user's Google Drive. */
+    val autoUploadDrive: Boolean = false,
+    /** Only upload on Wi-Fi or another unmetered connection. */
+    val driveWifiOnly: Boolean = true,
     val showLevel: Boolean = false,
     val photoQuality: PhotoQuality = PhotoQuality.HIGH,
     val videoQuality: VideoQuality = VideoQuality.FHD,
@@ -278,6 +282,8 @@ class SettingsRepository(context: Context) {
             showHeading = prefs.getBoolean("showHeading", d.showHeading),
             shutterSound = prefs.getBoolean("shutterSound", d.shutterSound),
             stampAnimation = prefs.getBoolean("stampAnimation", d.stampAnimation),
+            autoUploadDrive = prefs.getBoolean("autoUploadDrive", d.autoUploadDrive),
+            driveWifiOnly = prefs.getBoolean("driveWifiOnly", d.driveWifiOnly),
             showLevel = prefs.getBoolean("showLevel", d.showLevel),
             photoQuality = enumOr(prefs.getString("photoQuality", null), d.photoQuality),
             videoQuality = enumOr(prefs.getString("videoQuality", null), d.videoQuality),
@@ -339,6 +345,8 @@ class SettingsRepository(context: Context) {
             .putBoolean("showHeading", s.showHeading)
             .putBoolean("shutterSound", s.shutterSound)
             .putBoolean("stampAnimation", s.stampAnimation)
+            .putBoolean("autoUploadDrive", s.autoUploadDrive)
+            .putBoolean("driveWifiOnly", s.driveWifiOnly)
             .putBoolean("showLevel", s.showLevel)
             .putString("photoQuality", s.photoQuality.name)
             .putString("videoQuality", s.videoQuality.name)
