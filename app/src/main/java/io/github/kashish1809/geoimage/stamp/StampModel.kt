@@ -13,6 +13,19 @@ enum class StampPosition(val label: String) {
     TOP("Top"),
 }
 
+/**
+ * Where the stamp sits across the photo when it is narrower than the photo, as on a sideways
+ * photo. [factor] is how far along the free space it moves: 0 at the left edge, 1 at the right.
+ */
+enum class StampAlign(val label: String, val factor: Float) {
+    LEFT("Left", 0f),
+    CENTER("Center", 0.5f),
+    RIGHT("Right", 1f);
+
+    /** Where a stamp [stampW] wide starts on a frame [frameW] wide. */
+    fun leftOf(frameW: Int, stampW: Int): Float = Math.round((frameW - stampW).coerceAtLeast(0) * factor).toFloat()
+}
+
 enum class StampTextSize(val label: String, val scale: Float) {
     SMALL("Small", 0.8f),
     MEDIUM("Medium", 1f),
@@ -66,6 +79,7 @@ data class StampOptions(
     val showFlag: Boolean = true,
     val showBrand: Boolean = true,
     val position: StampPosition = StampPosition.BOTTOM,
+    val align: StampAlign = StampAlign.LEFT,
     val textSize: StampTextSize = StampTextSize.MEDIUM,
     val textColor: StampTextColor = StampTextColor.WHITE,
     val background: StampBackground = StampBackground.MEDIUM,
