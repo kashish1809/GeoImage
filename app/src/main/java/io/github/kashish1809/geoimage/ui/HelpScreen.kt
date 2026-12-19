@@ -109,7 +109,8 @@ fun HelpScreen(onBack: () -> Unit) {
             Para(
                 "In Preview, tap the photo button at the top and pick one or more photos. GeoImage saves a " +
                     "stamped copy of each, using the place and time saved in the photo. Photos with no " +
-                    "location saved in them are skipped, and GeoImage tells you how many."
+                    "location saved in them are skipped, and GeoImage tells you how many. A stamping " +
+                    "animation plays while it works; turn it off in Settings under Saving."
             )
 
             Heading("Recording a route")

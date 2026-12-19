@@ -137,6 +137,7 @@ Set from the Design button, and used for the preview, photos and videos alike.
 | Delete | Deletes the file from the phone after you confirm, or removes it from the list only |
 | ⚠️ Select several | Long-press a capture to start picking, tap others to add them. Select all, share them together or delete them after you confirm. Back clears the picks |
 | ⚠️ Stamp gallery photos | Button at the top of the gallery. Pick one or several photos and GeoImage saves a stamped copy (`..._stamped.jpg`) using the place and time stored in that photo, with the current design, style and sign. The original photo is left as it is. One photo opens after stamping; for several, a message says how many were stamped |
+| ⚠️ Stamping animation | While gallery photos are stamped, each photo shows with a rubber stamp coming down on it and leaving a GeoImage mark, with "Stamping 2 of 5" and a progress bar. On by default; turn it off in Settings under Saving to see a plain progress circle |
 | Photos without a location | Only photos with GPS saved in them are stamped, so the stamp always shows where the photo was really taken. Photos without it are skipped and counted in the message. Reading a photo's GPS needs the "media location" permission, which the app asks for first; if it was refused, the message says to allow it in the phone's settings. Some gallery apps may still strip the GPS |
 
 ## Reports
