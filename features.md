@@ -136,7 +136,8 @@ Set from the Design button, and used for the preview, photos and videos alike.
 | Show on map | Opens the capture's location in your maps app |
 | Delete | Deletes the file from the phone after you confirm, or removes it from the list only |
 | ⚠️ Select several | Long-press a capture to start picking, tap others to add them. Select all, share them together or delete them after you confirm. Back clears the picks |
-| ⚠️ Stamp gallery photos | Button at the top of the gallery. Pick one or several photos and GeoImage saves a stamped copy (`..._stamped.jpg`) using the place and time stored in that photo, with the current design, style and sign. Without GPS in the photo it uses the location typed under Address if set, otherwise "Location unknown". Reading a photo's GPS needs the "media location" permission, which the app asks for first; some gallery apps may still hide it |
+| ⚠️ Stamp gallery photos | Button at the top of the gallery. Pick one or several photos and GeoImage saves a stamped copy (`..._stamped.jpg`) using the place and time stored in that photo, with the current design, style and sign. The original photo is left as it is. One photo opens after stamping; for several, a message says how many were stamped |
+| Photos without a location | Only photos with GPS saved in them are stamped, so the stamp always shows where the photo was really taken. Photos without it are skipped and counted in the message. Reading a photo's GPS needs the "media location" permission, which the app asks for first; if it was refused, the message says to allow it in the phone's settings. Some gallery apps may still strip the GPS |
 
 ## Reports
 
@@ -238,7 +239,8 @@ Unit tests (JUnit, in `app/src/test`) cover the plus code encoder, coordinate fo
 stamp's title and extra line, compass and level angle maths, address and GPS rules, the map key and
 map types, picked-photo metadata, the time zone in KML exports, custom fields, weather wording and
 refresh rules, version comparison and release parsing for updates, the update install checks, and
-route distance, point filtering, saved route lines and GPX output. Run them with
+route distance, point filtering, saved route lines and GPX output, and the message after stamping
+picked photos. Run them with
 `./gradlew testDebugUnitTest`.
 
 GitHub Actions (`.github/workflows/android.yml`) runs the tests, builds a debug APK and a
