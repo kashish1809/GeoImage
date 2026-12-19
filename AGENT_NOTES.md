@@ -213,3 +213,15 @@ How to use it:
 - `startSafely` lives only in `ui/Share.kt` (internal). Don't add a private copy elsewhere in
   `ui/`: it fails to compile with "Conflicting overloads".
 - Next: version 1.1 (versionCode 10100) and `docs/releases/v1.1.md`. No tag until the owner says so.
+
+### 2026-12-19 05:18 UTC, Agent A
+- Bug and speed pass on `main`, CI green at d086f9a:
+  - Starting a route without location permission now shows a message instead of starting the
+    service (Android stops a foreground service that never calls startForeground).
+  - Videos are logged from `viewModelScope` (`MainViewModel.saveVideo`), so leaving the camera
+    right after recording no longer drops the video from Preview.
+  - Exports keep files from the last hour (`ReportExporter.clearOldExports`), so a CSV still
+    being read by another app isn't deleted by the next export.
+  - The Reports map only re-fits when the set of routes, pins or the focus changes.
+  - Camera collects `vm.routeRecording` (true/false); the label collects `vm.activeRoute`.
+  - `AddressResolver` keeps the last 32 answers, keyed by about 11 m.
