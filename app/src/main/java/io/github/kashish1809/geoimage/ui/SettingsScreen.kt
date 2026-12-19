@@ -28,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.Approval
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -232,6 +233,12 @@ private fun MainPage(s: AppSettings, vm: MainViewModel, onOpenHelp: () -> Unit, 
             s.keepOriginal,
             Icons.Outlined.PhotoLibrary,
         ) { v -> update { copy(keepOriginal = v) } }
+        SwitchRow(
+            "Stamp animation",
+            s.stampAnimation,
+            Icons.Outlined.Approval,
+            subtitle = "Plays while photos from your gallery are stamped",
+        ) { v -> update { copy(stampAnimation = v) } }
         SettingRow("Folder", Icons.Outlined.Folder, subtitle = "Pictures/${s.folderName} and Movies/${s.folderName}")
     }
 
