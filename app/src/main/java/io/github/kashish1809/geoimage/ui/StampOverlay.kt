@@ -32,7 +32,7 @@ fun StampOverlay(vm: MainViewModel, settings: AppSettings, modifier: Modifier = 
     val map by vm.mapBitmap.collectAsStateWithLifecycle()
     val logo by vm.logo.collectAsStateWithLifecycle()
     val activeLogo = logo.takeIf { settings.useLogo }
-    val options = settings.toStampOptions()
+    val options = remember(settings) { settings.toStampOptions() }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         // Held sideways, the stamp stops short of the far end, as it does on the saved photo.
