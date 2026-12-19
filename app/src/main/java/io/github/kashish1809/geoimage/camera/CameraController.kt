@@ -72,6 +72,11 @@ class CameraController(private val context: Context) {
     @Volatile
     private var targetRotation: Int = Surface.ROTATION_0
 
+    // Reused for every video frame (all drawn on the effect thread), so recording makes no garbage.
+    private val framePoints = FloatArray(4)
+    private val frameMatrix = Matrix()
+    private val frameBounds = RectF()
+
     /** Supplies the stamp bitmap for a given upright frame width and short side. */
     @Volatile
     var stampProvider: ((width: Int, scaleReference: Int) -> Bitmap?)? = null
@@ -184,7 +189,8 @@ class CameraController(private val context: Context) {
         val bufferH = frame.size.height
 
         // How the effect buffer is rotated relative to the sensor.
-        val pts = floatArrayOf(0f, 0f, 1f, 0f)
+        val pts = framePoints
+        pts[0] = 0f; pts[1] = 0f; pts[2] = 1f; pts[3] = 0f
         frame.sensorToBufferTransform.mapPoints(pts)
         val angle = Math.toDegrees(atan2((pts[3] - pts[1]).toDouble(), (pts[2] - pts[0]).toDouble()))
         val bufferRotation = (((angle / 90.0).roundToInt() * 90) % 360 + 360) % 360
@@ -195,9 +201,10 @@ class CameraController(private val context: Context) {
         val uprightH = if (rotation % 180 == 0) bufferH else bufferW
         val stamp = stampProvider?.invoke(StampRenderer.stampWidth(uprightW, uprightH), minOf(uprightW, uprightH)) ?: return true
 
-        val m = Matrix()
+        val m = frameMatrix
         m.setRotate(-rotation.toFloat())
-        val bounds = RectF(0f, 0f, uprightW.toFloat(), uprightH.toFloat())
+        val bounds = frameBounds
+        bounds.set(0f, 0f, uprightW.toFloat(), uprightH.toFloat())
         m.mapRect(bounds)
         m.postTranslate(-bounds.left, -bounds.top)
         canvas.save()
