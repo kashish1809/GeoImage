@@ -85,6 +85,7 @@ Set from the Design button, and used for the preview, photos and videos alike.
 | Option | Choices |
 |---|---|
 | Position | Bottom or top of the photo |
+| ⚠️ Side | Left, center or right. On sideways photos (and the live stamp when the phone is turned) the stamp is shorter than the photo, and this picks where it sits. Applies to the live stamp, photos and videos. Upright photos have a full-width stamp, so it makes no difference there |
 | Text size | Small, Medium or Large |
 | Text colour | White on black, or black on white |
 | Background | None, Light, Medium or Dark panel behind the text (text gets a shadow when the panel is faint) |
