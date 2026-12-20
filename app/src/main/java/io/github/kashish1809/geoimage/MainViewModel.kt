@@ -16,6 +16,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.kashish1809.geoimage.data.AppSettings
 import io.github.kashish1809.geoimage.backup.DriveQueue
+import io.github.kashish1809.geoimage.stamp.Comparison
 import io.github.kashish1809.geoimage.map.GoogleCounts
 import io.github.kashish1809.geoimage.map.GoogleUsage
 import io.github.kashish1809.geoimage.backup.DriveState
@@ -724,6 +725,72 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return withContext(Dispatchers.IO) { logCapture(record) }
     }
 
+    // ------------------------------------------------------------------ before and after
+
+    private val _afterFor = MutableStateFlow<CaptureRecord?>(null)
+    /** The photo the camera is lining up an after photo with, or null. */
+    val afterFor: StateFlow<CaptureRecord?> = _afterFor.asStateFlow()
+
+    fun startAfter(before: CaptureRecord) {
+        _afterFor.value = before
+    }
+
+    fun cancelAfter() {
+        _afterFor.value = null
+    }
+
+    /**
+     * Saves one picture with the before photo and the after photo just taken, labelled with their
+     * dates, and logs it. Both photos stay saved on their own as well.
+     */
+    suspend fun saveComparison(before: CaptureRecord, after: CaptureRecord): CaptureRecord = withContext(Dispatchers.Default) {
+        val app = getApplication<Application>()
+        val s = settings.value
+        val beforeImage = withContext(Dispatchers.IO) { ImageLoading.decodePicked(app, Uri.parse(before.uri), COMPARE_SIDE) }
+            ?: throw IOException("The before photo could not be opened")
+        val afterImage = withContext(Dispatchers.IO) { ImageLoading.decodePicked(app, Uri.parse(after.uri), COMPARE_SIDE) }
+            ?: throw IOException("The after photo could not be opened")
+        val upBefore = if (beforeImage.upright) beforeImage.bitmap else ImageLoading.applyExifOrientation(beforeImage.bitmap, PhotoMetadataReader.read(app, Uri.parse(before.uri)).orientation)
+        val upAfter = if (afterImage.upright) afterImage.bitmap else ImageLoading.applyExifOrientation(afterImage.bitmap, PhotoMetadataReader.read(app, Uri.parse(after.uri)).orientation)
+        val when_ = java.text.SimpleDateFormat("d MMM yyyy, h:mm a", java.util.Locale.getDefault())
+        val combined = Comparison.build(
+            upBefore, upAfter,
+            "BEFORE · " + when_.format(java.util.Date(before.timestamp)),
+            "AFTER · " + when_.format(java.util.Date(after.timestamp)),
+        )
+        upBefore.recycle()
+        upAfter.recycle()
+        val now = System.currentTimeMillis()
+        val geo = GeoTag(
+            latitude = after.latitude,
+            longitude = after.longitude,
+            altitude = null,
+            description = listOf(after.title, after.address).filter { it.isNotBlank() }.joinToString(", "),
+            note = "Before and after",
+        )
+        val uri = try {
+            MediaSaver.savePhoto(
+                app, combined, s.folderName, "GeoImage_${MediaSaver.fileStamp(now)}_compare.jpg", geo, now,
+                s.photoQuality.jpegQuality, takenHere = false,
+            )
+        } finally {
+            combined.recycle()
+        }
+        logCapture(
+            CaptureRecord(
+                id = now,
+                uri = uri.toString(),
+                type = MediaType.PHOTO,
+                timestamp = now,
+                latitude = after.latitude,
+                longitude = after.longitude,
+                title = after.title,
+                address = after.address,
+                note = "Before and after",
+            )
+        )
+    }
+
     // ------------------------------------------------------------------ backup
 
     private val driveQueue = DriveQueue.get(app)
@@ -844,6 +911,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         /** Picked photos are stamped at up to this many pixels on the long side. */
         const val MAX_PICKED_SIDE = 4096
+
+        /** Each photo in a before and after picture is at most this many pixels on its long side. */
+        const val COMPARE_SIDE = 2048
 
         const val MAP_RETRY_MS = 10_000L
         const val WEATHER_RETRY_MS = 3 * 60_000L
