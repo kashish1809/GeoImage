@@ -62,6 +62,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.material.icons.outlined.Compare
 import coil.compose.AsyncImage
 import io.github.kashish1809.geoimage.MainViewModel
 import io.github.kashish1809.geoimage.data.CaptureRecord
@@ -284,7 +285,7 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
 }
 
 @Composable
-fun ViewerScreen(vm: MainViewModel, recordId: Long, onBack: () -> Unit) {
+fun ViewerScreen(vm: MainViewModel, recordId: Long, onBack: () -> Unit, onTakeAfter: (CaptureRecord) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val records by vm.records.collectAsStateWithLifecycle()
@@ -298,6 +299,11 @@ fun ViewerScreen(vm: MainViewModel, recordId: Long, onBack: () -> Unit) {
                 navigationIcon = { BackButton(onBack) },
                 actions = {
                     if (record != null) {
+                        if (record.type == MediaType.PHOTO) {
+                            IconButton(onClick = { onTakeAfter(record) }) {
+                                Icon(Icons.Outlined.Compare, contentDescription = "Take an after photo")
+                            }
+                        }
                         IconButton(onClick = { shareRecord(context, record) }) {
                             Icon(Icons.Filled.Share, contentDescription = "Share")
                         }
