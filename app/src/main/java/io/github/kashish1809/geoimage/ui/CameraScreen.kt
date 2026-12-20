@@ -86,6 +86,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.IconButton
+import androidx.compose.ui.text.style.TextOverflow
+import io.github.kashish1809.geoimage.data.CaptureRecord
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -167,6 +169,7 @@ fun CameraScreen(
     onOpenGallery: () -> Unit,
     onOpenReports: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenCapture: (CaptureRecord) -> Unit = {},
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -180,6 +183,9 @@ fun CameraScreen(
     // Only whether a route is recording: the distance is read by the label itself, so a new point
     // redraws that label and not the whole camera screen.
     val routeOn by vm.routeRecording.collectAsStateWithLifecycle()
+    // Set while lining up an after photo with an earlier one.
+    val before by vm.afterFor.collectAsStateWithLifecycle()
+    var ghostAlpha by rememberSaveable { mutableFloatStateOf(0.4f) }
     var confirmStopRoute by remember { mutableStateOf(false) }
     fun beginRoute() {
         if (!vm.startRoute()) {
@@ -325,7 +331,18 @@ fun CameraScreen(
                 // The photo is safe in memory, so the next one can be taken while this one is saved.
                 busy = false
                 val record = vm.savePhoto(photo)
-                if (share) {
+                val beforeRecord = vm.afterFor.value
+                if (beforeRecord != null) {
+                    vm.cancelAfter()
+                    Toast.makeText(context, "Making the before and after picture…", Toast.LENGTH_SHORT).show()
+                    try {
+                        onOpenCapture(vm.saveComparison(beforeRecord, record))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Toast.makeText(context, "The after photo is saved, but the before and after picture couldn't be made: ${e.message}", Toast.LENGTH_LONG).show()
+                    }
+                } else if (share) {
                     shareRecord(context, record)
                 } else {
                     Toast.makeText(context, "Saved to Pictures/${settings.folderName}", Toast.LENGTH_SHORT).show()
@@ -404,6 +421,9 @@ fun CameraScreen(
         if (recording) controller.stopRecording() else cancelCountdown()
     }
     BackHandler(enabled = menuOpen) { menuOpen = false }
+    BackHandler(enabled = before != null && !menuOpen) { vm.cancelAfter() }
+    // An after photo is a photo, so the camera switches to photo mode for it.
+    LaunchedEffect(before) { if (before != null) mode = CaptureMode.PHOTO }
     BackHandler(enabled = showExposure && !menuOpen) { showExposure = false }
     // The slider tucks itself away a few seconds after the last change, like the phone's own camera.
     LaunchedEffect(showExposure, exposureIndex) {
@@ -558,6 +578,17 @@ fun CameraScreen(
             }
             Box(modifier = frame) {
                 CameraPreview(previewView, controller, onFocus = { focusMark = it to System.nanoTime() })
+                before?.let { earlier ->
+                    // The earlier photo, faint over the viewfinder, to line the new one up with.
+                    AsyncImage(
+                        model = earlier.uri,
+                        contentDescription = "The before photo",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .alpha(ghostAlpha),
+                    )
+                }
                 focusMark?.let { (point, _) -> FocusRing(point) }
                 if (settings.gridEnabled) GridOverlay()
                 if (settings.showLevel) LevelOverlay()
@@ -603,8 +634,20 @@ fun CameraScreen(
                             .padding(horizontal = 10.dp),
                     ) { confirmStopRoute = true }
                 }
+                before?.let { earlier ->
+                    AfterBanner(
+                        place = earlier.placeLabel,
+                        alpha = ghostAlpha,
+                        onAlpha = { ghostAlpha = it },
+                        onCancel = { vm.cancelAfter() },
+                        modifier = Modifier
+                            .align(if (stampAtTop) Alignment.BottomCenter else Alignment.TopCenter)
+                            .padding(top = if (stampAtTop) 0.dp else underTopBar, bottom = if (stampAtTop) 12.dp else 0.dp)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                }
                 val range = exposureRange
-                if (showExposure && range != null && range.max > range.min) {
+                if (showExposure && range != null && range.max > range.min && before == null) {
                     Column(
                         modifier = Modifier
                             .align(if (stampAtTop) Alignment.BottomCenter else Alignment.TopCenter)
@@ -1123,3 +1166,35 @@ private fun RoutePill(vm: MainViewModel, modifier: Modifier = Modifier, onClick:
 
 /** How long the exposure slider stays up after the last change. */
 private const val EXPOSURE_HIDE_MS = 4_000L
+
+/** Shown while taking an after photo: what it lines up with, how faint the old photo is, and Cancel. */
+@Composable
+private fun AfterBanner(place: String, alpha: Float, onAlpha: (Float) -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Color(0x99000000), RoundedCornerShape(16.dp))
+            .padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 2.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Line up with the before photo · $place",
+                color = Color.White,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = onCancel, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Filled.Close, contentDescription = "Stop the after photo", tint = Color.White, modifier = Modifier.size(18.dp))
+            }
+        }
+        Slider(
+            value = alpha,
+            onValueChange = onAlpha,
+            valueRange = 0.15f..0.8f,
+            colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Color.White),
+            modifier = Modifier.padding(end = 10.dp),
+        )
+    }
+}

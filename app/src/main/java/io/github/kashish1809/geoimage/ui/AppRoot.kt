@@ -140,6 +140,7 @@ fun GeoImageRoot(vm: MainViewModel = viewModel()) {
             onOpenGallery = { screen = Screen.Gallery },
             onOpenReports = { screen = Screen.Reports },
             onOpenSettings = { screen = Screen.Settings },
+            onOpenCapture = { screen = Screen.Viewer(it.id, Screen.Camera) },
         )
         Screen.Gallery -> GalleryScreen(
             vm = vm,
@@ -150,6 +151,10 @@ fun GeoImageRoot(vm: MainViewModel = viewModel()) {
             vm = vm,
             recordId = current.id,
             onBack = { screen = parentOf(current) },
+            onTakeAfter = { before ->
+                vm.startAfter(before)
+                screen = Screen.Camera
+            },
         )
         Screen.Reports -> ReportsScreen(
             vm = vm,
