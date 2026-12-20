@@ -3,6 +3,12 @@
 package io.github.kashish1809.geoimage.ui
 
 import android.widget.Toast
+import io.github.kashish1809.geoimage.ui.theme.LocalHighlight
+import androidx.compose.runtime.LaunchedEffect
+import java.util.Locale
+import io.github.kashish1809.geoimage.map.GoogleFreeTier
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material.icons.outlined.Payments
 import android.app.Activity
 import androidx.activity.result.IntentSenderRequest
 import androidx.compose.material.icons.outlined.Backup
@@ -216,6 +222,7 @@ private fun MainPage(s: AppSettings, vm: MainViewModel, onOpenHelp: () -> Unit, 
                 Icons.Outlined.Key,
                 subtitle = if (s.googleApiKey.isBlank()) "Not added yet, so OpenStreetMap is used" else "Saved on this phone",
             ) { open(SettingsPage.GOOGLE_KEY) }
+            if (s.googleApiKey.isNotBlank()) GoogleUsageRows(s, vm)
         }
         SettingRow("Map type", Icons.Outlined.Layers, subtitle = s.mapTypeInUse.label, onClick = { mapTypeOpen = true })
         SettingRow("Zoom", Icons.Outlined.ZoomIn, subtitle = "${s.mapZoom}, ${zoomHint(s.mapZoom)}")
@@ -589,4 +596,53 @@ private fun zoomHint(z: Int) = when {
     z <= 15 -> "neighbourhood"
     z <= 17 -> "street"
     else -> "building"
+}
+
+/**
+ * How many map pictures and address lookups GeoImage has asked Google for this month, as bars
+ * against Google's free allowance, so a paid key never brings a surprise bill.
+ */
+@Composable
+private fun GoogleUsageRows(s: AppSettings, vm: MainViewModel) {
+    val counts by vm.googleCounts.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.refreshGoogleCounts() }
+    val tier = s.googleFreeTier
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text("Google requests this month", style = MaterialTheme.typography.bodyLarge)
+        UsageBar("Maps", counts.maps, tier.freePerMonth)
+        UsageBar("Addresses", counts.addresses, tier.freePerMonth)
+        val cost = tier.costOf(counts)
+        Text(
+            if (cost > 0) String.format(Locale.US, "About US$%.2f over the free allowance so far.", cost)
+            else "Within Google's free allowance. Counts this phone only; Google Cloud console has the full count.",
+            style = MaterialTheme.typography.bodySmall,
+            color = if (cost > 0) MaterialTheme.colorScheme.error else Muted,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+    }
+    ChoiceSettingRow("Free allowance", GoogleFreeTier.entries, tier, { "${it.label}, ${String.format(Locale.US, "%,d", it.freePerMonth)} a month each" }, Icons.Outlined.Payments) {
+        vm.updateSettings { st -> st.copy(googleFreeTier = it) }
+    }
+}
+
+@Composable
+private fun UsageBar(label: String, used: Int, free: Int) {
+    val share = (used.toFloat() / free).coerceIn(0f, 1f)
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+        Text(
+            String.format(Locale.US, "%,d of %,d free", used, free),
+            style = MaterialTheme.typography.bodySmall,
+            color = Muted,
+        )
+    }
+    LinearProgressIndicator(
+        progress = { share },
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        color = when {
+            used > free -> MaterialTheme.colorScheme.error
+            share > 0.8f -> MaterialTheme.colorScheme.tertiary
+            else -> LocalHighlight.current
+        },
+    )
 }
