@@ -16,6 +16,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.kashish1809.geoimage.data.AppSettings
 import io.github.kashish1809.geoimage.backup.DriveQueue
+import io.github.kashish1809.geoimage.map.GoogleCounts
+import io.github.kashish1809.geoimage.map.GoogleUsage
 import io.github.kashish1809.geoimage.backup.DriveState
 import io.github.kashish1809.geoimage.data.CaptureRecord
 import io.github.kashish1809.geoimage.data.MapType
@@ -409,6 +411,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val lng = (if (s.manualEnabled) s.manualLng else null) ?: loc?.longitude ?: return null
         return mapProvider.thumbnail(lat, lng, s.mapZoom, sizePx = 192, type = type, googleKey = s.googleKeyInUse)
     }
+
+    private val googleUsage = GoogleUsage.get(app)
+    /** Requests sent to Google with the user's key this month, from this phone. */
+    val googleCounts: StateFlow<GoogleCounts> = googleUsage.counts
+
+    /** Starts a new month's count if the month has changed since the last request. */
+    fun refreshGoogleCounts() = googleUsage.refresh()
 
     /** Null when Google accepts [key] for maps; otherwise Google's reason. */
     suspend fun checkGoogleKey(key: String): String? = mapProvider.checkGoogleKey(key)

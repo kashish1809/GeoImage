@@ -7,6 +7,7 @@ import io.github.kashish1809.geoimage.stamp.LogoSize
 import io.github.kashish1809.geoimage.stamp.ReportColor
 import io.github.kashish1809.geoimage.stamp.StampBackground
 import io.github.kashish1809.geoimage.stamp.StampOptions
+import io.github.kashish1809.geoimage.map.GoogleFreeTier
 import io.github.kashish1809.geoimage.stamp.StampAlign
 import io.github.kashish1809.geoimage.stamp.StampPosition
 import io.github.kashish1809.geoimage.stamp.StampTemplate
@@ -150,6 +151,8 @@ data class AppSettings(
     val shutterSound: Boolean = true,
     /** Play a stamping animation while gallery photos are stamped. */
     val stampAnimation: Boolean = true,
+    /** Which of Google's free allowances the user's billing account gets, for the usage meter. */
+    val googleFreeTier: GoogleFreeTier = GoogleFreeTier.OTHER,
     /** Upload each capture to the GeoImage folder in the user's Google Drive. */
     val autoUploadDrive: Boolean = false,
     /** Only upload on Wi-Fi or another unmetered connection. */
@@ -282,6 +285,8 @@ class SettingsRepository(context: Context) {
             showHeading = prefs.getBoolean("showHeading", d.showHeading),
             shutterSound = prefs.getBoolean("shutterSound", d.shutterSound),
             stampAnimation = prefs.getBoolean("stampAnimation", d.stampAnimation),
+            // Until the user picks, guess from the phone's country.
+            googleFreeTier = enumOr(prefs.getString("googleFreeTier", null), if (inIndia()) GoogleFreeTier.INDIA else GoogleFreeTier.OTHER),
             autoUploadDrive = prefs.getBoolean("autoUploadDrive", d.autoUploadDrive),
             driveWifiOnly = prefs.getBoolean("driveWifiOnly", d.driveWifiOnly),
             showLevel = prefs.getBoolean("showLevel", d.showLevel),
@@ -345,6 +350,7 @@ class SettingsRepository(context: Context) {
             .putBoolean("showHeading", s.showHeading)
             .putBoolean("shutterSound", s.shutterSound)
             .putBoolean("stampAnimation", s.stampAnimation)
+            .putString("googleFreeTier", s.googleFreeTier.name)
             .putBoolean("autoUploadDrive", s.autoUploadDrive)
             .putBoolean("driveWifiOnly", s.driveWifiOnly)
             .putBoolean("showLevel", s.showLevel)
@@ -371,3 +377,7 @@ class SettingsRepository(context: Context) {
     private inline fun <reified T : Enum<T>> enumOr(name: String?, default: T): T =
         name?.let { runCatching { enumValueOf<T>(it) }.getOrNull() } ?: default
 }
+
+/** Whether the phone looks to be in India, from its region or time zone. */
+private fun inIndia(): Boolean =
+    java.util.Locale.getDefault().country == "IN" || java.util.TimeZone.getDefault().id in setOf("Asia/Kolkata", "Asia/Calcutta")
