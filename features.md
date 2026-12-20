@@ -17,9 +17,9 @@ Every feature that is in the code today, grouped by where you find it in the app
 | Zoom buttons | 1x and 2x, plus 0.5x on phones with an ultra-wide camera and 5x / 10x when the camera reaches them. The selected button shows the exact zoom, e.g. `3.4x` |
 | ⚠️ Pinch to zoom | Pinch on the viewfinder, limited to what the camera supports |
 | Tap to focus | Tap anywhere on the viewfinder to focus and meter there (a pinch doesn't trigger focus). A ring shows where |
-| ⚠️ Exposure | The `±` button next to the zoom chips opens a slider for brighter or darker shots, in the steps the camera allows. Tap the EV label to reset. Hidden on cameras without exposure control |
+| ⚠️ Exposure | The `±` button next to the zoom chips, or Exposure in the menu, opens a slider for brighter or darker shots, in the steps the camera allows. Either button closes it again, as do its ✕ button and Back, and it hides by itself 4 seconds after the last change. Tap Reset to go back to 0 EV. Hidden on cameras without exposure control |
 | ⚠️ Self-timer | Top-bar button cycles Off → 3 s → 10 s. A big countdown shows on the viewfinder; press the shutter again to cancel. Photos only |
-| ⚠️ Volume-button shutter | Either volume button takes a photo or starts/stops a video while the camera screen is open. Can be turned off in Settings → Camera |
+| ⚠️ Volume-button shutter | Either volume button takes a photo or starts/stops a video while the camera screen is open, but not while the menu or a dialog is open. Can be turned off in Settings → Camera |
 | ⚠️ Capture feedback | A quick white flash on the viewfinder and a short vibration when a photo is taken |
 | ⚠️ Shutter sound | The phone's own camera sounds for photos and for starting and stopping a video. Can be turned off in Settings → Camera (some countries' phones always play it) |
 | ⚠️ Level line | Optional line in the middle of the viewfinder that turns bold white when the phone is level, upright or sideways. Turn it on in Settings → Camera |
