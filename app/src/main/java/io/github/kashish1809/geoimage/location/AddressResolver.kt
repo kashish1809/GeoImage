@@ -1,6 +1,7 @@
 package io.github.kashish1809.geoimage.location
 
 import android.content.Context
+import io.github.kashish1809.geoimage.map.GoogleUsage
 import android.location.Address
 import android.location.Geocoder
 import android.os.Build
@@ -30,6 +31,7 @@ data class ResolvedAddress(
  */
 class AddressResolver(context: Context) {
     private val appContext = context.applicationContext
+    private val usage = GoogleUsage.get(context)
     private val plusCodePrefix =
         Regex("^[23456789CFGHJMPQRVWX]{2,8}\\+[23456789CFGHJMPQRVWX]{0,3},?\\s*", RegexOption.IGNORE_CASE)
 
@@ -100,6 +102,7 @@ class AddressResolver(context: Context) {
             }
             try {
                 if (connection.responseCode != HttpURLConnection.HTTP_OK) return@withContext null
+                usage.countAddress()
                 val body = connection.inputStream.use { it.readBytes().decodeToString() }
                 parseGoogle(body)?.let { it.copy(fullAddress = it.fullAddress.replace(plusCodePrefix, "").trim()) }
             } catch (e: Exception) {

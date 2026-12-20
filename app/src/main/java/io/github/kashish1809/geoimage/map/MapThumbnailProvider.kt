@@ -30,6 +30,7 @@ import kotlin.math.tan
  * Defaults to OpenStreetMap tiles (no key). Tiles are cached on disk for a week.
  */
 class MapThumbnailProvider(context: Context) {
+    private val usage = GoogleUsage.get(context)
     private val cacheDir = File(context.applicationContext.cacheDir, "tiles").apply { mkdirs() }
 
     /**
@@ -81,6 +82,7 @@ class MapThumbnailProvider(context: Context) {
                 readTimeout = 8_000
             }
         try {
+            if (connection.responseCode == HttpURLConnection.HTTP_OK) usage.countMap()
             if (connection.responseCode == HttpURLConnection.HTTP_OK) {
                 null
             } else {
@@ -108,6 +110,8 @@ class MapThumbnailProvider(context: Context) {
             }
         return try {
             if (connection.responseCode != HttpURLConnection.HTTP_OK) return null
+            // Google bills each map it sends back.
+            usage.countMap()
             val bytes = connection.inputStream.use { it.readBytes() }
             val image = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
             if (image.width == size && image.height == size) {
