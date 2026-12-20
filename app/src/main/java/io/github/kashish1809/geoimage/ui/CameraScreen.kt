@@ -86,6 +86,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -403,6 +404,18 @@ fun CameraScreen(
         if (recording) controller.stopRecording() else cancelCountdown()
     }
     BackHandler(enabled = menuOpen) { menuOpen = false }
+    BackHandler(enabled = showExposure && !menuOpen) { showExposure = false }
+    // The slider tucks itself away a few seconds after the last change, like the phone's own camera.
+    LaunchedEffect(showExposure, exposureIndex) {
+        if (showExposure) {
+            delay(EXPOSURE_HIDE_MS)
+            showExposure = false
+        }
+    }
+    // Auto flash does nothing while filming, so video mode never keeps it.
+    LaunchedEffect(videoMode) {
+        if (videoMode && settings.flashMode == FlashOption.AUTO) vm.updateSettings { it.copy(flashMode = FlashOption.OFF) }
+    }
 
     fun onShutter() {
         when (mode) {
@@ -486,7 +499,8 @@ fun CameraScreen(
 
     // Volume buttons act as the shutter while this screen is showing.
     val volumeAction = rememberUpdatedState {
-        if (settings.volumeShutter && dialog == null) {
+        // Not while a menu or a question is open, so a volume press there doesn't take a photo behind it.
+        if (settings.volumeShutter && dialog == null && !menuOpen && !confirmStopRoute) {
             onShutter()
             true
         } else {
@@ -600,15 +614,25 @@ fun CameraScreen(
                             .padding(horizontal = 12.dp, vertical = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text(
-                            evLabel(exposureIndex * range.stepEv),
-                            color = Color.White,
-                            fontSize = 12.sp,
-                            modifier = Modifier.clickable {
-                                exposureIndex = 0
-                                controller.setExposure(0)
-                            },
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            // Room on the left to match the close button, so the value stays centred.
+                            Spacer(Modifier.size(36.dp))
+                            Text(
+                                evLabel(exposureIndex * range.stepEv) + if (exposureIndex != 0) "  ·  Reset" else "",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable(enabled = exposureIndex != 0) {
+                                        exposureIndex = 0
+                                        controller.setExposure(0)
+                                    },
+                            )
+                            IconButton(onClick = { showExposure = false }, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Filled.Close, contentDescription = "Close exposure", tint = Color.White, modifier = Modifier.size(18.dp))
+                            }
+                        }
                         Slider(
                             value = exposureIndex.toFloat(),
                             onValueChange = { v ->
@@ -690,7 +714,8 @@ fun CameraScreen(
                             active = showExposure || exposureIndex != 0,
                             enabled = exposureRange.let { it != null && it.max > it.min },
                         ) {
-                            showExposure = true
+                            // Opens the slider, or closes it when it is already showing.
+                            showExposure = !showExposure
                             menuOpen = false
                         },
                         QuickTile("Level", Icons.Outlined.Straighten, active = settings.showLevel) {
@@ -1095,3 +1120,6 @@ private fun RoutePill(vm: MainViewModel, modifier: Modifier = Modifier, onClick:
         )
     }
 }
+
+/** How long the exposure slider stays up after the last change. */
+private const val EXPOSURE_HIDE_MS = 4_000L
