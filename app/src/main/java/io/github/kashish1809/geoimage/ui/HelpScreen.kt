@@ -113,6 +113,20 @@ fun HelpScreen(onBack: () -> Unit) {
                     "animation plays while it works; turn it off in Settings under Saving."
             )
 
+            Heading("Before and after photos")
+            Para(
+                "Open a photo in Preview and tap the compare button at the top. The camera shows that photo " +
+                    "faintly, so you can stand in the same spot and line up the new one. Take the photo, and " +
+                    "GeoImage saves it plus one picture with both side by side, labelled with their dates."
+            )
+
+            Heading("How much Google is used")
+            Para(
+                "With Google Maps and your own key, Settings under Map shows this month's map pictures and " +
+                    "address lookups against Google's free monthly allowance. It only counts this phone; " +
+                    "Google Cloud console has the full count for your key."
+            )
+
             Heading("Recording a route")
             Para(
                 "Open the menu at the top right and tap Route. GeoImage records where you go, even with " +
