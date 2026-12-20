@@ -141,6 +141,14 @@ Set from the Design button, and used for the preview, photos and videos alike.
 | ⚠️ Stamping animation | While gallery photos are stamped, each photo shows with a rubber stamp coming down on it and leaving a GeoImage mark, with "Stamping 2 of 5" and a progress bar. On by default; turn it off in Settings under Saving to see a plain progress circle |
 | Photos without a location | Only photos with GPS saved in them are stamped, so the stamp always shows where the photo was really taken. Photos without it are skipped and counted in the message. Reading a photo's GPS needs the "media location" permission, which the app asks for first; if it was refused, the message says to allow it in the phone's settings. Some gallery apps may still strip the GPS |
 
+## Before and after
+
+| Feature | Details |
+|---|---|
+| ⚠️ Take an after photo | Open a photo in Preview and tap the compare button at the top. The camera opens with that photo shown faintly over the viewfinder, so the new photo can be lined up with it. A slider sets how faint it is; ✕ or Back stops |
+| ⚠️ Before and after picture | The after photo is saved and stamped as usual, and GeoImage also saves one picture with both photos, labelled BEFORE and AFTER with their dates, then opens it. Upright photos sit side by side; sideways ones are stacked |
+
+
 ## Reports
 
 | Feature | Details |
@@ -179,6 +187,13 @@ filling the page, and Your sign, Custom fields, Theme and the Google key have pa
 | Help and about | Help and guides, app version, map and weather credits |
 
 All settings are remembered between launches.
+
+## Google usage
+
+| Feature | Details |
+|---|---|
+| ⚠️ Requests this month | With Google Maps and a key, Settings → Map shows how many map pictures and address lookups GeoImage has asked Google for this month, as bars against Google's free monthly allowance, and roughly what anything over it costs. Counts start again on the 1st (Pacific time, as Google bills). Only requests from this phone are counted |
+| Free allowance | India: 70,000 a month each for maps and addresses. Other countries: 10,000 each. Picked from the phone's country at first, and can be changed. From Google Maps Platform's price lists, December 2026 |
 
 ## Updates
 
