@@ -5,6 +5,7 @@ package io.github.kashish1809.geoimage.ui
 import android.widget.Toast
 import io.github.kashish1809.geoimage.ui.theme.LocalHighlight
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import java.util.Locale
 import io.github.kashish1809.geoimage.map.GoogleFreeTier
 import androidx.compose.material3.LinearProgressIndicator
@@ -55,6 +56,7 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PhotoCamera
@@ -117,57 +119,140 @@ import io.github.kashish1809.geoimage.weather.OpenMeteo
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** The pages inside Settings. Each sub-page goes back to the main list. */
+/**
+ * The pages inside Settings. [MAIN] is a short list of sections; each section opens its own page,
+ * and a few of those open one more page. [parent] is where Back goes from each one.
+ */
 private enum class SettingsPage(val title: String) {
     MAIN("Settings"),
+    STAMP("Stamp"),
+    MAP("Map"),
+    CAMERA("Camera"),
+    SAVING("Saving"),
+    BACKUP("Backup"),
+    UPDATES("Updates"),
+    ABOUT("Help and about"),
+    THEME("Theme"),
     SIGN("Your sign"),
     FIELDS("Custom fields"),
-    THEME("Theme"),
-    GOOGLE_KEY("Google Maps key"),
+    GOOGLE_KEY("Google Maps key");
+
+    /** The page Back returns to. Written as a getter because an enum entry can't name a later one while it's being built. */
+    val parent: SettingsPage
+        get() = when (this) {
+            MAIN -> MAIN
+            SIGN, FIELDS -> STAMP
+            GOOGLE_KEY -> MAP
+            else -> MAIN
+        }
 }
 
 @Composable
 fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenHelp: () -> Unit = {}) {
     val s by vm.settings.collectAsStateWithLifecycle()
     var page by rememberSaveable { mutableStateOf(SettingsPage.MAIN) }
-    val goBack = { if (page == SettingsPage.MAIN) onBack() else page = SettingsPage.MAIN }
-    BackHandler(enabled = page != SettingsPage.MAIN) { page = SettingsPage.MAIN }
+    val goBack = { if (page == SettingsPage.MAIN) onBack() else page = page.parent }
+    BackHandler(enabled = page != SettingsPage.MAIN) { page = page.parent }
+    val open: (SettingsPage) -> Unit = { page = it }
 
     Scaffold(
         topBar = { TopAppBar(title = { Text(page.title) }, navigationIcon = { BackButton(goBack) }) }
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp)
-        ) {
-            when (page) {
-                SettingsPage.MAIN -> MainPage(s, vm, onOpenHelp) { page = it }
-                SettingsPage.SIGN -> SignPage(s, vm)
-                SettingsPage.FIELDS -> FieldsPage(s, vm)
-                SettingsPage.THEME -> {
-                    Spacer(Modifier.height(8.dp))
-                    ThemeSettings(s, vm)
-                }
-                SettingsPage.GOOGLE_KEY -> {
-                    Spacer(Modifier.height(12.dp))
-                    GoogleKeyField(vm, s.googleApiKey, onOpenHelp)
+        // A fresh scroll position for each page, so a new page always opens at its top.
+        key(page) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 24.dp)
+            ) {
+                when (page) {
+                    SettingsPage.MAIN -> MainPage(s, vm, open)
+                    SettingsPage.STAMP -> StampPage(s, vm, open)
+                    SettingsPage.MAP -> MapPage(s, vm, open)
+                    SettingsPage.CAMERA -> CameraPage(s, vm)
+                    SettingsPage.SAVING -> SavingPage(s, vm)
+                    SettingsPage.BACKUP -> BackupPage(s, vm, onOpenHelp)
+                    SettingsPage.UPDATES -> UpdatesPage(s, vm)
+                    SettingsPage.ABOUT -> AboutPage(s, onOpenHelp)
+                    SettingsPage.SIGN -> SignPage(s, vm)
+                    SettingsPage.FIELDS -> FieldsPage(s, vm)
+                    SettingsPage.THEME -> {
+                        Spacer(Modifier.height(8.dp))
+                        ThemeSettings(s, vm)
+                    }
+                    SettingsPage.GOOGLE_KEY -> {
+                        Spacer(Modifier.height(12.dp))
+                        GoogleKeyField(vm, s.googleApiKey, onOpenHelp)
+                    }
                 }
             }
         }
     }
 }
 
+/** The first page: one row per section, each with a short line saying how it's set now. */
 @Composable
-private fun MainPage(s: AppSettings, vm: MainViewModel, onOpenHelp: () -> Unit, open: (SettingsPage) -> Unit) {
+private fun MainPage(s: AppSettings, vm: MainViewModel, open: (SettingsPage) -> Unit) {
+    val drive by vm.driveState.collectAsStateWithLifecycle()
+
+    SettingsGroup("Photos") {
+        NavRow("Stamp", Icons.Outlined.Approval, subtitle = "Date format, coordinates, sign and fields") {
+            open(SettingsPage.STAMP)
+        }
+        NavRow("Map", Icons.Outlined.Map, subtitle = mapSummary(s)) { open(SettingsPage.MAP) }
+        NavRow("Camera", Icons.Outlined.PhotoCamera, subtitle = "Volume shutter, shutter sound, level line") {
+            open(SettingsPage.CAMERA)
+        }
+        NavRow(
+            "Saving",
+            Icons.Outlined.Folder,
+            subtitle = "${s.photoQuality.label.substringBefore(" (")} quality · Pictures/${s.folderName}",
+        ) { open(SettingsPage.SAVING) }
+    }
+
+    SettingsGroup("App") {
+        NavRow(
+            "Backup",
+            Icons.Outlined.Backup,
+            subtitle = when {
+                !s.autoUploadDrive -> "Drive auto upload off"
+                drive.needsSignIn -> "Drive auto upload: sign in again"
+                drive.waiting > 0 -> "Drive auto upload on · ${drive.waiting} waiting"
+                else -> "Drive auto upload on"
+            },
+        ) { open(SettingsPage.BACKUP) }
+        NavRow(
+            "Look",
+            Icons.Outlined.Palette,
+            subtitle = "${s.appPalette.label} colours, ${s.appFont.label.substringBefore(" (").lowercase()} font",
+        ) { open(SettingsPage.THEME) }
+        NavRow(
+            "Updates",
+            Icons.Outlined.SystemUpdate,
+            subtitle = "Version ${BuildConfig.VERSION_NAME} · " + if (s.autoCheckUpdates) "checks daily" else "auto check off",
+        ) { open(SettingsPage.UPDATES) }
+        NavRow("Help and about", Icons.Outlined.Info, subtitle = "Guides, version and credits") {
+            open(SettingsPage.ABOUT)
+        }
+    }
+}
+
+/** A short line for the Map row: where maps come from and which kind is used, like "OpenStreetMap · Road". */
+private fun mapSummary(s: AppSettings): String = when {
+    s.mapSource == MapSource.GOOGLE && s.googleApiKey.isBlank() -> "Google Maps · key not added yet"
+    else -> "${s.mapSource.label.substringBefore(" (")} · ${s.mapTypeInUse.label}"
+}
+
+/** What goes on the stamp, and how dates and coordinates are written. */
+@Composable
+private fun StampPage(s: AppSettings, vm: MainViewModel, open: (SettingsPage) -> Unit) {
     val logo by vm.logo.collectAsStateWithLifecycle()
     fun update(change: AppSettings.() -> AppSettings) = vm.updateSettings { it.change() }
-    var mapTypeOpen by remember { mutableStateOf(false) }
 
-    SettingsGroup("Stamp") {
+    SettingsGroup("On the stamp") {
         SettingRow(
             "Your sign",
             Icons.Outlined.Image,
@@ -203,6 +288,9 @@ private fun MainPage(s: AppSettings, vm: MainViewModel, onOpenHelp: () -> Unit, 
                 update { copy(temperatureUnit = it) }
             }
         }
+    }
+
+    SettingsGroup("Format") {
         ChoiceSettingRow("Date format", DateFormatOption.entries, s.dateFormat, { it.label }, Icons.Outlined.CalendarMonth) {
             update { copy(dateFormat = it) }
         }
@@ -211,8 +299,15 @@ private fun MainPage(s: AppSettings, vm: MainViewModel, onOpenHelp: () -> Unit, 
             update { copy(coordinateFormat = it) }
         }
     }
+}
 
-    SettingsGroup("Map") {
+/** Where the map and address come from (with the Google key and its usage), and how the map looks. */
+@Composable
+private fun MapPage(s: AppSettings, vm: MainViewModel, open: (SettingsPage) -> Unit) {
+    fun update(change: AppSettings.() -> AppSettings) = vm.updateSettings { it.change() }
+    var mapTypeOpen by remember { mutableStateOf(false) }
+
+    SettingsGroup("Source") {
         ChoiceSettingRow("Map and address from", MapSource.entries, s.mapSource, { it.label }, Icons.Outlined.Public) {
             update { copy(mapSource = it) }
         }
@@ -224,6 +319,9 @@ private fun MainPage(s: AppSettings, vm: MainViewModel, onOpenHelp: () -> Unit, 
             ) { open(SettingsPage.GOOGLE_KEY) }
             if (s.googleApiKey.isNotBlank()) GoogleUsageRows(s, vm)
         }
+    }
+
+    SettingsGroup("Map on the stamp") {
         SettingRow("Map type", Icons.Outlined.Layers, subtitle = s.mapTypeInUse.label, onClick = { mapTypeOpen = true })
         SettingRow("Zoom", Icons.Outlined.ZoomIn, subtitle = "${s.mapZoom}, ${zoomHint(s.mapZoom)}")
         Slider(
@@ -235,22 +333,37 @@ private fun MainPage(s: AppSettings, vm: MainViewModel, onOpenHelp: () -> Unit, 
         )
     }
     if (mapTypeOpen) MapTypeDialog(vm, s) { mapTypeOpen = false }
+}
 
-    SettingsGroup("Camera") {
+/** How the camera behaves while taking pictures. */
+@Composable
+private fun CameraPage(s: AppSettings, vm: MainViewModel) {
+    fun update(change: AppSettings.() -> AppSettings) = vm.updateSettings { it.change() }
+
+    SettingsGroup("While shooting") {
         SwitchRow("Volume buttons take the picture", s.volumeShutter, Icons.Outlined.PhotoCamera) { v -> update { copy(volumeShutter = v) } }
         SwitchRow("Shutter sound", s.shutterSound, Icons.AutoMirrored.Outlined.VolumeUp) { v -> update { copy(shutterSound = v) } }
         SwitchRow("Level line", s.showLevel, Icons.Outlined.Straighten, subtitle = "Shows when the phone is tilted") { v ->
             update { copy(showLevel = v) }
         }
     }
+}
 
-    SettingsGroup("Saving") {
+/** Photo and video quality, and what is kept where. */
+@Composable
+private fun SavingPage(s: AppSettings, vm: MainViewModel) {
+    fun update(change: AppSettings.() -> AppSettings) = vm.updateSettings { it.change() }
+
+    SettingsGroup("Quality") {
         ChoiceSettingRow("Photo quality", PhotoQuality.entries, s.photoQuality, { it.label }, Icons.Outlined.HighQuality) {
             update { copy(photoQuality = it) }
         }
         ChoiceSettingRow("Video quality", VideoQuality.entries, s.videoQuality, { it.label }, Icons.Outlined.Videocam) {
             update { copy(videoQuality = it) }
         }
+    }
+
+    SettingsGroup("Files") {
         SwitchRow(
             "Keep a copy without the stamp",
             s.keepOriginal,
@@ -264,27 +377,14 @@ private fun MainPage(s: AppSettings, vm: MainViewModel, onOpenHelp: () -> Unit, 
         ) { v -> update { copy(stampAnimation = v) } }
         SettingRow("Folder", Icons.Outlined.Folder, subtitle = "Pictures/${s.folderName} and Movies/${s.folderName}")
     }
-
-    SettingsGroup("Look") {
-        NavRow(
-            "Theme",
-            Icons.Outlined.Palette,
-            subtitle = "${s.appPalette.label} colours, ${s.appFont.label.substringBefore(" (").lowercase()} font",
-        ) { open(SettingsPage.THEME) }
-    }
-
-    BackupGroup(s, vm, onOpenHelp)
-
-    UpdatesGroup(s, vm)
-
-    SettingsGroup("Help and about") {
-        NavRow("Help and guides", Icons.AutoMirrored.Outlined.HelpOutline, onClick = onOpenHelp)
-        SettingRow("GeoImage ${BuildConfig.VERSION_NAME}", Icons.Outlined.Info, subtitle = credits(s))
-    }
 }
 
+/**
+ * Backing up by hand, and automatic uploads to Google Drive. The Google sign-in launcher lives
+ * here, so this page must stay on screen while the sign-in runs.
+ */
 @Composable
-private fun BackupGroup(s: AppSettings, vm: MainViewModel, onOpenHelp: () -> Unit) {
+private fun BackupPage(s: AppSettings, vm: MainViewModel, onOpenHelp: () -> Unit) {
     val context = LocalContext.current
     val records by vm.records.collectAsStateWithLifecycle()
     val drive by vm.driveState.collectAsStateWithLifecycle()
@@ -328,7 +428,7 @@ private fun BackupGroup(s: AppSettings, vm: MainViewModel, onOpenHelp: () -> Uni
             .addOnFailureListener { signInFailed(it) }
     }
 
-    SettingsGroup("Backup") {
+    SettingsGroup("One-time backup") {
         SettingRow(
             "Back up now",
             Icons.Outlined.Backup,
@@ -337,6 +437,9 @@ private fun BackupGroup(s: AppSettings, vm: MainViewModel, onOpenHelp: () -> Uni
             enabled = records.isNotEmpty(),
             onClick = { shareRecords(context, records.sortedBy { it.timestamp }, "Back up ${records.size} captures") },
         )
+    }
+
+    SettingsGroup("Google Drive") {
         SettingRow(
             "Auto upload to Google Drive",
             Icons.Outlined.CloudUpload,
@@ -376,12 +479,13 @@ private fun BackupGroup(s: AppSettings, vm: MainViewModel, onOpenHelp: () -> Uni
     }
 }
 
+/** Whether GeoImage looks for new versions by itself, and a button to look right now. */
 @Composable
-private fun UpdatesGroup(s: AppSettings, vm: MainViewModel) {
+private fun UpdatesPage(s: AppSettings, vm: MainViewModel) {
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
-    SettingsGroup("Updates") {
+    SettingsGroup("From GitHub") {
         SwitchRow(
             "Check for updates",
             s.autoCheckUpdates,
@@ -406,6 +510,17 @@ private fun UpdatesGroup(s: AppSettings, vm: MainViewModel) {
                 }
             },
         )
+    }
+}
+
+/** The help guides, and the app's version with the map and weather credits. */
+@Composable
+private fun AboutPage(s: AppSettings, onOpenHelp: () -> Unit) {
+    SettingsGroup("Help") {
+        NavRow("Help and guides", Icons.AutoMirrored.Outlined.HelpOutline, onClick = onOpenHelp)
+    }
+    SettingsGroup("About") {
+        SettingRow("GeoImage ${BuildConfig.VERSION_NAME}", Icons.Outlined.Info, subtitle = credits(s))
     }
 }
 
