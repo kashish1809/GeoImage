@@ -127,6 +127,18 @@ fun HelpScreen(onBack: () -> Unit) {
                     "Google Cloud console has the full count for your key."
             )
 
+            Heading("Locking the location")
+            Para(
+                "Indoors, GPS can drift by tens of metres. Open the menu at the top right and tap Lock to " +
+                    "keep the current position for every photo. Tap the Location locked label to unlock."
+            )
+
+            Heading("Exporting your captures")
+            Para(
+                "In Reports, tap Export. Pick a spreadsheet (CSV), a map file (KML), Google Earth with your " +
+                    "photos in the pins (KMZ), or all photos and videos in one zip file."
+            )
+
             Heading("Recording a route")
             Para(
                 "Open the menu at the top right and tap Route. GeoImage records where you go, even with " +
