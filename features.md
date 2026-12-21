@@ -8,7 +8,8 @@ Every feature that is in the code today, grouped by where you find it in the app
 
 | Feature | Details |
 |---|---|
-| ⚠️ Options menu | The arrow at the top right drops down a grid of evenly sized cells: Flash, Timer, Exposure, Level, Grid, Note, Flip (switch camera), Sound, Share, Map, Route, Flag and Settings, with a ratio picker strip (4:3, 16:9) underneath. Options that are on show in red (or in the theme's colour). A tap outside the menu, or Back, closes it. The flash button also stays at the top left |
+| ⚠️ Options menu | The arrow at the top right drops down a grid of evenly sized cells: Lock, Timer, Exposure, Level, Grid, Note, Flip (switch camera), Sound, Share, Map, Route, Flag and Settings, with a ratio picker strip (4:3, 16:9) underneath. Options that are on show in red (or in the theme's colour). A tap outside the menu, or Back, closes it. Flash isn't in the menu because it has its own button at the top left |
+| ⚠️ Location lock | Lock in the menu keeps the current position for every photo until you unlock it, for indoor or close-up work where GPS wanders. A "Location locked" label shows on the viewfinder; tap it to unlock. Lasts until you unlock or close the app |
 | ⚠️ Share after capture | The Share button at the top (and the Share cell in the menu) turns on sharing: each photo or video opens the phone's share menu as soon as it's saved. Shows in red while on |
 | Modes | Video, Photo, then Reports |
 | Live viewfinder | CameraX preview, fills the frame at the chosen aspect ratio |
@@ -45,7 +46,7 @@ Every feature that is in the code today, grouped by where you find it in the app
 | Country flag | Flag emoji after the country name, e.g. `India 🇮🇳` (on by default) |
 | Full address | Street address from the phone's geocoder, or from Google when Google Maps is picked |
 | Plus code | Open Location Code (e.g. `WR8H+3MW`), calculated on the phone, no network needed |
-| Coordinates | Latitude and longitude, decimal (`18.92198°`) or degrees/minutes/seconds (`18°55'19.1"N`) |
+| Coordinates | Latitude and longitude, decimal (`18.92198°`) or degrees/minutes/seconds (`18°55'19.1"N`), or grid references: UTM (`UTM 43P 472616 E 1477479 N`) or MGRS (`MGRS 43P DQ 72616 77479`), to the metre. Near the poles, where there's no grid, decimal is shown |
 | Date and time | Day name, date, time and GMT offset, e.g. `Thursday, 17/12/2026 03:19 PM GMT +05:30` |
 | Note | Your own text line, set from the note button in the top bar (up to 120 characters) |
 | GeoImage watermark | Small label with the GeoImage logo (the app icon: a white camera with a black map pin as its lens, on a black tile) beside the name. Every design shows it. Turn it off with GeoImage watermark in Settings under Stamp, or GeoImage tag in the Design screen |
@@ -76,7 +77,7 @@ Turn them on in Design. They're left out when a manual location is used.
 | Banner | Full-width strip along the bottom, with an optional small map |
 | Minimal | Text only with a shadow, bottom right, no background |
 
-Each part can be switched on or off: map, address, plus code, coordinates, date and time, note, flag and the GeoImage tag. The Design screen shows a live preview of each layout.
+The Design screen (full screen, from Design on the camera) shows a large live preview of the stamp at the top and the five designs as cards under it. Below are three tabs: Details (what the stamp shows, as on/off chips: map, address, plus code, coordinates, date and time, note, flag, altitude, accuracy, compass and the GeoImage tag, plus the Reporting label), Style (position, side, text size, colour and background) and Logo.
 
 ### Stamp style
 
@@ -155,8 +156,7 @@ Set from the Design button, and used for the preview, photos and videos alike.
 |---|---|
 | Totals | Number of photos, videos and different places |
 | Capture log | Every capture with type, place, date and time, coordinates and address |
-| Export CSV | Spreadsheet of all captures, shared through the share sheet |
-| Export KML | Map file of all captures with a location, for Google Earth or Google My Maps |
+| Export | One Export button with four choices, shared through the share sheet: Spreadsheet (CSV), Map file (KML) for Google Earth or My Maps, Google Earth with photos (KMZ: each located photo shown in its pin), and All photos and videos (zip, with captures.csv). Progress shows while a zip or KMZ is made |
 | ⚠️ Captures map | Map button at the top of Reports. Shows a pin for every capture with a place on a map you can pan and pinch-zoom; it zooms to fit all pins. Tap a pin to open that capture. Pins use the app's highlight colour and the map darkens with dark themes. OpenStreetMap tiles, cached in the app, no key needed |
 | ⚠️ Routes | Recorded routes are listed above the captures with their date, distance, time and number of points. Tap one to see it alone on the map, share it as a GPX file, or delete it (with a confirm). The map also draws every route as a line next to the capture pins |
 
@@ -173,15 +173,17 @@ Set from the Design button, and used for the preview, photos and videos alike.
 
 ## Settings
 
-Settings is grouped into cards, one line per setting. Choices open a short list instead of
-filling the page, and Your sign, Custom fields, Theme and the Google key have pages of their own.
+The main Settings page is a short list of sections, each with a line saying how it's set now.
+Each section opens its own page, where settings are grouped into one or two small cards. Choices
+open a short list instead of filling the page. Back goes to the page you came from.
 
 | Group | Settings |
 |---|---|
-| Stamp | Your sign (with an on/off switch), Custom fields, Weather and its units, date format (31/12/2026, 12/31/2026 or 2026-12-31), 24-hour clock, coordinates (decimal or degrees/minutes/seconds) |
+| Stamp | On the stamp: Your sign (with an on/off switch), Custom fields, GeoImage watermark, Weather and its units. Format: date format (31/12/2026, 12/31/2026 or 2026-12-31), 24-hour clock, coordinates (decimal, degrees/minutes/seconds, UTM or MGRS) |
 | Map | Provider (OpenStreetMap or Google Maps), Google key, Map type with previews, zoom from 12 (town) to 19 (building) |
 | Camera | Volume buttons take the picture, shutter sound, level line |
-| Saving | Photo quality, video quality, keep an unstamped copy |
+| Saving | Photo quality, video quality, keep an unstamped copy, stamp animation, folder |
+| Backup | Back up now, Google Drive auto upload, Wi-Fi only, upload earlier captures |
 | Look | ⚠️ Theme: font (Phone default, Clean, Classic, Typewriter or Handwritten), colour (Classic black and white with red, eight colours, or Custom), and background (Black, Charcoal, Midnight blue or Deep green) |
 | Updates | ⚠️ Check for updates automatically (once a day, on by default) and a Check now button. See Updates below |
 | Help and about | Help and guides, app version, map and weather credits |
