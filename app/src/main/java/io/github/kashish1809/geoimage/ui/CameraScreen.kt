@@ -5,6 +5,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.compose.material.icons.outlined.Route
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import io.github.kashish1809.geoimage.route.RouteMath
@@ -183,6 +185,14 @@ fun CameraScreen(
     // Only whether a route is recording: the distance is read by the label itself, so a new point
     // redraws that label and not the whole camera screen.
     val routeOn by vm.routeRecording.collectAsStateWithLifecycle()
+    val locked by vm.locationLocked.collectAsStateWithLifecycle()
+    fun toggleLock() {
+        when {
+            locked -> vm.unlockLocation()
+            vm.lockLocation() -> Toast.makeText(context, "Location locked. Every photo keeps this position until you unlock it.", Toast.LENGTH_LONG).show()
+            else -> Toast.makeText(context, "Wait for a GPS position first, then lock it", Toast.LENGTH_SHORT).show()
+        }
+    }
     // Set while lining up an after photo with an earlier one.
     val before by vm.afterFor.collectAsStateWithLifecycle()
     var ghostAlpha by rememberSaveable { mutableFloatStateOf(0.4f) }
@@ -634,6 +644,23 @@ fun CameraScreen(
                             .padding(horizontal = 10.dp),
                     ) { confirmStopRoute = true }
                 }
+                if (locked) {
+                    // Opposite the route label, and tapping it unlocks.
+                    Row(
+                        modifier = Modifier
+                            .align(if (stampAtTop) Alignment.BottomEnd else Alignment.TopEnd)
+                            .padding(top = if (stampAtTop) 0.dp else underTopBar + 52.dp, bottom = if (stampAtTop) 52.dp else 0.dp)
+                            .padding(horizontal = 10.dp)
+                            .background(Color(0x99000000), RoundedCornerShape(16.dp))
+                            .clickable { vm.unlockLocation() }
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.Lock, contentDescription = null, tint = LocalHighlight.current, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Location locked", color = Color.White, fontSize = 12.sp)
+                    }
+                }
                 before?.let { earlier ->
                     AfterBanner(
                         place = earlier.placeLabel,
@@ -735,12 +762,15 @@ fun CameraScreen(
                 )
                 QuickMenu(
                     tiles = listOf(
+                        // Flash has its own button at the top left, so the menu doesn't repeat it.
                         QuickTile(
-                            "Flash",
-                            flashIcon(settings.flashMode),
-                            active = settings.flashMode != FlashOption.OFF,
-                            enabled = hasFlash,
-                        ) { cycleFlash() },
+                            if (locked) "Locked" else "Lock",
+                            if (locked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                            active = locked,
+                        ) {
+                            menuOpen = false
+                            toggleLock()
+                        },
                         QuickTile(
                             if (settings.timer == TimerOption.OFF) "Timer" else "Timer ${settings.timer.seconds}s",
                             when (settings.timer) {
