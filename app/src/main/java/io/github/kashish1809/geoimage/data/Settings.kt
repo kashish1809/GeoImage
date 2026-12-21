@@ -26,6 +26,8 @@ enum class DateFormatOption(val label: String, val pattern: String) {
 enum class CoordinateFormat(val label: String) {
     DECIMAL("Decimal (18.92198°)"),
     DMS("Degrees, minutes, seconds (18°55'19.1\"N)"),
+    UTM("UTM (43P 472616 E 1477479 N)"),
+    MGRS("MGRS (43P DQ 72616 77479)"),
 }
 
 enum class AspectOption(val label: String, val portraitRatio: Float) {

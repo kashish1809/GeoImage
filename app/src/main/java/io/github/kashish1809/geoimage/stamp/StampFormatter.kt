@@ -1,5 +1,6 @@
 package io.github.kashish1809.geoimage.stamp
 
+import io.github.kashish1809.geoimage.location.GridCoordinates
 import android.location.Location
 import io.github.kashish1809.geoimage.data.AppSettings
 import io.github.kashish1809.geoimage.data.CoordinateFormat
@@ -125,6 +126,9 @@ object StampFormatter {
     fun formatCoordinates(lat: Double, lng: Double, format: CoordinateFormat): String = when (format) {
         CoordinateFormat.DECIMAL -> String.format(Locale.US, "Lat %.5f° Long %.5f°", lat, lng)
         CoordinateFormat.DMS -> "${dms(lat, 'N', 'S')}  ${dms(lng, 'E', 'W')}"
+        // Near the poles there is no grid, so the plain numbers are shown instead.
+        CoordinateFormat.UTM -> GridCoordinates.utmText(lat, lng) ?: formatCoordinates(lat, lng, CoordinateFormat.DECIMAL)
+        CoordinateFormat.MGRS -> GridCoordinates.mgrs(lat, lng)?.let { "MGRS $it" } ?: formatCoordinates(lat, lng, CoordinateFormat.DECIMAL)
     }
 
     private fun dms(value: Double, positive: Char, negative: Char): String {
