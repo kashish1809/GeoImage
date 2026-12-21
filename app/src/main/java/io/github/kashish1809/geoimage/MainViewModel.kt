@@ -103,6 +103,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _address = MutableStateFlow<ResolvedAddress?>(null)
 
+    private val _locationLocked = MutableStateFlow(false)
+    /** True while the stamp keeps one position instead of following the GPS. */
+    val locationLocked: StateFlow<Boolean> = _locationLocked.asStateFlow()
+
     private val _locationIssue = MutableStateFlow<LocationIssue?>(null)
     /** Why the stamp has no location, or a rough one. */
     val locationIssue: StateFlow<LocationIssue?> = _locationIssue.asStateFlow()
@@ -242,12 +246,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .catch { /* permission revoked or provider unavailable */ }
                 .collect { loc ->
                     lastFixNanos = loc.elapsedRealtimeNanos
+                    // A locked position stays put, so GPS drift indoors doesn't move the stamp.
+                    if (_locationLocked.value) return@collect
                     // Skip GPS jitter under a metre, so the stamp isn't redrawn for nothing.
                     val shown = _location.value
                     if (shown == null || shown.distanceTo(loc) >= MIN_MOVE_M) _location.value = loc
                     updateAddress(loc)
                 }
         }
+    }
+
+    /**
+     * Keeps the current position for every capture until unlocked, for indoor or close-up work
+     * where GPS wanders. Returns false when there is no position yet to lock.
+     */
+    fun lockLocation(): Boolean {
+        if (_location.value == null) return false
+        _locationLocked.value = true
+        return true
+    }
+
+    fun unlockLocation() {
+        _locationLocked.value = false
     }
 
     /** Runs the compass only while it is needed, since the sensor costs battery. */
@@ -274,6 +294,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // The clock's own timer stands still while the phone sleeps.
         _now.value = System.currentTimeMillis()
         _locationIssue.value = findLocationIssue()
+        if (_locationLocked.value) return
         val fix = lastFixNanos ?: return
         if (!LocationFreshness.isLost(fix, SystemClock.elapsedRealtimeNanos())) return
         lastFixNanos = null
