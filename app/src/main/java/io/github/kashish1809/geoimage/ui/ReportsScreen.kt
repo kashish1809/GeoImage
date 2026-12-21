@@ -6,11 +6,13 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,7 +22,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -41,18 +46,25 @@ import coil.compose.AsyncImage
 import io.github.kashish1809.geoimage.MainViewModel
 import io.github.kashish1809.geoimage.data.CaptureRecord
 import io.github.kashish1809.geoimage.data.MediaType
+import io.github.kashish1809.geoimage.media.ReportExporter
 import kotlinx.coroutines.launch
+import java.io.File
+import kotlin.coroutines.cancellation.CancellationException
 import java.util.Locale
 import io.github.kashish1809.geoimage.ui.theme.Muted
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.kashish1809.geoimage.ui.theme.LocalHighlight
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Route
@@ -62,7 +74,7 @@ import androidx.compose.material3.TextButton
 import io.github.kashish1809.geoimage.route.Route
 import io.github.kashish1809.geoimage.route.RouteNames
 
-/** Log of every capture with place and time, exportable as CSV or KML. */
+/** Log of every capture with place and time, exportable as CSV, KML, KMZ with photos, or a zip of the files. */
 @Composable
 fun ReportsScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord) -> Unit) {
     val context = LocalContext.current
@@ -81,6 +93,31 @@ fun ReportsScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
     var deleting by remember { mutableStateOf<Route?>(null) }
     val canMap = placed > 0 || drawnRoutes > 0
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    var exportMenu by remember { mutableStateOf(false) }
+    var exporting by remember { mutableStateOf(false) }
+    var exportProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+
+    /** Closes the menu, runs one export with progress shown, then shares the file it made. */
+    fun runExport(mime: String, export: suspend () -> File) {
+        exportMenu = false
+        exporting = true
+        exportProgress = null
+        scope.launch {
+            try {
+                runCatching { export() }
+                    .onSuccess { shareFile(context, it, mime) }
+                    .onFailure {
+                        // Leaving the screen cancels the export; that isn't a failure to report.
+                        if (it !is CancellationException) {
+                            Toast.makeText(context, "Export failed: ${it.message}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+            } finally {
+                exporting = false
+                exportProgress = null
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -118,34 +155,80 @@ fun ReportsScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
                 Stat("Videos", videos)
                 Stat("Places", places)
             }
-            Row(
-                modifier = Modifier
+            Column(
+                Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                OutlinedButton(
-                    enabled = records.isNotEmpty(),
-                    onClick = {
-                        scope.launch {
-                            runCatching { vm.exportCsv() }
-                                .onSuccess { shareFile(context, it, "text/csv") }
-                                .onFailure { Toast.makeText(context, "Export failed: ${it.message}", Toast.LENGTH_LONG).show() }
+                Box(Modifier.fillMaxWidth()) {
+                    FilledTonalButton(
+                        enabled = records.isNotEmpty() && !exporting,
+                        onClick = { exportMenu = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Export")
+                    }
+                    DropdownMenu(expanded = exportMenu, onDismissRequest = { exportMenu = false }) {
+                        ExportItem(
+                            icon = Icons.Outlined.TableChart,
+                            title = "Spreadsheet (CSV)",
+                            detail = "Place, time and notes for every capture",
+                            enabled = records.isNotEmpty(),
+                        ) { runExport("text/csv") { vm.exportCsv() } }
+                        ExportItem(
+                            icon = Icons.Outlined.Map,
+                            title = "Map file (KML)",
+                            detail = "Pins for maps and Google Earth",
+                            enabled = placed > 0,
+                        ) { runExport("application/vnd.google-earth.kml+xml") { vm.exportKml() } }
+                        ExportItem(
+                            icon = Icons.Outlined.Public,
+                            title = "Google Earth with photos (KMZ)",
+                            detail = "Pins that show each photo",
+                            enabled = placed > 0,
+                        ) {
+                            val list = records
+                            runExport("application/vnd.google-earth.kmz") {
+                                ReportExporter.exportKmz(context, list) { done, total -> exportProgress = done to total }
+                            }
                         }
-                    },
-                    modifier = Modifier.weight(1f),
-                ) { Text("Export CSV") }
-                OutlinedButton(
-                    enabled = records.any { it.latitude != null },
-                    onClick = {
-                        scope.launch {
-                            runCatching { vm.exportKml() }
-                                .onSuccess { shareFile(context, it, "application/vnd.google-earth.kml+xml") }
-                                .onFailure { Toast.makeText(context, "Export failed: ${it.message}", Toast.LENGTH_LONG).show() }
+                        ExportItem(
+                            icon = Icons.Outlined.PhotoLibrary,
+                            title = "All photos and videos (zip)",
+                            detail = "Every file, with the spreadsheet",
+                            enabled = records.isNotEmpty(),
+                        ) {
+                            val list = records
+                            runExport("application/zip") {
+                                ReportExporter.exportZip(context, list) { done, total -> exportProgress = done to total }
+                            }
                         }
-                    },
-                    modifier = Modifier.weight(1f),
-                ) { Text("Export KML") }
+                    }
+                }
+                if (exporting) {
+                    val (done, total) = exportProgress ?: (0 to 0)
+                    Spacer(Modifier.height(8.dp))
+                    if (total > 0) {
+                        LinearProgressIndicator(
+                            progress = { done.toFloat() / total },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    Text(
+                        when {
+                            total == 0 -> "Preparing…"
+                            done >= total -> "Finishing…"
+                            else -> "Preparing ${done + 1} of $total…"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Muted,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
             }
             if (showMap && canMap) {
                 Text(
@@ -219,6 +302,22 @@ fun ReportsScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
         )
     }
+}
+
+/** One choice in the Export menu: an icon, a name and a short line on what it holds. */
+@Composable
+private fun ExportItem(icon: ImageVector, title: String, detail: String, enabled: Boolean, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = {
+            Column {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = Muted)
+            }
+        },
+        leadingIcon = { Icon(icon, contentDescription = null) },
+        enabled = enabled,
+        onClick = onClick,
+    )
 }
 
 @Composable
