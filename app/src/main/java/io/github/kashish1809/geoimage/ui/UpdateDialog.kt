@@ -47,10 +47,25 @@ fun UpdateDialog(vm: MainViewModel) {
     val context = LocalContext.current
     var needsPermission by remember { mutableStateOf(false) }
 
+    fun askPermission() {
+        needsPermission = true
+        vm.offerUpdateAgain()
+        startSafely(context, vm.updateInstaller.allowInstallsIntent())
+    }
+
+    // Asked before downloading: Android closes GeoImage when this is allowed, which would waste the download.
+    fun updateNow() {
+        if (vm.updateInstaller.canInstall()) {
+            needsPermission = false
+            vm.downloadUpdate()
+        } else {
+            askPermission()
+        }
+    }
+
     fun install(file: java.io.File) {
         if (!vm.updateInstaller.canInstall()) {
-            needsPermission = true
-            startSafely(context, vm.updateInstaller.allowInstallsIntent())
+            askPermission()
             return
         }
         needsPermission = false
@@ -89,7 +104,13 @@ fun UpdateDialog(vm: MainViewModel) {
                         Spacer(Modifier.height(12.dp))
                         Text(s.message, color = MaterialTheme.colorScheme.error)
                     }
-                    InstallState.Idle -> if (shown.notes.isNotBlank()) {
+                    InstallState.Idle -> if (needsPermission) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            "Turn on \"Allow from this source\" for GeoImage, then tap Update now. Android may close " +
+                                "GeoImage when you do. Open it again and this comes back after a few seconds."
+                        )
+                    } else if (shown.notes.isNotBlank()) {
                         Spacer(Modifier.height(8.dp))
                         Text(shown.notes)
                     }
@@ -115,7 +136,7 @@ fun UpdateDialog(vm: MainViewModel) {
                     }
                     InstallState.Idle -> {
                         if (shown.apkUrl != null) {
-                            TextButton(onClick = { vm.downloadUpdate() }) { Text("Update now") }
+                            TextButton(onClick = { updateNow() }) { Text("Update now") }
                         } else {
                             TextButton(onClick = {
                                 openLink(context, shown.pageUrl)

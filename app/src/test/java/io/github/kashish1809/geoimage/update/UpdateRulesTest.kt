@@ -36,4 +36,14 @@ class UpdateRulesTest {
         assertEquals(false, UpdateRules.fileName("v1.1/../../x").contains('/'))
         assertEquals("GeoImage-update.apk", UpdateRules.fileName("//"))
     }
+
+    @Test
+    fun anUnreadableSignatureNeverAsksForAnUninstall() {
+        val text = UpdateRules.problem(
+            packageName = "app", versionCode = 2, sameSigner = false, signerKnown = false,
+            installedPackage = "app", installedCode = 1,
+        )
+        org.junit.Assert.assertNotNull(text)
+        org.junit.Assert.assertFalse(text!!.contains("Uninstall"))
+    }
 }

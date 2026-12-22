@@ -38,12 +38,14 @@ object UpdateRules {
         packageName: String?,
         versionCode: Long,
         sameSigner: Boolean,
+        signerKnown: Boolean = true,
         installedPackage: String,
         installedCode: Long,
     ): String? = when {
         packageName == null -> "The download isn't a working app file."
         packageName != installedPackage -> "The download is a different app, so it wasn't installed."
         versionCode <= installedCode -> "The download isn't newer than the GeoImage you have."
+        !signerKnown -> "Couldn't check who signed the download, so it wasn't installed. Get it from the release page instead."
         !sameSigner -> "This release was signed with a different key from your GeoImage, so Android " +
             "won't install it over this one. Uninstall GeoImage first, then install the release."
         else -> null
@@ -72,7 +74,8 @@ class UpdateInstaller(context: Context) {
         dir.mkdirs()
         clearOld()
         val target = File(dir, UpdateRules.fileName(update.version))
-        val part = File(dir, target.name + ".part")
+        // Its own name, so a cancelled download that is still winding down can't remove this one.
+        val part = File(dir, "${target.name}.${System.nanoTime()}.part")
         val connection = try {
             (URL(url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 15_000
@@ -101,6 +104,8 @@ class UpdateInstaller(context: Context) {
                     while (true) {
                         ensureActive()
                         val n = input.read(buffer)
+                        // Cancel was tapped while waiting for data.
+                        ensureActive()
                         if (n < 0) break
                         output.write(buffer, 0, n)
                         read += n
@@ -139,13 +144,17 @@ class UpdateInstaller(context: Context) {
     /** Checks the downloaded file against the installed app before Android is asked to install it. */
     private fun check(file: File): String? {
         val pm = app.packageManager
-        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES else @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES
+        // Android 9 and 10 only read a file's signature when the older flag is set as well.
+        @Suppress("DEPRECATION")
+        val flags = PackageManager.GET_SIGNATURES or
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES else 0
         val archive = pm.getPackageArchiveInfo(file.path, flags)
         val installed = pm.getPackageInfo(app.packageName, flags)
         return UpdateRules.problem(
             packageName = archive?.packageName,
             versionCode = archive?.let(::codeOf) ?: 0L,
             sameSigner = archive != null && signers(archive) == signers(installed) && signers(installed).isNotEmpty(),
+            signerKnown = archive == null || signers(archive).isNotEmpty(),
             installedPackage = app.packageName,
             installedCode = codeOf(installed),
         )
@@ -156,8 +165,12 @@ class UpdateInstaller(context: Context) {
 
     private fun signers(info: PackageInfo): Set<String> {
         val raw = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val signing = info.signingInfo ?: return emptySet()
-            if (signing.hasMultipleSigners()) signing.apkContentsSigners else signing.signingCertificateHistory
+            val signing = info.signingInfo
+            when {
+                signing == null -> @Suppress("DEPRECATION") info.signatures
+                signing.hasMultipleSigners() -> signing.apkContentsSigners
+                else -> signing.signingCertificateHistory
+            }
         } else {
             @Suppress("DEPRECATION") info.signatures
         }
