@@ -2,6 +2,11 @@
 
 package io.github.kashish1809.geoimage.ui
 
+import androidx.compose.material.icons.automirrored.outlined.ViewList
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SegmentedButton
 import android.widget.Toast
 import io.github.kashish1809.geoimage.ui.theme.LocalHighlight
 import androidx.compose.runtime.LaunchedEffect
@@ -156,7 +161,17 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenHelp: () -> Unit
     val open: (SettingsPage) -> Unit = { page = it }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text(page.title) }, navigationIcon = { BackButton(goBack) }) }
+        topBar = {
+            TopAppBar(
+                title = { Text(page.title) },
+                navigationIcon = { BackButton(goBack) },
+                actions = {
+                    if (page == SettingsPage.MAIN) {
+                        LayoutSwitch(classic = s.settingsClassic) { v -> vm.updateSettings { it.copy(settingsClassic = v) } }
+                    }
+                },
+            )
+        }
     ) { padding ->
         // A fresh scroll position for each page, so a new page always opens at its top.
         key(page) {
@@ -169,7 +184,8 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenHelp: () -> Unit
                     .padding(bottom = 24.dp)
             ) {
                 when (page) {
-                    SettingsPage.MAIN -> MainPage(s, vm, open)
+                    SettingsPage.MAIN ->
+                        if (s.settingsClassic) ClassicPage(s, vm, open, onOpenHelp) else MainPage(s, vm, open)
                     SettingsPage.STAMP -> StampPage(s, vm, open)
                     SettingsPage.MAP -> MapPage(s, vm, open)
                     SettingsPage.CAMERA -> CameraPage(s, vm)
@@ -191,6 +207,59 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenHelp: () -> Unit
             }
         }
     }
+}
+
+/**
+ * Two small buttons at the top right of Settings: sections (the tidy first page with one row per section)
+ * or everything on one page, the way Settings looked before.
+ */
+@Composable
+private fun LayoutSwitch(classic: Boolean, onChange: (Boolean) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.padding(end = 8.dp)) {
+        SegmentedButton(
+            selected = !classic,
+            onClick = { onChange(false) },
+            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+            icon = {},
+        ) { Icon(Icons.Outlined.GridView, contentDescription = "Show settings in sections", modifier = Modifier.size(18.dp)) }
+        SegmentedButton(
+            selected = classic,
+            onClick = { onChange(true) },
+            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+            icon = {},
+        ) { Icon(Icons.AutoMirrored.Outlined.ViewList, contentDescription = "Show all settings on one page", modifier = Modifier.size(18.dp)) }
+    }
+}
+
+/** Every section one after another on a single page, each under its own heading. */
+@Composable
+private fun ClassicPage(s: AppSettings, vm: MainViewModel, open: (SettingsPage) -> Unit, onOpenHelp: () -> Unit) {
+    SectionHeading("Stamp")
+    StampPage(s, vm, open)
+    SectionHeading("Map")
+    MapPage(s, vm, open)
+    SectionHeading("Camera")
+    CameraPage(s, vm)
+    SectionHeading("Saving")
+    SavingPage(s, vm)
+    SectionHeading("Backup")
+    BackupPage(s, vm, onOpenHelp)
+    SectionHeading("Look")
+    Spacer(Modifier.height(8.dp))
+    ThemeSettings(s, vm)
+    SectionHeading("Updates")
+    UpdatesPage(s, vm)
+    SectionHeading("Help and about")
+    AboutPage(s, onOpenHelp)
+}
+
+@Composable
+private fun SectionHeading(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleLarge,
+        modifier = Modifier.padding(top = 24.dp, bottom = 4.dp),
+    )
 }
 
 /** The first page: one row per section, each with a short line saying how it's set now. */
