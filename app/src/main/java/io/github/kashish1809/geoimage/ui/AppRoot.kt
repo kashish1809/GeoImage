@@ -1,5 +1,8 @@
 package io.github.kashish1809.geoimage.ui
 
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.Saver
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -62,6 +65,30 @@ private val requestedPermissions = buildList {
     }
 }
 
+/** A short name for each screen, to remember where the user was and what each screen looked like. */
+private fun keyOf(screen: Screen): String = when (screen) {
+    Screen.Camera -> "camera"
+    Screen.Gallery -> "gallery"
+    Screen.Reports -> "reports"
+    Screen.Settings -> "settings"
+    Screen.Help -> "help"
+    is Screen.Viewer -> "viewer/${screen.id}/${keyOf(screen.openedFrom)}"
+}
+
+private fun screenFor(key: String): Screen = when (key.substringBefore('/')) {
+    "gallery" -> Screen.Gallery
+    "reports" -> Screen.Reports
+    "settings" -> Screen.Settings
+    "help" -> Screen.Help
+    "viewer" -> {
+        val (_, id, from) = key.split('/', limit = 3)
+        Screen.Viewer(id.toLong(), screenFor(from))
+    }
+    else -> Screen.Camera
+}
+
+private val ScreenSaver = Saver<Screen, String>(save = { keyOf(it) }, restore = { screenFor(it) })
+
 private fun parentOf(screen: Screen): Screen = when (screen) {
     is Screen.Viewer -> screen.openedFrom
     Screen.Help -> Screen.Settings
@@ -91,8 +118,11 @@ fun GeoImageRoot(vm: MainViewModel = viewModel()) {
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> if (context.hasLocationPermission()) vm.startLocationUpdates()
-                Lifecycle.Event.ON_STOP -> vm.stopLocationUpdates()
+                Lifecycle.Event.ON_START -> {
+                    vm.enterForeground()
+                    if (context.hasLocationPermission()) vm.startLocationUpdates()
+                }
+                Lifecycle.Event.ON_STOP -> vm.leaveForeground()
                 // Camera access may have just been allowed in the phone's settings.
                 Lifecycle.Event.ON_RESUME -> cameraGranted = context.hasPermission(Manifest.permission.CAMERA)
                 else -> Unit
@@ -129,12 +159,18 @@ fun GeoImageRoot(vm: MainViewModel = viewModel()) {
         return
     }
 
-    var screen by remember { mutableStateOf<Screen>(Screen.Camera) }
-    BackHandler(enabled = screen != Screen.Camera) {
+    var screen by rememberSaveable(stateSaver = ScreenSaver) { mutableStateOf<Screen>(Screen.Camera) }
+    // Keeps each screen's scroll position, page and mode while another one is open on top of it.
+    val states = rememberSaveableStateHolder()
+    fun goBack() {
+        // A screen that is closed starts fresh the next time.
+        states.removeState(keyOf(screen))
         screen = parentOf(screen)
     }
+    BackHandler(enabled = screen != Screen.Camera) { goBack() }
 
-    when (val current = screen) {
+    val current = screen
+    states.SaveableStateProvider(keyOf(current)) { when (current) {
         Screen.Camera -> CameraScreen(
             vm = vm,
             onOpenGallery = { screen = Screen.Gallery },
@@ -144,30 +180,32 @@ fun GeoImageRoot(vm: MainViewModel = viewModel()) {
         )
         Screen.Gallery -> GalleryScreen(
             vm = vm,
-            onBack = { screen = Screen.Camera },
+            onBack = { goBack() },
             onOpen = { screen = Screen.Viewer(it.id, current) },
         )
         is Screen.Viewer -> ViewerScreen(
             vm = vm,
             recordId = current.id,
-            onBack = { screen = parentOf(current) },
+            onBack = { goBack() },
             onTakeAfter = { before ->
                 vm.startAfter(before)
+                states.removeState(keyOf(current))
+                states.removeState(keyOf(current.openedFrom))
                 screen = Screen.Camera
             },
         )
         Screen.Reports -> ReportsScreen(
             vm = vm,
-            onBack = { screen = Screen.Camera },
+            onBack = { goBack() },
             onOpen = { screen = Screen.Viewer(it.id, current) },
         )
         Screen.Settings -> SettingsScreen(
             vm = vm,
-            onBack = { screen = Screen.Camera },
+            onBack = { goBack() },
             onOpenHelp = { screen = Screen.Help },
         )
-        Screen.Help -> HelpScreen(onBack = { screen = Screen.Settings })
-    }
+        Screen.Help -> HelpScreen(onBack = { goBack() })
+    } }
     UpdateDialog(vm)
 }
 

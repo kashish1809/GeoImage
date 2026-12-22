@@ -95,7 +95,7 @@ fun HelpScreen(onBack: () -> Unit) {
 
             Heading("Map types")
             Para(
-                "Settings, then Map type, shows a preview of each type. Road and Terrain always work. " +
+                "Settings, then Map, then Map type, shows a preview of each type. Road and Terrain always work. " +
                     "Satellite and Hybrid (satellite with roads and names) need Google Maps and your key."
             )
 
@@ -171,7 +171,7 @@ fun HelpScreen(onBack: () -> Unit) {
 
             Heading("Backing up to Google Drive")
             Para(
-                "Settings, then Back up now, sends all your captures to Google Drive or any cloud app on " +
+                "Settings, then Backup, then Back up now, sends all your captures to Google Drive or any cloud app on " +
                     "your phone. Pick Drive in the list, then a folder."
             )
             Para(

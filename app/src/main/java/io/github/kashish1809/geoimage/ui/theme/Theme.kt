@@ -1,5 +1,6 @@
 package io.github.kashish1809.geoimage.ui.theme
 
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -40,6 +41,24 @@ fun themeColors(palette: AppPalette, customHue: Float, background: AppBackground
 /** A bright, readable colour for a hue from 0 to 360. */
 fun customAccent(hue: Float): Color = Color.hsv(hue.coerceIn(0f, 360f) % 360f, 0.72f, 0.95f)
 
+/** How well two colours stand apart, from 1 to 21. Small text needs at least 4.5. */
+internal fun contrast(a: Color, b: Color): Float {
+    val x = a.luminance()
+    val y = b.luminance()
+    return (maxOf(x, y) + 0.05f) / (minOf(x, y) + 0.05f)
+}
+
+/** [color], made lighter until text in it is easy to read on the dark [background]. */
+internal fun readableOn(background: Color, color: Color): Color {
+    var white = 0f
+    var c = color
+    while (contrast(c, background) < 4.5f && white < 1f) {
+        white += 0.05f
+        c = lerp(color, Color.White, white.coerceAtMost(1f))
+    }
+    return c
+}
+
 private fun FontFamily.typography(): Typography {
     val base = Typography()
     fun TextStyle.withFont() = copy(fontFamily = this@typography)
@@ -75,20 +94,22 @@ fun AppFont.family(): FontFamily = when (this) {
  * the ones left out with purple-tinted greys.
  */
 private fun scheme(c: ThemeColors) = run {
-    val onAccent = if (c.accent.luminance() > 0.5f) Color.Black else Color.White
     // Panels are the background lifted a little towards white, so they show on any background.
     val panel = Color.White.copy(alpha = 0.08f).compositeOver(c.background)
     val line = Color.White.copy(alpha = 0.20f).compositeOver(c.background)
+    // The accent is also used for words, such as buttons in dialogs.
+    val accent = readableOn(panel, c.accent)
+    val onAccent = if (contrast(Color.Black, accent) >= contrast(Color.White, accent)) Color.Black else Color.White
     darkColorScheme(
-        primary = c.accent,
+        primary = accent,
         onPrimary = onAccent,
-        primaryContainer = c.accent,
+        primaryContainer = accent,
         onPrimaryContainer = onAccent,
-        secondary = c.accent,
+        secondary = accent,
         onSecondary = onAccent,
         secondaryContainer = line,
         onSecondaryContainer = Color.White,
-        tertiary = c.accent,
+        tertiary = accent,
         onTertiary = onAccent,
         background = c.background,
         onBackground = Color.White,
@@ -96,7 +117,7 @@ private fun scheme(c: ThemeColors) = run {
         onSurface = Color.White,
         surfaceVariant = panel,
         onSurfaceVariant = Muted,
-        surfaceTint = c.accent,
+        surfaceTint = accent,
         error = Color(0xFFFF8A80),
         onError = Color.Black,
         outline = Muted,

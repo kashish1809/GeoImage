@@ -1,9 +1,13 @@
 package io.github.kashish1809.geoimage
 
+import kotlin.math.abs
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.conflate
+import io.github.kashish1809.geoimage.map.MapPicture
+import io.github.kashish1809.geoimage.media.PlaceText
 import android.app.RecoverableSecurityException
 import io.github.kashish1809.geoimage.data.mediaIdOf
 import io.github.kashish1809.geoimage.media.FolderImport
-import java.util.concurrent.atomic.AtomicBoolean
 import android.provider.MediaStore
 import android.os.Build
 import android.content.IntentSender
@@ -94,12 +98,10 @@ import java.io.IOException
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
-    private val settingsRepo = SettingsRepository(app)
+    private val settingsRepo = SettingsRepository.get(app)
     val settings: StateFlow<AppSettings> = settingsRepo.state
 
-    private val recordStore = RecordStore(app)
-    /** True while the GeoImage folders are being scanned, so two scans don't add the same file twice. */
-    private val importing = AtomicBoolean(false)
+    private val recordStore = RecordStore.get(app)
     val records: StateFlow<List<CaptureRecord>> = recordStore.state
 
     private val tracker = LocationTracker(app)
@@ -159,12 +161,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private var locationJob: Job? = null
     private var headingJob: Job? = null
-    private var inForeground = false
+    /** True while the app is on screen. */
+    private val foreground = MutableStateFlow(false)
+    private var updateCheckJob: Job? = null
     private var geocodeJob: Job? = null
 
     /** Where the current address was looked up. */
     private var addressFrom: Location? = null
     private var lastLookupAt: Long? = null
+    /** The map source changed, so the address is looked up again although the phone hasn't moved. */
+    private var lookUpAgain = false
 
     /** When the newest fix was measured, on the boot clock. */
     private var lastFixNanos: Long? = null
@@ -172,6 +178,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Counts up to load the map again after it failed. */
     private val mapAttempt = MutableStateFlow(0)
     private var mapRetryJob: Job? = null
+    private var mapFailures = 0
+
+    /**
+     * The last few Google maps. Standing still, GPS wanders between neighbouring spots, and asking
+     * Google again each time would use up the free allowance.
+     */
+    private val googleMaps = object : LinkedHashMap<MapKey, Bitmap>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<MapKey, Bitmap>?) = size > 8
+    }
 
     /** What the current map shows. */
     private var mapShown: MapKey? = null
@@ -193,20 +208,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             settings.map { it.showHeading }.distinctUntilChanged().collect { syncHeading() }
         }
-        viewModelScope.launch {
-            // A few seconds in, so the camera opens first. At most once a day.
-            delay(UPDATE_CHECK_DELAY_MS)
-            // An update that was downloaded earlier has been installed, or isn't wanted now.
-            withContext(Dispatchers.IO) { updateInstaller.clearOld() }
-            val now = System.currentTimeMillis()
-            if (settings.value.autoCheckUpdates && updateChecker.dueForAutomaticCheck(now)) {
-                val result = updateChecker.check()
-                if (result != UpdateCheck.Offline) updateChecker.lastCheck = now
-                if (result is UpdateCheck.Found && result.update.version != updateChecker.skippedVersion) {
-                    _update.value = result.update
-                }
-            }
-        }
+        // An update that was downloaded earlier has been installed, or isn't wanted now.
+        viewModelScope.launch(Dispatchers.IO) { updateInstaller.clearOld() }
         viewModelScope.launch {
             // Checked each minute and on every move; refreshWeather only asks when it's due.
             combine(settings, _location, _now) { s, loc, now -> Triple(s.showWeather, coordsFor(s, loc), now) }
@@ -216,40 +219,44 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // Switching between OpenStreetMap and Google looks the address up again straight away.
             settings.map { it.googleKeyInUse }.distinctUntilChanged().drop(1).collect {
                 geocodeJob?.cancel()
-                addressFrom = null
                 lastLookupAt = null
+                lookUpAgain = true
                 _location.value?.let { loc -> updateAddress(loc) }
+            }
+        }
+        viewModelScope.launch {
+            // On its own, so the last place's map goes at once, even while a new one is downloading.
+            combine(settings, _location) { s, loc -> mapKey(s, loc) }.distinctUntilChanged().collect { key ->
+                if (key == null || mapShown?.isFarFrom(key) == true) showMap(null, null)
             }
         }
         viewModelScope.launch {
             combine(settings, _location, mapAttempt) { s, loc, attempt -> mapKey(s, loc) to attempt }
                 .distinctUntilChanged()
-                .collect { (key, _) ->
-                    // A slow download must not leave the last place's map next to the new coordinates.
-                    if (key == null || mapShown?.isFarFrom(key) == true) _mapBitmap.value = null
-                    // Null when the tiles can't be loaded. The stamp then shows a placeholder.
-                    _mapBitmap.value = key?.let {
-                        mapProvider.thumbnail(it.latitude, it.longitude, it.zoom, type = it.type, googleKey = it.googleKey)
-                    }
-                    mapShown = key.takeIf { _mapBitmap.value != null }
-                    if (key != null && _mapBitmap.value == null) retryMapLater()
-                }
+                // Places passed while a map was downloading are skipped; only the newest one counts.
+                .conflate()
+                .collect { (key, _) -> loadMap(key) }
         }
     }
 
     // ------------------------------------------------------------------ location
 
+    /** Call whenever the app comes on screen, with or without location permission. */
+    fun enterForeground() {
+        foreground.value = true
+        syncHeading()
+        checkForUpdatesIfDue()
+    }
+
     /** Pauses GPS while the app is in the background, to save battery. */
-    fun stopLocationUpdates() {
-        inForeground = false
+    fun leaveForeground() {
+        foreground.value = false
         locationJob?.cancel()
         locationJob = null
         syncHeading()
     }
 
     fun startLocationUpdates() {
-        inForeground = true
-        syncHeading()
         if (locationJob?.isActive == true) return
         locationJob = viewModelScope.launch {
             tracker.updates()
@@ -257,14 +264,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .collect { loc ->
                     lastFixNanos = loc.elapsedRealtimeNanos
                     // A locked position stays put, so GPS drift indoors doesn't move the stamp.
-                    if (_locationLocked.value) return@collect
+                    if (_locationLocked.value) {
+                        // Its address may still be missing, for example when it was locked without internet.
+                        _location.value?.let(::updateAddress)
+                        return@collect
+                    }
                     // Skip GPS jitter under a metre, so the stamp isn't redrawn for nothing.
                     val shown = _location.value
-                    if (shown == null || shown.distanceTo(loc) >= MIN_MOVE_M) _location.value = loc
+                    if (shown == null || shown.distanceTo(loc) >= MIN_MOVE_M || saysMore(shown, loc)) _location.value = loc
                     updateAddress(loc)
                 }
         }
     }
+
+    /** True when a fix at the same spot has a first altitude, or a clearly different accuracy. */
+    private fun saysMore(shown: Location, next: Location): Boolean =
+        (next.hasAltitude() && !shown.hasAltitude()) ||
+            (next.hasAccuracy() && (!shown.hasAccuracy() || abs(next.accuracy - shown.accuracy) >= MIN_ACCURACY_CHANGE_M))
 
     /**
      * Keeps the current position for every capture until unlocked, for indoor or close-up work
@@ -282,7 +298,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Runs the compass only while it is needed, since the sensor costs battery. */
     private fun syncHeading() {
-        val wanted = inForeground && settings.value.showHeading
+        val wanted = foreground.value && settings.value.showHeading
         if (wanted && headingJob?.isActive != true) {
             headingJob = viewModelScope.launch {
                 headingTracker.updates()
@@ -306,7 +322,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _locationIssue.value = findLocationIssue()
         if (_locationLocked.value) return
         val fix = lastFixNanos ?: return
-        if (!LocationFreshness.isLost(fix, SystemClock.elapsedRealtimeNanos())) return
+        val approximate = ContextCompat.checkSelfPermission(getApplication(), Manifest.permission.ACCESS_FINE_LOCATION) !=
+            PackageManager.PERMISSION_GRANTED
+        if (!LocationFreshness.isLost(fix, SystemClock.elapsedRealtimeNanos(), approximate)) return
         lastFixNanos = null
         _location.value = null
         _address.value = null
@@ -316,6 +334,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun findLocationIssue(): LocationIssue? {
         val s = settings.value
         if (s.manualEnabled && s.manualLat != null && s.manualLng != null) return null
+        // A locked position is used whatever the GPS says.
+        if (_locationLocked.value) return null
         val app = getApplication<Application>()
         fun allowed(permission: String) =
             ContextCompat.checkSelfPermission(app, permission) == PackageManager.PERMISSION_GRANTED
@@ -335,7 +355,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             addressFrom = null
             moved = null
         }
-        if (!AddressPolicy.needsLookup(moved)) return
+        if (!lookUpAgain && !AddressPolicy.needsLookup(moved)) return
         if (geocodeJob?.isActive == true) return
         val now = SystemClock.elapsedRealtime()
         if (!AddressPolicy.mayLookUp(now, lastLookupAt)) return
@@ -344,13 +364,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val address = resolver.resolve(loc.latitude, loc.longitude, settings.value.googleKeyInUse) ?: return@launch
             _address.value = address
             addressFrom = loc
+            lookUpAgain = false
         }
+    }
+
+    private fun showMap(key: MapKey?, bitmap: Bitmap?) {
+        _mapBitmap.value = bitmap
+        mapShown = key.takeIf { bitmap != null }
+    }
+
+    private suspend fun loadMap(key: MapKey?) {
+        if (key == null) return showMap(null, null)
+        val kept = googleMaps[key]
+        val picture = if (kept != null) MapPicture(kept, complete = true) else
+            mapProvider.picture(key.latitude, key.longitude, key.zoom, type = key.type, googleKey = key.googleKey)
+        if (picture != null && key.googleKey != null) googleMaps[key] = picture.bitmap
+        // The phone may have moved on while the map was downloading.
+        val wanted = mapKey(settings.value, _location.value)
+        if (wanted == null || key.isFarFrom(wanted)) return showMap(null, null)
+        // Null when the map can't be loaded. The stamp then shows a placeholder.
+        showMap(key, picture?.bitmap)
+        if (picture?.complete == true) mapFailures = 0 else retryMapLater()
     }
 
     private fun retryMapLater() {
         if (mapRetryJob?.isActive == true) return
         mapRetryJob = viewModelScope.launch {
-            delay(MAP_RETRY_MS)
+            // Less often each time, up to five minutes, and never while the app is in the background.
+            delay((MAP_RETRY_MS shl mapFailures.coerceAtMost(5)).coerceAtMost(MAP_RETRY_MAX_MS))
+            mapFailures++
+            foreground.first { it }
             mapAttempt.value += 1
         }
     }
@@ -363,6 +406,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ------------------------------------------------------------------ updates
+
+    /** Looks for an update at most once a day, a few seconds after opening so the camera starts first. */
+    private fun checkForUpdatesIfDue() {
+        if (updateCheckJob?.isActive == true) return
+        updateCheckJob = viewModelScope.launch {
+            delay(UPDATE_CHECK_DELAY_MS)
+            val now = System.currentTimeMillis()
+            if (_update.value != null || !settings.value.autoCheckUpdates || !updateChecker.dueForAutomaticCheck(now)) return@launch
+            val result = updateChecker.check()
+            if (result != UpdateCheck.Offline) updateChecker.lastCheck = now
+            if (result is UpdateCheck.Found && result.update.version != updateChecker.skippedVersion) {
+                _update.value = result.update
+            }
+        }
+    }
+
+    /**
+     * Call before opening the phone's "install unknown apps" page. Android closes GeoImage when that
+     * is switched on, so the update has to be offered again the next time it opens.
+     */
+    fun offerUpdateAgain() {
+        updateChecker.lastCheck = 0L
+    }
 
     /** Checks GitHub now, from Settings. A found update is offered even if it was skipped before. */
     suspend fun checkForUpdatesNow(): UpdateCheck {
@@ -385,7 +451,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (installJob?.isActive == true) return
         _install.value = InstallState.Downloading(null)
         installJob = viewModelScope.launch {
-            val result = updateInstaller.download(update) { progress -> _install.value = InstallState.Downloading(progress) }
+            val me = coroutineContext[Job]
+            val result = updateInstaller.download(update) { progress ->
+                if (me?.isActive != false) _install.value = InstallState.Downloading(progress)
+            }
             _install.value = result
         }
     }
@@ -399,7 +468,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------------ weather
 
     private fun refreshWeather(lat: Double, lng: Double, now: Long) {
-        if (!inForeground || weatherJob?.isActive == true) return
+        if (!foreground.value || weatherJob?.isActive == true) return
         if (!WeatherPolicy.needsRefresh(_weather.value, lat, lng, now)) return
         // Without internet, try again a few minutes later rather than every minute.
         if (now - lastWeatherTry < WEATHER_RETRY_MS) return
@@ -451,8 +520,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Starts a new month's count if the month has changed since the last request. */
     fun refreshGoogleCounts() = googleUsage.refresh()
 
-    /** Null when Google accepts [key] for maps; otherwise Google's reason. */
-    suspend fun checkGoogleKey(key: String): String? = mapProvider.checkGoogleKey(key)
+    /** Null when Google accepts [key] for maps and addresses; otherwise what is wrong, in a sentence. */
+    suspend fun checkGoogleKey(key: String): String? = mapProvider.checkGoogleKey(key) ?: resolver.checkGoogleKey(key)
 
     // ------------------------------------------------------------------ logo
 
@@ -462,10 +531,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Copies a picked picture into app storage (at most 512 px) and turns the logo on. */
     suspend fun setLogo(uri: Uri): Boolean = withContext(Dispatchers.IO) {
         val app = getApplication<Application>()
-        val bitmap = runCatching { ImageLoading.decodeSampled(app, uri, 512) }.getOrNull()
-            ?: return@withContext false
-        val scaled = ImageLoading.fitWithin(bitmap, 512)
-        logoFile.outputStream().use { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val scaled = try {
+            val picked = ImageLoading.decodePicked(app, uri, 512) ?: return@withContext false
+            val sized = ImageLoading.fitWithin(picked.bitmap, 512)
+            // Phone photos are often stored on their side, with a note saying which way is up.
+            val upright = if (picked.upright) sized else ImageLoading.applyExifOrientation(sized, PhotoMetadataReader.read(app, uri).orientation)
+            logoFile.outputStream().use { upright.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            upright
+        } catch (e: IOException) {
+            return@withContext false
+        }
         _logo.value = scaled
         settingsRepo.update { it.copy(useLogo = true) }
         true
@@ -482,6 +557,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private data class StampCacheKey(
         val width: Int,
         val ref: Int,
+        val frameHeight: Int,
         val data: StampData,
         val options: StampOptions,
         val map: Bitmap?,
@@ -492,10 +568,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Stamp bitmap for the video overlay, re-rendered only when its content changes. */
     @Synchronized
-    fun stampBitmapFor(width: Int, scaleReference: Int): Bitmap {
-        val key = StampCacheKey(width, scaleReference, stampData.value, settings.value.toStampOptions(), _mapBitmap.value, activeLogo())
+    fun stampBitmapFor(width: Int, scaleReference: Int, frameHeight: Int): Bitmap {
+        val key = StampCacheKey(width, scaleReference, frameHeight, stampData.value, settings.value.toStampOptions(), _mapBitmap.value, activeLogo())
         stampCache?.let { (cachedKey, bitmap) -> if (cachedKey == key) return bitmap }
-        val bitmap = StampRenderer.render(width, key.data, key.options, key.map, scaleReference, key.logo)
+        val bitmap = StampRenderer.render(width, key.data, key.options, key.map, scaleReference, key.logo, StampRenderer.maxStampHeight(frameHeight))
         stampCache = key to bitmap
         return bitmap
     }
@@ -509,6 +585,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             description = listOf(place, data.address).filter { it.isNotBlank() }.joinToString(", "),
             note = data.note,
             heading = heading.takeIf { s.showHeading },
+            place = PlaceText(place, data.address, data.note),
         )
     }
 
@@ -521,7 +598,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (known != null && !AddressPolicy.isWrong(addressFrom?.distanceTo(loc))) return known
         // Runs on its own so that a slow network can't hold the photo up for longer than the limit.
         val key = settings.value.googleKeyInUse
-        val lookup = viewModelScope.async { resolver.resolve(loc.latitude, loc.longitude, key) }
+        val lookup = saveScope.async { resolver.resolve(loc.latitude, loc.longitude, key) }
         return withTimeoutOrNull(ADDRESS_WAIT_MS) { lookup.await() }
     }
 
@@ -542,7 +619,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val map = _mapBitmap.value
         val weather = weatherLine(s, loc, _weather.value, now)
         _photosSaving.value += 1
-        return viewModelScope.async {
+        return saveScope.async {
             try {
                 val address = if (s.manualEnabled) null else addressFor(loc)
                 // One at a time: a full-size photo needs a lot of memory.
@@ -635,6 +712,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             note = data.note,
             // The compass says where the phone points now, not when this photo was taken.
             heading = null,
+            place = PlaceText(address?.title.orEmpty(), data.address, data.note),
         )
         val stamped = StampRenderer.stampOnto(upright, data, s.toStampOptions(), map, activeLogo())
         val saved = try {
@@ -673,7 +751,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val stampProgress: StateFlow<StampProgress?> = _stampProgress.asStateFlow()
 
     /** Stamps picked photos one by one. Carries on if the gallery is closed. */
-    suspend fun stampPickedPhotos(uris: List<Uri>): StampResult = viewModelScope.async {
+    suspend fun stampPickedPhotos(uris: List<Uri>): StampResult = saveScope.async {
         var last: CaptureRecord? = null
         var stamped = 0
         var noLocation = 0
@@ -733,12 +811,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * Logs a finished video. Runs on its own, so the video is still added to the list if the
      * camera screen closes while it is being saved.
      */
-    fun saveVideo(outputUri: Uri): Deferred<CaptureRecord> = viewModelScope.async { onVideoSaved(outputUri) }
-
-    private suspend fun onVideoSaved(outputUri: Uri): CaptureRecord {
-        val uri = MediaSaver.finalizeVideoUri(getApplication(), outputUri)
+    fun saveVideo(outputUri: Uri): Deferred<CaptureRecord> {
+        // Taken now, because the next recording can start before this one is on the list.
         val video = pendingVideo ?: PendingVideo(System.currentTimeMillis(), settings.value, _location.value)
         pendingVideo = null
+        return saveScope.async { onVideoSaved(outputUri, video) }
+    }
+
+    private suspend fun onVideoSaved(outputUri: Uri, video: PendingVideo): CaptureRecord {
+        val uri = MediaSaver.finalizeVideoUri(getApplication(), outputUri)
         val s = video.settings
         val address = if (s.manualEnabled) null else addressFor(video.location)
         val data = StampFormatter.build(s, video.location, address, video.startedAt, forFile = true)
@@ -770,11 +851,37 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _afterFor.value = null
     }
 
+    /** The after photo, and the picture with both photos or why it couldn't be made. */
+    class AfterResult(val photo: CaptureRecord, val combined: CaptureRecord?, val problem: String?)
+
+    /**
+     * Saves the after photo, then the picture with both. Carries on if the camera screen closes, so
+     * the picture isn't lost by opening Preview straight away.
+     */
+    suspend fun saveAfterPhoto(raw: Bitmap, before: CaptureRecord): AfterResult = saveScope.async {
+        // The next photo is an ordinary one again, even while this one is still being saved.
+        cancelAfter()
+        val photo = try {
+            savePhoto(raw)
+        } catch (e: Throwable) {
+            // Not saved, so stay lined up for another try.
+            if (_afterFor.value == null) _afterFor.value = before
+            throw e
+        }
+        try {
+            AfterResult(photo, saveComparison(before, photo), null)
+        } catch (e: Exception) {
+            AfterResult(photo, null, e.message ?: "it couldn't be saved")
+        } catch (e: OutOfMemoryError) {
+            AfterResult(photo, null, "not enough memory")
+        }
+    }.await()
+
     /**
      * Saves one picture with the before photo and the after photo just taken, labelled with their
      * dates, and logs it. Both photos stay saved on their own as well.
      */
-    suspend fun saveComparison(before: CaptureRecord, after: CaptureRecord): CaptureRecord = withContext(Dispatchers.Default) {
+    private suspend fun saveComparison(before: CaptureRecord, after: CaptureRecord): CaptureRecord = withContext(Dispatchers.Default) {
         val app = getApplication<Application>()
         val s = settings.value
         val beforeImage = withContext(Dispatchers.IO) { ImageLoading.decodePicked(app, Uri.parse(before.uri), COMPARE_SIDE) }
@@ -798,6 +905,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             altitude = null,
             description = listOf(after.title, after.address).filter { it.isNotBlank() }.joinToString(", "),
             note = "Before and after",
+            place = PlaceText(after.title, after.address, "Before and after"),
         )
         val uri = try {
             MediaSaver.savePhoto(
@@ -843,7 +951,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun driveAuthorized() {
         driveQueue.setNeedsSignIn(false)
         updateSettings { it.copy(autoUploadDrive = true) }
-        DriveQueue.schedule(getApplication(), settings.value.driveWifiOnly)
+        DriveQueue.schedule(getApplication(), settings.value.driveWifiOnly, startOver = true)
     }
 
     fun stopDriveUploads() {
@@ -854,14 +962,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setDriveWifiOnly(on: Boolean) {
         updateSettings { it.copy(driveWifiOnly = on) }
-        if (settings.value.autoUploadDrive) DriveQueue.schedule(getApplication(), on)
+        if (settings.value.autoUploadDrive) DriveQueue.schedule(getApplication(), on, startOver = true)
     }
 
     /** Queues every capture in the log, for captures taken before uploads were turned on. */
     fun uploadAllToDrive() {
         viewModelScope.launch(Dispatchers.IO) {
             driveQueue.add(records.value.sortedBy { it.timestamp })
-            DriveQueue.schedule(getApplication(), settings.value.driveWifiOnly)
+            DriveQueue.schedule(getApplication(), settings.value.driveWifiOnly, startOver = true)
         }
     }
 
@@ -920,6 +1028,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun dropDeleted(records: List<CaptureRecord>): Int = withContext(Dispatchers.IO) {
         var dropped = 0
         for (r in records) {
+            // Android 10 only gives permission when the person agrees; the app still has to delete.
+            if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+                runCatching { getApplication<Application>().contentResolver.delete(Uri.parse(r.uri), null, null) }
+            }
             if (isGone(Uri.parse(r.uri))) {
                 recordStore.remove(r.id)
                 dropped++
@@ -936,7 +1048,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun importFolder(): Int? {
         val app = getApplication<Application>()
         if (!FolderImport.hasAccess(app)) return 0
-        if (!importing.compareAndSet(false, true)) return null
+        if (!recordStore.importing.compareAndSet(false, true)) return null
         return try {
             withContext(Dispatchers.IO) {
                 val folders = setOf(settings.value.folderName, AppSettings().folderName)
@@ -947,7 +1059,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 recordStore.addAll(missing.map { FolderImport.toRecord(app, it) })
             }
         } finally {
-            importing.set(false)
+            recordStore.importing.set(false)
         }
     }
 
@@ -975,12 +1087,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     /**
-     * Starts recording a route. Only call while the app is open. Returns false without location
-     * permission, because Android stops a location service that starts without it.
+     * Starts recording a route. Only call while the app is open. Returns false without precise
+     * location: Android stops a location service that starts without permission, and approximate
+     * positions are kilometres off.
      */
     fun startRoute(): Boolean {
         val app = getApplication<Application>()
-        if (!RouteService.hasLocation(app)) return false
+        if (!RouteService.hasPreciseLocation(app)) return false
         RouteService.start(app)
         return true
     }
@@ -1007,6 +1120,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         const val COMPARE_SIDE = 2048
 
         const val MAP_RETRY_MS = 10_000L
+        const val MAP_RETRY_MAX_MS = 5 * 60_000L
         const val WEATHER_RETRY_MS = 3 * 60_000L
         const val UPDATE_CHECK_DELAY_MS = 5_000L
 
@@ -1014,5 +1128,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         const val ADDRESS_WAIT_MS = 4_000L
 
         const val MIN_MOVE_M = 1f
+        const val MIN_ACCURACY_CHANGE_M = 5f
     }
 }

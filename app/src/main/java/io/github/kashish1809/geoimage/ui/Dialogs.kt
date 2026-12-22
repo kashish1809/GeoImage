@@ -92,8 +92,8 @@ fun EditAddressDialog(
     var lat by remember { mutableStateOf(settings.manualLat?.toString().orEmpty()) }
     var lng by remember { mutableStateOf(settings.manualLng?.toString().orEmpty()) }
 
-    val latValue = lat.trim().toDoubleOrNull()
-    val lngValue = lng.trim().toDoubleOrNull()
+    val latValue = parseCoordinate(lat)
+    val lngValue = parseCoordinate(lng)
     val latError = lat.isNotBlank() && (latValue == null || latValue !in -90.0..90.0)
     val lngError = lng.isNotBlank() && (lngValue == null || lngValue !in -180.0..180.0)
     val pairError = lat.isBlank() != lng.isBlank()
@@ -123,12 +123,12 @@ fun EditAddressDialog(
                     }
                 }) { Text("Fill from current location") }
                 OutlinedTextField(
-                    value = title, onValueChange = { title = it }, enabled = enabled,
+                    value = title, onValueChange = { title = it.take(120) }, enabled = enabled,
                     label = { Text("Place (city, state, country)") }, singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
-                    value = address, onValueChange = { address = it }, enabled = enabled,
+                    value = address, onValueChange = { address = it.take(300) }, enabled = enabled,
                     label = { Text("Full address") }, minLines = 2,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -136,14 +136,16 @@ fun EditAddressDialog(
                     OutlinedTextField(
                         value = lat, onValueChange = { lat = it }, enabled = enabled,
                         label = { Text("Latitude") }, singleLine = true, isError = latError || pairError,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        // Some number keyboards have no minus, which southern and western places need.
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, autoCorrectEnabled = false),
                         modifier = Modifier.weight(1f),
                     )
                     Spacer(Modifier.width(8.dp))
                     OutlinedTextField(
                         value = lng, onValueChange = { lng = it }, enabled = enabled,
                         label = { Text("Longitude") }, singleLine = true, isError = lngError || pairError,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        // Some number keyboards have no minus, which southern and western places need.
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, autoCorrectEnabled = false),
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -173,6 +175,10 @@ fun EditAddressDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
+
+/** A typed latitude or longitude. Takes a decimal comma and the long minus sign too. */
+internal fun parseCoordinate(text: String): Double? =
+    text.trim().replace(',', '.').replace('\u2212', '-').toDoubleOrNull()?.takeIf { it.isFinite() }
 
 private val folderPattern = Regex("^[A-Za-z0-9 _.-]{1,40}$")
 
