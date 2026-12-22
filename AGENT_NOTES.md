@@ -233,3 +233,12 @@ How to use it:
 - Settings layout switch: `AppSettings.settingsClassic` (default false). On the MAIN page the top bar
   shows `LayoutSwitch` (segmented: sections / one page); when on, MAIN renders `ClassicPage`, which
   stacks every section page under a `SectionHeading`.
+- Reinstall recovery: `media/FolderImport.kt` queries MediaStore for Pictures/<folder> and
+  Movies/<folder> (current folder name plus "GeoImage") and builds records from EXIF (description
+  split into title and address, user comment as note) or the video's ISO 6709 location.
+  `MainViewModel.importFolder()` runs at start-up and when the gallery opens, only with
+  READ_MEDIA_IMAGES/VIDEO (or READ_EXTERNAL_STORAGE ≤ 32, or the Android 14 partial grant).
+  Known files are matched by MediaStore id (`mediaIdOf` in `data/CaptureRecord.kt`);
+  `RecordStore.forget` remembers ids taken off the list so a scan doesn't bring them back.
+- Deleting files the app doesn't own: `vm.deleteRequest()` (MediaStore.createDeleteRequest, API 30+)
+  then `vm.dropDeleted()` after RESULT_OK, in both the viewer and multi-select.
