@@ -1,5 +1,6 @@
 package io.github.kashish1809.geoimage
 
+import android.app.RecoverableSecurityException
 import io.github.kashish1809.geoimage.data.mediaIdOf
 import io.github.kashish1809.geoimage.media.FolderImport
 import java.util.concurrent.atomic.AtomicBoolean
@@ -895,7 +896,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * GeoImage was reinstalled. This is that request, for Android 11 and later; null where it can't be made.
      */
     fun deleteRequest(records: List<CaptureRecord>): IntentSender? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || records.isEmpty()) return null
+        if (records.isEmpty()) return null
+        if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+            // Android 10 asks for one file at a time: deleting it throws an error that carries the question.
+            if (records.size != 1) return null
+            return try {
+                getApplication<Application>().contentResolver.delete(Uri.parse(records[0].uri), null, null)
+                null
+            } catch (e: RecoverableSecurityException) {
+                e.userAction.actionIntent.intentSender
+            } catch (e: Exception) {
+                null
+            }
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
         val uris = records.mapNotNull { r -> runCatching { Uri.parse(r.uri) }.getOrNull() }
         return runCatching {
             MediaStore.createDeleteRequest(getApplication<Application>().contentResolver, uris).intentSender
@@ -917,11 +931,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Puts photos and videos that are in GeoImage's folders but not on the list back on it, such as
      * those saved before a reinstall. Needs the photos and videos permission; does nothing without it.
-     * Returns how many were added.
+     * Returns how many were added, or null when a scan was already running.
      */
-    suspend fun importFolder(): Int {
+    suspend fun importFolder(): Int? {
         val app = getApplication<Application>()
-        if (!FolderImport.hasAccess(app) || !importing.compareAndSet(false, true)) return 0
+        if (!FolderImport.hasAccess(app)) return 0
+        if (!importing.compareAndSet(false, true)) return null
         return try {
             withContext(Dispatchers.IO) {
                 val folders = setOf(settings.value.folderName, AppSettings().folderName)
