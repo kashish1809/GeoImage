@@ -2,6 +2,11 @@
 
 package io.github.kashish1809.geoimage.ui
 
+import io.github.kashish1809.geoimage.media.FolderImport
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Card
+import androidx.activity.result.IntentSenderRequest
+import android.app.Activity
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -97,6 +102,38 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
         if (selected.any { it !in ids }) selected = selected.filterTo(HashSet()) { it in ids }
     }
 
+    // Photos saved before a reinstall are still in the GeoImage folder, but Android only lets the app
+    // see them with the photos and videos permission. With it, they go back on the list.
+    var folderAccess by remember { mutableStateOf(FolderImport.hasAccess(context)) }
+    val promptDismissed by remember(vm) { vm.settings.map { it.folderPromptDismissed } }.collectAsStateWithLifecycle(true)
+    LaunchedEffect(folderAccess) {
+        if (folderAccess) {
+            val added = vm.importFolder()
+            if (added > 0) {
+                Toast.makeText(context, "Added $added earlier ${if (added == 1) "capture" else "captures"} from your GeoImage folder", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    val askFolderAccess = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        folderAccess = FolderImport.hasAccess(context)
+        if (!folderAccess) {
+            Toast.makeText(context, "GeoImage can't show those photos without access to photos and videos.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    // Android asks before GeoImage deletes a file it didn't save itself, such as one from before a reinstall.
+    var waitingToDelete by remember { mutableStateOf(emptyList<CaptureRecord>()) }
+    val confirmSystemDelete = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        val waiting = waitingToDelete
+        waitingToDelete = emptyList()
+        if (result.resultCode == Activity.RESULT_OK) {
+            scope.launch {
+                val dropped = vm.dropDeleted(waiting)
+                Toast.makeText(context, "Deleted $dropped", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     var stampMessage by remember { mutableStateOf<String?>(null) }
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
@@ -179,17 +216,28 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
             }
             return@Scaffold
         }
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+        if (!folderAccess && !promptDismissed && !selecting) {
+            EarlierPhotosPrompt(
+                onAllow = { askFolderAccess.launch(FolderImport.permissions()) },
+                onDismiss = { vm.updateSettings { it.copy(folderPromptDismissed = true) } },
+            )
+        }
         if (sorted.isEmpty()) {
             EmptyState(
                 "No photos yet. Take one, or tap the photo button above to stamp photos from your gallery.",
-                Modifier.padding(padding),
+                Modifier.weight(1f),
             )
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
+                    .weight(1f)
+                    .fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
@@ -249,6 +297,7 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
                 }
             }
         }
+        }
     }
 
     stampMessage?.let { message ->
@@ -270,13 +319,22 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
                     confirmDeleteSelected = false
                     val picked = sorted.filter { it.id in selected }
                     scope.launch {
-                        var failed = 0
-                        for (record in picked) if (!vm.delete(record)) failed++
+                        val failed = picked.filterNot { vm.delete(it) }
                         selected = emptySet()
-                        val message = if (failed == 0) {
+                        // Files from before a reinstall need Android's own yes to delete.
+                        val request = vm.deleteRequest(failed)
+                        if (request != null) {
+                            waitingToDelete = failed
+                            confirmSystemDelete.launch(IntentSenderRequest.Builder(request).build())
+                            if (picked.size > failed.size) {
+                                Toast.makeText(context, "Deleted ${picked.size - failed.size}", Toast.LENGTH_SHORT).show()
+                            }
+                            return@launch
+                        }
+                        val message = if (failed.isEmpty()) {
                             "Deleted ${picked.size}"
                         } else {
-                            "Deleted ${picked.size - failed}. $failed could not be deleted"
+                            "Deleted ${picked.size - failed.size}. ${failed.size} could not be deleted"
                         }
                         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                     }
@@ -309,6 +367,15 @@ fun ViewerScreen(vm: MainViewModel, recordId: Long, onBack: () -> Unit, onTakeAf
     }
     val record = if (positioned) sorted.getOrNull(pagerState.currentPage) else null
     var confirmDelete by remember { mutableStateOf(false) }
+    // Android asks before GeoImage deletes a file it didn't save itself, such as one from before a reinstall.
+    var waitingToDelete by remember { mutableStateOf<CaptureRecord?>(null) }
+    val confirmSystemDelete = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        val waiting = waitingToDelete
+        waitingToDelete = null
+        if (result.resultCode == Activity.RESULT_OK && waiting != null) {
+            scope.launch { if (vm.dropDeleted(listOf(waiting)) > 0) onBack() }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -372,8 +439,12 @@ fun ViewerScreen(vm: MainViewModel, recordId: Long, onBack: () -> Unit, onTakeAf
                     TextButton(onClick = {
                         confirmDelete = false
                         scope.launch {
-                            if (vm.delete(record)) {
+                            val request = if (vm.delete(record)) null else vm.deleteRequest(listOf(record))
+                            if (request == null && vm.record(record.id) == null) {
                                 onBack()
+                            } else if (request != null) {
+                                waitingToDelete = record
+                                confirmSystemDelete.launch(IntentSenderRequest.Builder(request).build())
                             } else {
                                 Toast.makeText(context, "Couldn't delete it. It may have been moved or removed already.", Toast.LENGTH_LONG).show()
                             }
@@ -388,6 +459,31 @@ fun ViewerScreen(vm: MainViewModel, recordId: Long, onBack: () -> Unit, onTakeAf
                 }
             },
         )
+    }
+}
+
+/** A small card at the top of the gallery offering to show photos GeoImage saved before a reinstall. */
+@Composable
+private fun EarlierPhotosPrompt(onAllow: () -> Unit, onDismiss: () -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+    ) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 4.dp)) {
+            Text("Show your earlier photos", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Photos GeoImage saved before it was reinstalled are still in your GeoImage folder. " +
+                    "Allow access to photos and videos to show them here.",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp, end = 8.dp),
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onDismiss) { Text("Not now") }
+                TextButton(onClick = onAllow) { Text("Show them") }
+            }
+        }
     }
 }
 
