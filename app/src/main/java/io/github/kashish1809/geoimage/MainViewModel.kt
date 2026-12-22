@@ -244,6 +244,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Call whenever the app comes on screen, with or without location permission. */
     fun enterForeground() {
         foreground.value = true
+        mapFailures = 0
         syncHeading()
         checkForUpdatesIfDue()
     }
@@ -382,16 +383,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // The phone may have moved on while the map was downloading.
         val wanted = mapKey(settings.value, _location.value)
         if (wanted == null || key.isFarFrom(wanted)) return showMap(null, null)
-        // Null when the map can't be loaded. The stamp then shows a placeholder.
-        showMap(key, picture?.bitmap)
+        // A map with a few gaps stays up when filling them in fails. Without any map there is a placeholder.
+        if (picture != null || mapShown != key) showMap(key, picture?.bitmap)
         if (picture?.complete == true) mapFailures = 0 else retryMapLater()
     }
 
     private fun retryMapLater() {
         if (mapRetryJob?.isActive == true) return
         mapRetryJob = viewModelScope.launch {
-            // Less often each time, up to five minutes, and never while the app is in the background.
-            delay((MAP_RETRY_MS shl mapFailures.coerceAtMost(5)).coerceAtMost(MAP_RETRY_MAX_MS))
+            // Less often each time, up to once a minute, and never while the app is in the background.
+            delay((MAP_RETRY_MS shl mapFailures.coerceAtMost(3)).coerceAtMost(MAP_RETRY_MAX_MS))
             mapFailures++
             foreground.first { it }
             mapAttempt.value += 1
@@ -1120,7 +1121,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         const val COMPARE_SIDE = 2048
 
         const val MAP_RETRY_MS = 10_000L
-        const val MAP_RETRY_MAX_MS = 5 * 60_000L
+        const val MAP_RETRY_MAX_MS = 60_000L
         const val WEATHER_RETRY_MS = 3 * 60_000L
         const val UPDATE_CHECK_DELAY_MS = 5_000L
 

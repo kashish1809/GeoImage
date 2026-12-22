@@ -162,12 +162,14 @@ fun GeoImageRoot(vm: MainViewModel = viewModel()) {
     var screen by rememberSaveable(stateSaver = ScreenSaver) { mutableStateOf<Screen>(Screen.Camera) }
     // Keeps each screen's scroll position, page and mode while another one is open on top of it.
     val states = rememberSaveableStateHolder()
-    fun goBack() {
+    // [from] is the screen whose Back was tapped, so a quick double tap doesn't go back twice.
+    fun goBack(from: Screen) {
+        if (screen != from) return
         // A screen that is closed starts fresh the next time.
         states.removeState(keyOf(screen))
         screen = parentOf(screen)
     }
-    BackHandler(enabled = screen != Screen.Camera) { goBack() }
+    BackHandler(enabled = screen != Screen.Camera) { goBack(screen) }
 
     val current = screen
     states.SaveableStateProvider(keyOf(current)) { when (current) {
@@ -180,13 +182,13 @@ fun GeoImageRoot(vm: MainViewModel = viewModel()) {
         )
         Screen.Gallery -> GalleryScreen(
             vm = vm,
-            onBack = { goBack() },
+            onBack = { goBack(current) },
             onOpen = { screen = Screen.Viewer(it.id, current) },
         )
         is Screen.Viewer -> ViewerScreen(
             vm = vm,
             recordId = current.id,
-            onBack = { goBack() },
+            onBack = { goBack(current) },
             onTakeAfter = { before ->
                 vm.startAfter(before)
                 states.removeState(keyOf(current))
@@ -196,15 +198,15 @@ fun GeoImageRoot(vm: MainViewModel = viewModel()) {
         )
         Screen.Reports -> ReportsScreen(
             vm = vm,
-            onBack = { goBack() },
+            onBack = { goBack(current) },
             onOpen = { screen = Screen.Viewer(it.id, current) },
         )
         Screen.Settings -> SettingsScreen(
             vm = vm,
-            onBack = { goBack() },
+            onBack = { goBack(current) },
             onOpenHelp = { screen = Screen.Help },
         )
-        Screen.Help -> HelpScreen(onBack = { goBack() })
+        Screen.Help -> HelpScreen(onBack = { goBack(current) })
     } }
     UpdateDialog(vm)
 }
