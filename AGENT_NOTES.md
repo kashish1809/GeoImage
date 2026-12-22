@@ -242,3 +242,8 @@ How to use it:
   `RecordStore.forget` remembers ids taken off the list so a scan doesn't bring them back.
 - Deleting files the app doesn't own: `vm.deleteRequest()` (MediaStore.createDeleteRequest, API 30+)
   then `vm.dropDeleted()` after RESULT_OK, in both the viewer and multi-select.
+- Version 1.3 (versionCode 10300), notes in `docs/releases/v1.3.md`. Pre-release review fixes:
+  folder scan skips `*_original.jpg` copies, asks for ACCESS_MEDIA_LOCATION with the read
+  permissions, `RecordStore.addAll` drops files already listed, Android 10 deletes via
+  RecoverableSecurityException, `importFolder()` returns null while a scan is running, and Back on
+  the one-page Settings layout returns to it. The owner runs the Release workflow with v1.3.
