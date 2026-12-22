@@ -38,9 +38,9 @@ object UpdateRules {
         packageName: String?,
         versionCode: Long,
         sameSigner: Boolean,
-        signerKnown: Boolean = true,
         installedPackage: String,
         installedCode: Long,
+        signerKnown: Boolean = true,
     ): String? = when {
         packageName == null -> "The download isn't a working app file."
         packageName != installedPackage -> "The download is a different app, so it wasn't installed."
