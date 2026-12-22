@@ -1,7 +1,9 @@
 package io.github.kashish1809.geoimage.media
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FolderImportTest {
@@ -32,5 +34,12 @@ class FolderImportTest {
         assertNull(FolderImport.parseIso6709(""))
         assertNull(FolderImport.parseIso6709("+0.0000+0.0000/"))
         assertNull(FolderImport.parseIso6709("+95.0000+010.0000/"))
+    }
+
+    @Test
+    fun skipsTheCopyWithoutTheStamp() {
+        assertTrue(FolderImport.isUnstampedCopy("GeoImage_20261222_101500_123_original.jpg"))
+        assertFalse(FolderImport.isUnstampedCopy("GeoImage_20261222_101500_123.jpg"))
+        assertFalse(FolderImport.isUnstampedCopy(null))
     }
 }

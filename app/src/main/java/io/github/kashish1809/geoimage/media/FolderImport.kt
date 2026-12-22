@@ -23,12 +23,27 @@ import io.github.kashish1809.geoimage.data.MediaType
  */
 object FolderImport {
 
-    /** The permissions to ask for. Android 14 also lets the person allow only some photos. */
-    fun permissions(): Array<String> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
-    } else {
-        arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    /**
+     * The permissions to ask for. Android 14 also lets the person allow only some photos. From Android 10,
+     * reading where a photo was taken needs "media location" too, or Android hides the GPS.
+     */
+    fun permissions(): Array<String> {
+        val read = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> arrayOf(
+                Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_VIDEO,
+                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+            )
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ->
+                arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
+            else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) read + Manifest.permission.ACCESS_MEDIA_LOCATION else read
     }
+
+    /** The copy without the stamp that "Keep a copy without the stamp" saves next to each photo. It isn't a capture of its own. */
+    fun isUnstampedCopy(fileName: String?): Boolean =
+        fileName.orEmpty().substringBeforeLast('.').endsWith("_original", ignoreCase = true)
 
     /** True when GeoImage may read photos it didn't save itself, all of them or the ones the person picked. */
     fun hasAccess(context: Context): Boolean {
@@ -72,14 +87,16 @@ object FolderImport {
                 folders.map { "%/$root/$it/%" }.toTypedArray()
         }
         val taken = if (type == MediaType.VIDEO) MediaStore.Video.VideoColumns.DATE_TAKEN else MediaStore.Images.ImageColumns.DATE_TAKEN
-        val projection = arrayOf(MediaStore.MediaColumns._ID, taken, MediaStore.MediaColumns.DATE_ADDED)
+        val projection = arrayOf(MediaStore.MediaColumns._ID, taken, MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.DISPLAY_NAME)
         val found = ArrayList<Found>()
         runCatching {
             context.contentResolver.query(collection, projection, selection, args, null)?.use { c ->
                 val idCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
                 val takenCol = c.getColumnIndexOrThrow(taken)
                 val addedCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED)
+                val nameCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
                 while (c.moveToNext()) {
+                    if (isUnstampedCopy(c.getString(nameCol))) continue
                     val id = c.getLong(idCol)
                     found += Found(
                         mediaId = id,
