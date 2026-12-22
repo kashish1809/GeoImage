@@ -11,9 +11,14 @@ object LocationFreshness {
     /** Fixes normally arrive every two seconds. After this long without one, the last is out of date. */
     const val LOST_AFTER_MS = 60_000L
 
+    /** Android passes on an approximate location only every ten minutes or so. */
+    const val LOST_AFTER_APPROXIMATE_MS = 20 * 60_000L
+
     fun ageMs(fixNanos: Long, nowNanos: Long): Long = (nowNanos - fixNanos) / 1_000_000
 
     fun isRecent(fixNanos: Long, nowNanos: Long): Boolean = ageMs(fixNanos, nowNanos) <= MAX_CACHED_AGE_MS
 
-    fun isLost(fixNanos: Long, nowNanos: Long): Boolean = ageMs(fixNanos, nowNanos) > LOST_AFTER_MS
+    /** [approximate] is true when GeoImage was only given the approximate location. */
+    fun isLost(fixNanos: Long, nowNanos: Long, approximate: Boolean = false): Boolean =
+        ageMs(fixNanos, nowNanos) > if (approximate) LOST_AFTER_APPROXIMATE_MS else LOST_AFTER_MS
 }

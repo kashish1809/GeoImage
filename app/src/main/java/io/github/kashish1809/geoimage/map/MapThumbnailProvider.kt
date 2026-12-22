@@ -25,6 +25,9 @@ import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.tan
 
+/** A map picture. It isn't [complete] when some of its tiles couldn't be loaded. */
+class MapPicture(val bitmap: Bitmap, val complete: Boolean)
+
 /**
  * Builds a small map image centred on a coordinate, with a pin, from slippy-map tiles.
  * Defaults to OpenStreetMap tiles (no key). Tiles are cached on disk for a week.
@@ -47,7 +50,7 @@ class MapThumbnailProvider(context: Context) {
 
     private val standard = TileSource(BuildConfig.TILE_URL_TEMPLATE, BuildConfig.TILE_ATTRIBUTION, "", grey = true)
     private val satellite = TileSource(BuildConfig.SATELLITE_TILE_URL_TEMPLATE, BuildConfig.SATELLITE_ATTRIBUTION, "sat_")
-    private val terrain = TileSource(BuildConfig.TERRAIN_TILE_URL_TEMPLATE, BuildConfig.TERRAIN_ATTRIBUTION, "topo_", maxZoom = 17)
+    private val terrain = TileSource(BuildConfig.TERRAIN_TILE_URL_TEMPLATE, BuildConfig.TERRAIN_ATTRIBUTION, "topo_", maxZoom = TERRAIN_MAX_ZOOM)
 
     suspend fun thumbnail(
         latitude: Double,
@@ -56,10 +59,19 @@ class MapThumbnailProvider(context: Context) {
         sizePx: Int = 320,
         type: MapType = MapType.STANDARD,
         googleKey: String? = null,
-    ): Bitmap? = withContext(Dispatchers.IO) {
+    ): Bitmap? = picture(latitude, longitude, zoom, sizePx, type, googleKey)?.bitmap
+
+    suspend fun picture(
+        latitude: Double,
+        longitude: Double,
+        zoom: Int,
+        sizePx: Int = 320,
+        type: MapType = MapType.STANDARD,
+        googleKey: String? = null,
+    ): MapPicture? = withContext(Dispatchers.IO) {
         if (!googleKey.isNullOrBlank()) {
             return@withContext runCatching {
-                google(googleKey, latitude, longitude, zoom.coerceIn(3, 19), sizePx, type)
+                google(googleKey, latitude, longitude, zoom.coerceIn(3, 19), sizePx, type)?.let { MapPicture(it, complete = true) }
             }.getOrNull()
         }
         val source = when (type) {
@@ -72,8 +84,8 @@ class MapThumbnailProvider(context: Context) {
     }
 
     /**
-     * Asks Google for one small map with this key. Returns null when the key works, or Google's
-     * own explanation when it doesn't.
+     * Asks Google for one small map with this key. Returns null when the key works, or what went
+     * wrong, with Google's own explanation when it gave one.
      */
     suspend fun checkGoogleKey(key: String): String? = withContext(Dispatchers.IO) {
         val connection = (URL(googleUrl(key, 28.6139, 77.2090, 12, 64, MapType.STANDARD)).openConnection() as HttpURLConnection)
@@ -87,7 +99,7 @@ class MapThumbnailProvider(context: Context) {
                 null
             } else {
                 val text = connection.errorStream?.use { it.readBytes().decodeToString() }.orEmpty()
-                text.trim().take(300).ifBlank { "Google answered with error ${connection.responseCode}." }
+                "Google refused the key: " + text.trim().take(300).ifBlank { "error ${connection.responseCode}." }
             }
         } catch (e: Exception) {
             "Couldn't reach Google. Check the internet connection."
@@ -157,7 +169,7 @@ class MapThumbnailProvider(context: Context) {
         cacheDir.listFiles()?.filter { it.lastModified() < oldest }?.forEach { it.delete() }
     }
 
-    private fun build(source: TileSource, lat: Double, lng: Double, zoom: Int, size: Int): Bitmap? {
+    private fun build(source: TileSource, lat: Double, lng: Double, zoom: Int, size: Int): MapPicture? {
         val tileSize = 256
         val n = 1 shl zoom
         val worldPx = n.toDouble() * tileSize
@@ -180,11 +192,16 @@ class MapThumbnailProvider(context: Context) {
             if (source.grey) colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
         }
         var drewAny = false
+        var complete = true
         for (ty in firstY..lastY) {
             if (ty < 0 || ty >= n) continue
             for (tx in firstX..lastX) {
                 val wrappedX = ((tx % n) + n) % n
-                val tile = loadTile(source, zoom, wrappedX, ty) ?: continue
+                val tile = loadTile(source, zoom, wrappedX, ty)
+                if (tile == null) {
+                    complete = false
+                    continue
+                }
                 canvas.drawBitmap(
                     tile,
                     (tx * tileSize - left).toFloat(),
@@ -200,7 +217,7 @@ class MapThumbnailProvider(context: Context) {
             return null
         }
         drawPin(canvas, size / 2f, size / 2f, size / 320f)
-        return out
+        return MapPicture(out, complete)
     }
 
     private fun loadTile(source: TileSource, z: Int, x: Int, y: Int): Bitmap? {
@@ -224,13 +241,26 @@ class MapThumbnailProvider(context: Context) {
                 if (cached.exists()) BitmapFactory.decodeFile(cached.absolutePath) else null
             } else {
                 val bytes = connection.inputStream.use { it.readBytes() }
-                cached.writeBytes(bytes)
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.also { keepTile(cached, bytes) }
             }
         } catch (e: Exception) {
             if (cached.exists()) BitmapFactory.decodeFile(cached.absolutePath) else null
         } finally {
             connection.disconnect()
+        }
+    }
+
+    /**
+     * Keeps a tile for next time. Written beside the old one first, so a half-written tile is never
+     * used, and the map still shows when it can't be kept.
+     */
+    private fun keepTile(cached: File, bytes: ByteArray) {
+        runCatching {
+            // Android's "Clear cache" removes the folder while the app is open.
+            cacheDir.mkdirs()
+            val part = File(cacheDir, "${cached.name}.${System.nanoTime()}.part")
+            part.writeBytes(bytes)
+            if (!part.renameTo(cached)) part.delete()
         }
     }
 
@@ -266,6 +296,9 @@ class MapThumbnailProvider(context: Context) {
          * 0xFFE53935 written as a plain number, because Android's Color can't run in unit tests.
          */
         private const val PIN_RED: Int = -0x1ac6cb
+
+        /** The closest zoom the free terrain map has. */
+        const val TERRAIN_MAX_ZOOM = 17
 
         /** True when a satellite tile server has been set in gradle.properties. */
         val satelliteAvailable: Boolean get() = BuildConfig.SATELLITE_TILE_URL_TEMPLATE.isNotBlank()

@@ -1,5 +1,6 @@
 package io.github.kashish1809.geoimage.stamp
 
+import android.text.TextDirectionHeuristics
 import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.graphics.Canvas
@@ -32,7 +33,8 @@ object StampRenderer {
     /**
      * Renders a transparent bitmap [width] pixels wide, as tall as the stamp needs.
      * [scaleReference] sets the text size (use the short side of the frame).
-     * [logo] is an optional picture drawn in the corner of the stamp.
+     * [logo] is an optional picture drawn in the corner of the stamp. A stamp that would be taller
+     * than [maxHeight] is drawn smaller, so its top isn't cut off.
      */
     fun render(
         width: Int,
@@ -41,9 +43,22 @@ object StampRenderer {
         map: Bitmap?,
         scaleReference: Int = width,
         logo: Bitmap? = null,
+        maxHeight: Int = Int.MAX_VALUE,
     ): Bitmap {
         val w = width.coerceAtLeast(64)
-        val s = scaleReference.coerceAtLeast(64) / BASE_WIDTH
+        var s = scaleReference.coerceAtLeast(64) / BASE_WIDTH
+        var stamp = draw(w, s, data, options, map, logo)
+        var tries = 0
+        while (stamp.height > maxHeight && tries++ < 8) {
+            // Smaller text also takes fewer lines, so step down gently.
+            s *= (maxHeight.toFloat() / stamp.height).coerceIn(0.7f, 0.95f)
+            stamp.recycle()
+            stamp = draw(w, s, data, options, map, logo)
+        }
+        return stamp
+    }
+
+    private fun draw(w: Int, s: Float, data: StampData, options: StampOptions, map: Bitmap?, logo: Bitmap?): Bitmap {
         val style = Style(s, options)
         val usableLogo = logo?.takeIf { !it.isRecycled }
         return when (options.template) {
@@ -68,6 +83,9 @@ object StampRenderer {
     fun stampWidth(frameW: Int, frameH: Int): Int =
         min(frameW, (min(frameW, frameH) * MAX_LENGTH_OF_SHORT_SIDE).roundToInt())
 
+    /** The most of the picture's height a stamp may cover. */
+    fun maxStampHeight(frameH: Int): Int = (frameH * 0.9f).roundToInt()
+
     /** Draws the stamp along the bottom (or top) of [photo] and returns the stamped (mutable) bitmap. */
     fun stampOnto(
         photo: Bitmap,
@@ -77,7 +95,7 @@ object StampRenderer {
         logo: Bitmap? = null,
     ): Bitmap {
         val out = if (photo.isMutable) photo else photo.copy(Bitmap.Config.ARGB_8888, true)
-        val stamp = render(stampWidth(out.width, out.height), data, options, map, min(out.width, out.height), logo)
+        val stamp = render(stampWidth(out.width, out.height), data, options, map, min(out.width, out.height), logo, maxStampHeight(out.height))
         val top = if (options.position == StampPosition.TOP) 0f else (out.height - stamp.height).toFloat()
         val left = options.align.leftOf(out.width, stamp.width)
         Canvas(out).drawBitmap(stamp, left, top, null)
@@ -228,7 +246,7 @@ object StampRenderer {
         }
         val contentH = layouts.sumOf { it.height } + lineGap * (layouts.size - 1)
         val brandH = if (o.showBrand) 30f * s else 0f
-        val h = maxOf(contentH + 2 * pad + brandH, mapSize + 2 * pad, logoSize + 2 * pad).roundToInt()
+        val h = maxOf(contentH + 2 * pad + brandH, mapSize + 2 * pad, if (logo != null) logoSize + 2 * pad + brandH else 0f).roundToInt()
 
         val bmp = Bitmap.createBitmap(width, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
@@ -261,15 +279,18 @@ object StampRenderer {
         val lineGap = 2f * t
         val textShadow = 3f * s
         val textW = (width - 2 * margin).roundToInt().coerceAtLeast(10)
-        val align = Layout.Alignment.ALIGN_OPPOSITE
+        // To the right. For Arabic, Hebrew or Urdu "opposite" means left, so those use "normal".
+        fun toTheRight(text: String) =
+            if (TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(text, 0, text.length)) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE
+        val title = titleText(data, o)
         val logoSize = if (logo != null) 90f * t * o.logoSize.scale else 0f
         val layouts = mutableListOf<StaticLayout>()
-        layouts += layout(titleText(data, o), textPaint(36f * t, st.text, bold = true, shadow = textShadow, shadowColor = st.shadowColor), textW, align)
+        layouts += layout(title, textPaint(36f * t, st.text, bold = true, shadow = textShadow, shadowColor = st.shadowColor), textW, toTheRight(title))
         bodyLines(data, o).forEach { (text, _) ->
-            layouts += layout(text, textPaint(28f * t, st.text, shadow = textShadow, shadowColor = st.shadowColor), textW, align)
+            layouts += layout(text, textPaint(28f * t, st.text, shadow = textShadow, shadowColor = st.shadowColor), textW, toTheRight(text))
         }
         if (o.showBrand) {
-            layouts += layout(BRAND, textPaint(22f * t, st.dim, shadow = textShadow, shadowColor = st.shadowColor), textW, align)
+            layouts += layout(BRAND, textPaint(22f * t, st.dim, shadow = textShadow, shadowColor = st.shadowColor), textW, toTheRight(BRAND))
         }
         val logoBlock = if (logo != null) logoSize + lineGap * 3 else 0f
         val textH = layouts.sumOf { it.height } + lineGap * layouts.size

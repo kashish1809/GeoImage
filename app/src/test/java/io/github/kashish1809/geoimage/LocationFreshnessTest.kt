@@ -29,4 +29,10 @@ class LocationFreshnessTest {
         assertFalse(LocationFreshness.isLost(fixNanos = 0, nowNanos = 60 * second))
         assertTrue(LocationFreshness.isLost(fixNanos = 0, nowNanos = 61 * second))
     }
+
+    @Test
+    fun anApproximateLocationIsKeptBetweenItsRareFixes() {
+        assertFalse(LocationFreshness.isLost(fixNanos = 0, nowNanos = 15 * 60 * second, approximate = true))
+        assertTrue(LocationFreshness.isLost(fixNanos = 0, nowNanos = 21 * 60 * second, approximate = true))
+    }
 }

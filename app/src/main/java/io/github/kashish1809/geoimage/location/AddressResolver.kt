@@ -90,7 +90,21 @@ class AddressResolver(context: Context) {
             }
         }
 
-    private suspend fun fromGoogle(key: String, lat: Double, lng: Double): ResolvedAddress? =
+    /** Null when Google accepts [key] for addresses; otherwise what is wrong, in a sentence. */
+    suspend fun checkGoogleKey(key: String): String? {
+        val body = askGoogle(key, 28.6139, 77.2090) ?: return "Maps work, but the address check couldn't reach Google. Try again."
+        val (status, message) = googleStatus(body)
+        if (status in ANSWERED) return null
+        return "Maps work, but addresses don't. Turn on the Geocoding API for this key. Google said: ${message.ifBlank { status }}"
+    }
+
+    private suspend fun fromGoogle(key: String, lat: Double, lng: Double): ResolvedAddress? = runCatching {
+        parseGoogle(askGoogle(key, lat, lng) ?: return null)
+            ?.let { it.copy(fullAddress = it.fullAddress.replace(plusCodePrefix, "").trim()) }
+    }.getOrNull()
+
+    /** Google's answer for one address lookup, or null when there was none. */
+    private suspend fun askGoogle(key: String, lat: Double, lng: Double): String? =
         withContext(Dispatchers.IO) {
             val url = "https://maps.googleapis.com/maps/api/geocode/json" +
                 "?latlng=" + String.format(Locale.US, "%.6f,%.6f", lat, lng) +
@@ -102,9 +116,10 @@ class AddressResolver(context: Context) {
             }
             try {
                 if (connection.responseCode != HttpURLConnection.HTTP_OK) return@withContext null
-                usage.countAddress()
                 val body = connection.inputStream.use { it.readBytes().decodeToString() }
-                parseGoogle(body)?.let { it.copy(fullAddress = it.fullAddress.replace(plusCodePrefix, "").trim()) }
+                // Google also says "OK" at this level when it refuses, for example without the Geocoding API.
+                if (googleStatus(body).first in ANSWERED) usage.countAddress()
+                body
             } catch (e: Exception) {
                 null
             } finally {
@@ -173,6 +188,15 @@ internal fun parseGoogle(json: String): ResolvedAddress? {
     }
     return null
 }
+
+/** Google's status word for a lookup, and its explanation when it gave one. */
+internal fun googleStatus(json: String): Pair<String, String> = runCatching {
+    val root = JSONObject(json)
+    root.optString("status") to root.optString("error_message")
+}.getOrDefault("" to "")
+
+/** The answers that count as a lookup, even when there is no address at that spot. */
+private val ANSWERED = setOf("OK", "ZERO_RESULTS")
 
 /** How many recent addresses [AddressResolver] remembers. */
 private const val CACHE_SIZE = 32

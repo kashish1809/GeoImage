@@ -1,5 +1,8 @@
 package io.github.kashish1809.geoimage.ui
 
+import io.github.kashish1809.geoimage.weather.WeatherNow
+import io.github.kashish1809.geoimage.weather.WeatherFormat
+import io.github.kashish1809.geoimage.stamp.StampFormatter
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -70,6 +73,24 @@ import kotlinx.coroutines.withContext
 /** Stands in for a photo behind the stamp previews, so light and dark stamps both show. */
 private val PhotoGrey = Color(0xFF6E6E6E)
 
+/** The sample stamp with the lines and formats that are turned on, so every switch shows in the preview. */
+private fun sampleFor(s: AppSettings): StampData {
+    val sample = StampData.SAMPLE
+    val lat = sample.latitude ?: 0.0
+    val lng = sample.longitude ?: 0.0
+    return sample.copy(
+        note = s.note,
+        coordinates = StampFormatter.formatCoordinates(lat, lng, s.coordinateFormat),
+        details = StampFormatter.formatDetails(
+            altitude = if (s.showAltitude) 8.0 else null,
+            accuracyMeters = if (s.showAccuracy) 5f else null,
+            heading = if (s.showHeading) 245f else null,
+        ),
+        fields = StampFormatter.fieldLines(s),
+        weather = if (s.showWeather) WeatherFormat.line(WeatherNow(28.0, 2, 12.0, 60, lat, lng, 0L), s.temperatureUnit) else "",
+    )
+}
+
 /**
  * The stamp design screen. A large live preview stays at the top while the design is picked
  * from a row of small previews, and the rest is split into three tabs: what the stamp shows,
@@ -101,7 +122,7 @@ fun TemplateDialog(
                     value = withContext(Dispatchers.Default) {
                         StampRenderer.render(
                             1080,
-                            StampData.SAMPLE.copy(note = settings.note),
+                            sampleFor(settings),
                             settings.copy(stampPosition = StampPosition.BOTTOM).toStampOptions(),
                             map,
                             logo = activeLogo,
@@ -169,11 +190,11 @@ private fun DesignCard(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val thumb by produceState<Bitmap?>(null, template, settings.stampTextColor, settings.stampBackground, map, logo) {
+    val thumb by produceState<Bitmap?>(null, settings.copy(template = template), map, logo) {
         value = withContext(Dispatchers.Default) {
             StampRenderer.render(
                 480,
-                StampData.SAMPLE,
+                sampleFor(settings),
                 settings.copy(template = template, stampPosition = StampPosition.BOTTOM).toStampOptions(),
                 map,
                 logo = logo,
