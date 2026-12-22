@@ -2,6 +2,9 @@
 
 package io.github.kashish1809.geoimage.ui
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
 import android.Manifest
 import android.os.Build
 import android.widget.Toast
@@ -289,7 +292,22 @@ fun ViewerScreen(vm: MainViewModel, recordId: Long, onBack: () -> Unit, onTakeAf
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val records by vm.records.collectAsStateWithLifecycle()
-    val record = records.firstOrNull { it.id == recordId }
+    // The same order as the gallery, newest first, so a swipe left goes to the next older capture.
+    val sorted = remember(records) { records.sortedByDescending { it.timestamp } }
+    val startIndex = remember { sorted.indexOfFirst { it.id == recordId } }
+    val pagerState = rememberPagerState(initialPage = startIndex.coerceAtLeast(0)) { sorted.size }
+    // If the list loads after the screen opens, move to the capture that was tapped once it's there.
+    var positioned by rememberSaveable { mutableStateOf(startIndex >= 0) }
+    LaunchedEffect(sorted) {
+        if (!positioned) {
+            val i = sorted.indexOfFirst { it.id == recordId }
+            if (i >= 0) {
+                pagerState.scrollToPage(i)
+                positioned = true
+            }
+        }
+    }
+    val record = if (positioned) sorted.getOrNull(pagerState.currentPage) else null
     var confirmDelete by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -320,44 +338,21 @@ fun ViewerScreen(vm: MainViewModel, recordId: Long, onBack: () -> Unit, onTakeAf
             )
         }
     ) { padding ->
-        if (record == null) {
+        if (record == null || sorted.isEmpty()) {
             EmptyState("This capture is no longer available.", Modifier.padding(padding))
             return@Scaffold
         }
-        Column(
+        HorizontalPager(
+            state = pagerState,
+            key = { sorted.getOrNull(it)?.id ?: it.toLong() },
+            beyondViewportPageCount = 1,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .background(Color.Black)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .clickable(enabled = record.type == MediaType.VIDEO) { openVideo(context, record) },
-                contentAlignment = Alignment.Center,
-            ) {
-                AsyncImage(
-                    model = record.uri,
-                    contentDescription = record.placeLabel,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                if (record.type == MediaType.VIDEO) {
-                    Icon(Icons.Filled.PlayCircle, contentDescription = "Play video", tint = Color.White, modifier = Modifier.size(72.dp))
-                }
-            }
-            Column(Modifier.padding(16.dp)) {
-                Text(formatTime(record.timestamp), style = MaterialTheme.typography.bodyMedium)
-                if (record.address.isNotBlank()) Text(record.address, style = MaterialTheme.typography.bodySmall, color = Muted)
-                if (record.latitude != null && record.longitude != null) {
-                    Text(
-                        String.format(Locale.US, "%.6f, %.6f", record.latitude, record.longitude),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Muted,
-                    )
-                }
-            }
+                .background(Color.Black),
+        ) { index ->
+            val item = sorted.getOrNull(index) ?: return@HorizontalPager
+            ViewerPage(item, position = "${index + 1} of ${sorted.size}")
         }
     }
 
@@ -393,6 +388,45 @@ fun ViewerScreen(vm: MainViewModel, recordId: Long, onBack: () -> Unit, onTakeAf
                 }
             },
         )
+    }
+}
+
+/** One capture in the viewer: the picture on top and its time, address and coordinates under it. */
+@Composable
+private fun ViewerPage(record: CaptureRecord, position: String) {
+    val context = LocalContext.current
+    Column(Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .clickable(enabled = record.type == MediaType.VIDEO) { openVideo(context, record) },
+            contentAlignment = Alignment.Center,
+        ) {
+            AsyncImage(
+                model = record.uri,
+                contentDescription = record.placeLabel,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (record.type == MediaType.VIDEO) {
+                Icon(Icons.Filled.PlayCircle, contentDescription = "Play video", tint = Color.White, modifier = Modifier.size(72.dp))
+            }
+        }
+        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(formatTime(record.timestamp), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Text(position, style = MaterialTheme.typography.labelSmall, color = Muted)
+            }
+            if (record.address.isNotBlank()) Text(record.address, style = MaterialTheme.typography.bodySmall, color = Muted)
+            if (record.latitude != null && record.longitude != null) {
+                Text(
+                    String.format(Locale.US, "%.6f, %.6f", record.latitude, record.longitude),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Muted,
+                )
+            }
+        }
     }
 }
 
