@@ -108,7 +108,7 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
     val promptDismissed by remember(vm) { vm.settings.map { it.folderPromptDismissed } }.collectAsStateWithLifecycle(true)
     LaunchedEffect(folderAccess) {
         if (folderAccess) {
-            val added = vm.importFolder()
+            val added = vm.importFolder() ?: 0
             if (added > 0) {
                 Toast.makeText(context, "Added $added earlier ${if (added == 1) "capture" else "captures"} from your GeoImage folder", Toast.LENGTH_SHORT).show()
             }

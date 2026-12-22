@@ -157,8 +157,10 @@ private enum class SettingsPage(val title: String) {
 fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenHelp: () -> Unit = {}) {
     val s by vm.settings.collectAsStateWithLifecycle()
     var page by rememberSaveable { mutableStateOf(SettingsPage.MAIN) }
-    val goBack = { if (page == SettingsPage.MAIN) onBack() else page = page.parent }
-    BackHandler(enabled = page != SettingsPage.MAIN) { page = page.parent }
+    // On the one-page layout every section is on the first page, so Back always returns there.
+    val backTo = if (s.settingsClassic) SettingsPage.MAIN else page.parent
+    val goBack = { if (page == SettingsPage.MAIN) onBack() else page = backTo }
+    BackHandler(enabled = page != SettingsPage.MAIN) { page = backTo }
     val open: (SettingsPage) -> Unit = { page = it }
 
     Scaffold(
@@ -431,7 +433,11 @@ private fun SavingPage(s: AppSettings, vm: MainViewModel) {
         scope.launch {
             val added = vm.importFolder()
             scanning = false
-            val text = if (added == 0) "No earlier photos to add" else "Added $added earlier ${if (added == 1) "capture" else "captures"}"
+            val text = when (added) {
+                null -> "GeoImage is already looking in your folder. Check Preview in a moment."
+                0 -> "No earlier photos to add"
+                else -> "Added $added earlier ${if (added == 1) "capture" else "captures"}"
+            }
             Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
         }
     }
