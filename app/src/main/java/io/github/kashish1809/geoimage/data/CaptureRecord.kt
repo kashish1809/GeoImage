@@ -48,7 +48,11 @@ class RecordStore(context: Context) {
     fun addAll(records: List<CaptureRecord>): Int {
         if (records.isEmpty()) return 0
         val used = _state.value.mapTo(HashSet()) { it.id }
-        val added = records.map { r ->
+        // A photo saved while a scan ran is on the list already; don't add it a second time.
+        val present = _state.value.mapNotNullTo(HashSet()) { mediaIdOf(it.uri) }
+        val fresh = records.filter { r -> mediaIdOf(r.uri).let { it == null || it !in present } }
+        if (fresh.isEmpty()) return 0
+        val added = fresh.map { r ->
             var id = r.id
             while (!used.add(id)) id++
             r.copy(id = id)
