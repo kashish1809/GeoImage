@@ -2,6 +2,9 @@
 
 package io.github.kashish1809.geoimage.ui
 
+import io.github.kashish1809.geoimage.data.MapType
+import java.util.concurrent.atomic.AtomicBoolean
+import androidx.compose.runtime.DisposableEffect
 import io.github.kashish1809.geoimage.media.FolderImport
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.GridView
@@ -395,12 +398,15 @@ private fun MapPage(s: AppSettings, vm: MainViewModel, open: (SettingsPage) -> U
 
     SettingsGroup("Map on the stamp") {
         SettingRow("Map type", Icons.Outlined.Layers, subtitle = s.mapTypeInUse.label, onClick = { mapTypeOpen = true })
-        SettingRow("Zoom", Icons.Outlined.ZoomIn, subtitle = "${s.mapZoom}, ${zoomHint(s.mapZoom)}")
+        // The free terrain map isn't drawn any closer than this.
+        val closest = if (s.mapTypeInUse == MapType.TERRAIN && s.googleKeyInUse == null) MapThumbnailProvider.TERRAIN_MAX_ZOOM else 19
+        val zoom = s.mapZoom.coerceAtMost(closest)
+        SettingRow("Zoom", Icons.Outlined.ZoomIn, subtitle = "$zoom, ${zoomHint(zoom)}")
         Slider(
-            value = s.mapZoom.toFloat(),
+            value = zoom.toFloat(),
             onValueChange = { v -> update { copy(mapZoom = v.roundToInt()) } },
-            valueRange = 12f..19f,
-            steps = 6,
+            valueRange = 12f..closest.toFloat(),
+            steps = closest - 12 - 1,
             modifier = Modifier.padding(horizontal = 16.dp),
         )
     }
@@ -477,7 +483,7 @@ private fun SavingPage(s: AppSettings, vm: MainViewModel) {
             subtitle = if (scanning) "Looking in your GeoImage folder…" else "Adds photos from your GeoImage folder that aren't in Preview, such as those from before a reinstall",
             enabled = !scanning,
             onClick = {
-                if (FolderImport.hasAccess(context)) scanFolder() else askFolderAccess.launch(FolderImport.permissions())
+                if (FolderImport.hasAccess(context) && !FolderImport.hasOnlyPartAccess(context)) scanFolder() else askFolderAccess.launch(FolderImport.permissions())
             },
         )
     }
@@ -517,11 +523,16 @@ private fun BackupPage(s: AppSettings, vm: MainViewModel, onOpenHelp: () -> Unit
         }
     }
 
+    // Google can answer after this page is closed, and the sign-in screen can't open from there.
+    val onScreen = remember { AtomicBoolean(true) }
+    DisposableEffect(Unit) { onDispose { onScreen.set(false) } }
+
     fun connectDrive() {
         signingIn = true
         Identity.getAuthorizationClient(context).authorize(DriveAuth.request())
             .addOnSuccessListener { auth ->
                 val pending = auth.pendingIntent
+                if (!onScreen.get()) return@addOnSuccessListener
                 if (auth.hasResolution() && pending != null) {
                     consent.launch(IntentSenderRequest.Builder(pending.intentSender).build())
                 } else {
@@ -529,7 +540,7 @@ private fun BackupPage(s: AppSettings, vm: MainViewModel, onOpenHelp: () -> Unit
                     vm.driveAuthorized()
                 }
             }
-            .addOnFailureListener { signInFailed(it) }
+            .addOnFailureListener { if (onScreen.get()) signInFailed(it) }
     }
 
     SettingsGroup("One-time backup") {
@@ -551,6 +562,7 @@ private fun BackupPage(s: AppSettings, vm: MainViewModel, onOpenHelp: () -> Unit
                 signingIn -> "Signing in…"
                 !s.autoUploadDrive -> "Uploads each photo and video to a GeoImage folder in your Drive"
                 drive.needsSignIn -> "Sign in again to carry on. Tap here."
+                drive.problem != null && drive.waiting > 0 -> "${drive.waiting} waiting. ${drive.problem?.text}"
                 drive.waiting > 0 -> "${drive.waiting} waiting to upload" + if (s.driveWifiOnly) ", on Wi-Fi" else ""
                 drive.uploaded > 0 -> "On. ${drive.uploaded} uploaded so far"
                 else -> "On. New captures go to the GeoImage folder in your Drive"
@@ -787,7 +799,7 @@ private fun GoogleKeyField(vm: MainViewModel, savedKey: String, onOpenHelp: () -
                 result = null
                 scope.launch {
                     val problem = vm.checkGoogleKey(key)
-                    result = problem?.let { "Google refused the key: $it" } ?: "The key works."
+                    result = problem ?: "The key works."
                     checking = false
                 }
             },
