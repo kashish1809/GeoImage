@@ -113,6 +113,19 @@ fun HelpScreen(onBack: () -> Unit) {
                     "animation plays while it works; turn it off in Settings under Saving."
             )
 
+            Heading("Looking through your captures")
+            Para(
+                "Tap a photo in Preview to open it, then swipe left for older captures and right for newer " +
+                    "ones. The line under the photo shows where you are, like 3 of 12."
+            )
+
+            Heading("Settings in sections or on one page")
+            Para(
+                "At the top right of Settings, two small buttons switch the layout. The squares show settings " +
+                    "in short sections. The list shows every setting on one long page, the way it used to look. " +
+                    "GeoImage remembers your choice."
+            )
+
             Heading("Before and after photos")
             Para(
                 "Open a photo in Preview and tap the compare button at the top. The camera shows that photo " +

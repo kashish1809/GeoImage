@@ -225,3 +225,11 @@ How to use it:
   - The Reports map only re-fits when the set of routes, pins or the focus changes.
   - Camera collects `vm.routeRecording` (true/false); the label collects `vm.activeRoute`.
   - `AddressResolver` keeps the last 32 answers, keyed by about 11 m.
+
+### 2026-12-22 06:50 UTC, Agent A
+- Viewer (`ViewerScreen` in `ui/GalleryScreens.kt`) is now a `HorizontalPager` over the records
+  sorted newest first, opening at the tapped id; each page is `ViewerPage`. Top bar actions use the
+  current page's record.
+- Settings layout switch: `AppSettings.settingsClassic` (default false). On the MAIN page the top bar
+  shows `LayoutSwitch` (segmented: sections / one page); when on, MAIN renders `ClassicPage`, which
+  stacks every section page under a `SectionHeading`.

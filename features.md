@@ -133,6 +133,7 @@ Set from the Design button, and used for the preview, photos and videos alike.
 |---|---|
 | Gallery grid | Every photo and video taken in the app, newest first, with a play icon on videos |
 | Full-screen viewer | Shows the photo, date, address and coordinates |
+| ⚠️ Swipe between captures | In the viewer, swipe left for older captures and right for newer ones, in the gallery's order. A small "3 of 12" shows where you are, and share, map, compare and delete act on the capture shown |
 | Play video | Opens the video in your phone's video player |
 | Share | Shares the photo or video to any app |
 | Show on map | Opens the capture's location in your maps app |
@@ -176,6 +177,10 @@ Set from the Design button, and used for the preview, photos and videos alike.
 The main Settings page is a short list of sections, each with a line saying how it's set now.
 Each section opens its own page, where settings are grouped into one or two small cards. Choices
 open a short list instead of filling the page. Back goes to the page you came from.
+
+⚠️ Two small buttons at the top right of the main Settings page switch the layout: sections (the
+short list above) or everything on one long page under headings, the way Settings looked before.
+The choice is remembered.
 
 | Group | Settings |
 |---|---|
