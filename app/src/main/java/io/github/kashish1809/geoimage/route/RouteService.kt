@@ -53,7 +53,7 @@ class RouteService : Service() {
             }
             // The distance in the notification changes at most every 10 seconds.
             val now = System.currentTimeMillis()
-            if (now - lastNotified > 10_000) {
+            if (now - lastNotified > 10_000 && store.active != null) {
                 lastNotified = now
                 getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification())
             }
@@ -107,6 +107,8 @@ class RouteService : Service() {
         listening = false
         store.stop(System.currentTimeMillis())
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        // In case one more update was posted while stopping.
+        getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
         stopSelf()
     }
 
@@ -118,6 +120,7 @@ class RouteService : Service() {
         }
         // A late update posted after this is dropped quietly.
         worker.quitSafely()
+        getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
         super.onDestroy()
     }
 
@@ -136,7 +139,11 @@ class RouteService : Service() {
             "${RouteMath.formatDistance(route.distanceMeters)} · ${RouteMath.formatDuration(route.durationMs())}"
         val open = PendingIntent.getActivity(
             this, 0,
-            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            // The same as tapping the app's icon, so it returns to the open app instead of adding a copy.
+            Intent(this, MainActivity::class.java)
+                .setAction(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val stop = PendingIntent.getService(
@@ -167,6 +174,9 @@ class RouteService : Service() {
         fun hasLocation(context: Context): Boolean =
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                 ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+        fun hasPreciseLocation(context: Context): Boolean =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
         /** Starts recording. Call only while the app is open. */
         fun start(context: Context) {

@@ -28,7 +28,7 @@ class RouteStore private constructor(context: Context) {
         var id = now
         while (_routes.value.any { it.id == id }) id++
         val route = Route(id, now, null, emptyList())
-        pointsFile(id).writeText("")
+        runCatching { pointsFile(id).writeText("") }
         _routes.value = listOf(route) + _routes.value
         saveIndex()
         return route
@@ -39,7 +39,8 @@ class RouteStore private constructor(context: Context) {
     fun add(point: RoutePoint): Boolean {
         val route = active ?: return false
         if (!RouteMath.keep(route.points.lastOrNull(), point)) return false
-        pointsFile(route.id).appendText(encode(point) + "\n")
+        // A full phone must not stop the recording; the point is still kept while the app runs.
+        runCatching { pointsFile(route.id).appendText(encode(point) + "\n") }
         replace(route.copy(points = route.points + point))
         return true
     }
@@ -96,8 +97,10 @@ class RouteStore private constructor(context: Context) {
             array.put(JSONObject().put("id", r.id).put("startedAt", r.startedAt).put("endedAt", r.endedAt ?: JSONObject.NULL))
         }
         val tmp = File(dir, "routes.json.tmp")
-        tmp.writeText(array.toString())
-        tmp.renameTo(index)
+        runCatching {
+            tmp.writeText(array.toString())
+            tmp.renameTo(index)
+        }
     }
 
     companion object {
