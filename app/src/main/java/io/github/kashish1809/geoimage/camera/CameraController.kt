@@ -1,5 +1,6 @@
 package io.github.kashish1809.geoimage.camera
 
+import androidx.camera.core.CameraState
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
@@ -70,17 +71,25 @@ class CameraController(private val context: Context) {
     private val captureExecutor = Executors.newSingleThreadExecutor()
     private val effectThread = HandlerThread("geoimage-stamp-overlay").apply { start() }
 
+    /** Which way up the phone is held now. */
     @Volatile
     private var targetRotation: Int = Surface.ROTATION_0
+
+    /** Which way up the video is saved. It stays put while recording, even if the phone is turned. */
+    @Volatile
+    private var videoRotation: Int = Surface.ROTATION_0
+
+    /** Chosen exposure step. The camera forgets it, and the light, whenever the app is left. */
+    private var exposure: Int = 0
 
     // Reused for every video frame (all drawn on the effect thread), so recording makes no garbage.
     private val framePoints = FloatArray(4)
     private val frameMatrix = Matrix()
     private val frameBounds = RectF()
 
-    /** Supplies the stamp bitmap for a given upright frame width and short side. */
+    /** Supplies the stamp bitmap for a given stamp width, frame short side and frame height. */
     @Volatile
-    var stampProvider: ((width: Int, scaleReference: Int) -> Bitmap?)? = null
+    var stampProvider: ((width: Int, scaleReference: Int, frameHeight: Int) -> Bitmap?)? = null
 
     /** Draw the video stamp along the top of the frame instead of the bottom. */
     @Volatile
@@ -110,6 +119,8 @@ class CameraController(private val context: Context) {
     ) {
         val cameraProvider = provider ?: ProcessCameraProvider.getInstance(context).await().also { provider = it }
         camera?.cameraInfo?.zoomState?.removeObservers(owner)
+        camera?.cameraInfo?.cameraState?.removeObservers(owner)
+        exposure = 0
         cameraProvider.unbindAll()
         overlayEffect?.close()
         overlayEffect = null
@@ -140,7 +151,7 @@ class CameraController(private val context: Context) {
             imageCapture = capture
             camera = cameraProvider.bindToLifecycle(owner, selector, preview, capture)
             videoStampActive = false
-            observeZoom(owner)
+            observeCamera(owner)
             return
         }
 
@@ -150,6 +161,7 @@ class CameraController(private val context: Context) {
             )
             .setAspectRatio(if (aspect == AspectOption.RATIO_16_9) AspectRatio.RATIO_16_9 else AspectRatio.RATIO_4_3)
             .build()
+        videoRotation = targetRotation
         val video = VideoCapture.Builder(recorder).setTargetRotation(targetRotation).build()
         videoCapture = video
 
@@ -175,11 +187,16 @@ class CameraController(private val context: Context) {
             videoStampActive = false
             cameraProvider.bindToLifecycle(owner, selector, preview, video)
         }
-        if (flashOption == FlashOption.ON) camera?.cameraControl?.enableTorch(true)
-        observeZoom(owner)
+        observeCamera(owner)
     }
 
-    private fun observeZoom(owner: LifecycleOwner) {
+    private fun observeCamera(owner: LifecycleOwner) {
+        // Also runs when the app comes back to the screen, since the camera is opened again then.
+        camera?.cameraInfo?.cameraState?.observe(owner) { state ->
+            if (state.type != CameraState.Type.OPEN) return@observe
+            if (videoCapture != null && flash == FlashOption.ON) camera?.cameraControl?.enableTorch(true)
+            if (exposure != 0) setExposure(exposure)
+        }
         camera?.cameraInfo?.zoomState?.observe(owner) { state ->
             onZoomChanged?.invoke(state.minZoomRatio, state.maxZoomRatio, state.zoomRatio)
         }
@@ -199,12 +216,12 @@ class CameraController(private val context: Context) {
         frame.sensorToBufferTransform.mapPoints(pts)
         val angle = Math.toDegrees(atan2((pts[3] - pts[1]).toDouble(), (pts[2] - pts[0]).toDouble()))
         val bufferRotation = (((angle / 90.0).roundToInt() * 90) % 360 + 360) % 360
-        val sensorRotation = info.getSensorRotationDegrees(targetRotation)
+        val sensorRotation = info.getSensorRotationDegrees(videoRotation)
         val rotation = ((sensorRotation - bufferRotation) % 360 + 360) % 360
 
         val uprightW = if (rotation % 180 == 0) bufferW else bufferH
         val uprightH = if (rotation % 180 == 0) bufferH else bufferW
-        val stamp = stampProvider?.invoke(StampRenderer.stampWidth(uprightW, uprightH), minOf(uprightW, uprightH)) ?: return true
+        val stamp = stampProvider?.invoke(StampRenderer.stampWidth(uprightW, uprightH), minOf(uprightW, uprightH), uprightH) ?: return true
 
         val m = frameMatrix
         m.setRotate(-rotation.toFloat())
@@ -267,12 +284,22 @@ class CameraController(private val context: Context) {
             is FileOutputOptions -> video.output.prepareRecording(context, output)
             else -> return false
         }
+        turnVideo(video)
         val prepared = if (withAudio) pending.withAudioEnabled() else pending
         activeRecording = prepared.start(ContextCompat.getMainExecutor(context)) { event ->
-            if (event is VideoRecordEvent.Finalize) activeRecording = null
+            if (event is VideoRecordEvent.Finalize) {
+                activeRecording = null
+                // The phone may have been turned while recording.
+                videoCapture?.let(::turnVideo)
+            }
             onEvent(event)
         }
         return true
+    }
+
+    private fun turnVideo(video: VideoCapture<Recorder>) {
+        videoRotation = targetRotation
+        video.targetRotation = targetRotation
     }
 
     fun stopRecording() {
@@ -290,7 +317,7 @@ class CameraController(private val context: Context) {
         targetRotation = rotation
         imageCapture?.targetRotation = rotation
         // Rotation for a running recording is fixed when it starts.
-        if (activeRecording == null) videoCapture?.targetRotation = rotation
+        if (activeRecording == null) videoCapture?.let(::turnVideo)
     }
 
     /** Sets zoom and returns the ratio actually applied. */
@@ -312,7 +339,8 @@ class CameraController(private val context: Context) {
     /** Sets exposure compensation in camera steps (see [ExposureRange.stepEv]). */
     fun setExposure(index: Int) {
         val range = exposureRange() ?: return
-        camera?.cameraControl?.setExposureCompensationIndex(index.coerceIn(range.min, range.max))
+        exposure = index.coerceIn(range.min, range.max)
+        camera?.cameraControl?.setExposureCompensationIndex(exposure)
     }
 
     /** False on most front cameras. */

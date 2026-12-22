@@ -1,5 +1,6 @@
 package io.github.kashish1809.geoimage.ui
 
+import java.util.concurrent.atomic.AtomicBoolean
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -199,7 +200,7 @@ fun CameraScreen(
     var confirmStopRoute by remember { mutableStateOf(false) }
     fun beginRoute() {
         if (!vm.startRoute()) {
-            Toast.makeText(context, "Allow location for GeoImage to record a route", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Allow precise location for GeoImage to record a route", Toast.LENGTH_LONG).show()
         }
     }
     // The notification that shows the route is recording needs this on Android 13 and newer. The
@@ -226,7 +227,7 @@ fun CameraScreen(
 
     val controller = remember { CameraController(context) }
     DisposableEffect(controller) {
-        controller.stampProvider = { width, ref -> vm.stampBitmapFor(width, ref) }
+        controller.stampProvider = { width, ref, height -> vm.stampBitmapFor(width, ref, height) }
         onDispose { controller.release() }
     }
     val previewView = remember {
@@ -261,9 +262,16 @@ fun CameraScreen(
     var countdown by remember { mutableIntStateOf(0) }
     val captureFlash = remember { Animatable(0f) }
     val shutterSound = remember { MediaActionSound().apply { load(MediaActionSound.SHUTTER_CLICK) } }
-    DisposableEffect(shutterSound) { onDispose { shutterSound.release() } }
+    // A recording can end just after this screen closes, and playing a released sound crashes.
+    val soundReady = remember { AtomicBoolean(true) }
+    DisposableEffect(shutterSound) {
+        onDispose {
+            soundReady.set(false)
+            shutterSound.release()
+        }
+    }
     fun playSound(sound: Int) {
-        if (settings.shutterSound) shutterSound.play(sound)
+        if (settings.shutterSound && soundReady.get()) shutterSound.play(sound)
     }
     var countdownJob by remember { mutableStateOf<Job?>(null) }
     val videoMode = mode == CaptureMode.VIDEO
@@ -318,7 +326,8 @@ fun CameraScreen(
                     else -> Surface.ROTATION_0
                 }
                 controller.setTargetRotation(rotation)
-                uiRotation = uprightDegrees(rotation)
+                // Zero on phones. Some tablets are sideways by nature, so their screen is already turned.
+                uiRotation = uprightDegrees((rotation - (view.display?.rotation ?: 0) + 4) % 4)
             }
         }
         listener.enable()
@@ -336,33 +345,44 @@ fun CameraScreen(
             captureFlash.animateTo(0f, tween(durationMillis = 220))
         }
         scope.launch {
+            // Only this photo's own capture may clear the flag; the next one can start before it's saved.
+            var capturing = true
             try {
                 val photo = controller.takePhoto()
                 // The photo is safe in memory, so the next one can be taken while this one is saved.
+                capturing = false
                 busy = false
-                val record = vm.savePhoto(photo)
                 val beforeRecord = vm.afterFor.value
                 if (beforeRecord != null) {
-                    vm.cancelAfter()
                     Toast.makeText(context, "Making the before and after picture…", Toast.LENGTH_SHORT).show()
-                    try {
-                        onOpenCapture(vm.saveComparison(beforeRecord, record))
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Toast.makeText(context, "The after photo is saved, but the before and after picture couldn't be made: ${e.message}", Toast.LENGTH_LONG).show()
+                    val result = vm.saveAfterPhoto(photo, beforeRecord)
+                    if (result.combined != null) {
+                        // Opening it would cut short a video started in the meantime.
+                        if (controller.isRecording) {
+                            Toast.makeText(context, "Before and after picture saved to Preview", Toast.LENGTH_SHORT).show()
+                        } else {
+                            onOpenCapture(result.combined)
+                        }
+                    } else {
+                        Toast.makeText(context, "The after photo is saved, but the before and after picture couldn't be made: ${result.problem}", Toast.LENGTH_LONG).show()
                     }
-                } else if (share) {
+                    return@launch
+                }
+                val record = vm.savePhoto(photo)
+                if (share) {
                     shareRecord(context, record)
                 } else {
                     Toast.makeText(context, "Saved to Pictures/${settings.folderName}", Toast.LENGTH_SHORT).show()
                 }
+            } catch (e: CancellationException) {
+                // The screen closed. Saving carries on without it.
+                throw e
             } catch (e: Exception) {
                 Toast.makeText(context, "Photo not saved: ${e.message}", Toast.LENGTH_LONG).show()
             } catch (e: OutOfMemoryError) {
                 Toast.makeText(context, "Photo not saved: not enough memory. Close other apps and try again.", Toast.LENGTH_LONG).show()
             } finally {
-                busy = false
+                if (capturing) busy = false
             }
         }
     }
@@ -430,6 +450,8 @@ fun CameraScreen(
     BackHandler(enabled = recording || countdownJob != null) {
         if (recording) controller.stopRecording() else cancelCountdown()
     }
+    // The picture is still on its way from the camera, which takes a moment.
+    BackHandler(enabled = busy) { }
     BackHandler(enabled = menuOpen) { menuOpen = false }
     BackHandler(enabled = before != null && !menuOpen) { vm.cancelAfter() }
     // An after photo is a photo, so the camera switches to photo mode for it.
@@ -496,12 +518,13 @@ fun CameraScreen(
                             recordedSeconds = event.recordingStats.recordedDurationNanos / 1_000_000_000L
                         }
                         is VideoRecordEvent.Finalize -> {
-                            playSound(MediaActionSound.STOP_VIDEO_RECORDING)
                             recording = false
+                            val stamped = controller.videoStampActive
                             if (event.hasUsableVideo()) {
                                 val share = settings.shareAfterCapture
                                 // Started outside this screen, so the video is logged even if it closes.
                                 val saving = vm.saveVideo(event.outputResults.outputUri)
+                                playSound(MediaActionSound.STOP_VIDEO_RECORDING)
                                 scope.launch {
                                     val record = try {
                                         saving.await()
@@ -511,7 +534,7 @@ fun CameraScreen(
                                         Toast.makeText(context, "Video saved, but it couldn't be added to Preview: ${e.message}", Toast.LENGTH_LONG).show()
                                         return@launch
                                     }
-                                    val note = if (controller.videoStampActive) "" else " (stamp not supported on this device)"
+                                    val note = if (stamped) "" else " (stamp not supported on this device)"
                                     Toast.makeText(context, "Video saved to Movies/${settings.folderName}$note", Toast.LENGTH_SHORT).show()
                                     if (share) shareRecord(context, record)
                                 }
@@ -818,7 +841,7 @@ fun CameraScreen(
                         QuickTile("Flag", Icons.Outlined.Flag, active = settings.showFlag) {
                             vm.updateSettings { it.copy(showFlag = !it.showFlag) }
                         },
-                        QuickTile("Settings", Icons.Outlined.Settings, enabled = !recording) {
+                        QuickTile("Settings", Icons.Outlined.Settings, enabled = !recording && !busy) {
                             menuOpen = false
                             onOpenSettings()
                         },
@@ -860,7 +883,7 @@ fun CameraScreen(
             CaptureMode.entries.forEach { m ->
                 ModeChip(m.label, selected = mode == m, enabled = !recording) { mode = m }
             }
-            ModeChip("Reports", selected = false, enabled = !recording, onClick = onOpenReports)
+            ModeChip("Reports", selected = false, enabled = !recording && !busy, onClick = onOpenReports)
         }
 
         // ---------------------------------------------------------------- bottom bar
@@ -870,8 +893,8 @@ fun CameraScreen(
                 .padding(horizontal = 4.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            BottomAction("Preview", Modifier.weight(1f), enabled = !recording, angle = iconAngle, onClick = onOpenGallery) {
-                val last = records.lastOrNull()
+            BottomAction("Preview", Modifier.weight(1f), enabled = !recording && !busy, angle = iconAngle, onClick = { menuOpen = false; onOpenGallery() }) {
+                val last = records.maxByOrNull { it.timestamp }
                 if (last != null) {
                     AsyncImage(
                         model = last.uri,

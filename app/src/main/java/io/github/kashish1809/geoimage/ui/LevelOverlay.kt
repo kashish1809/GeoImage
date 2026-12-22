@@ -1,5 +1,6 @@
 package io.github.kashish1809.geoimage.ui
 
+import androidx.compose.ui.platform.LocalView
 import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -30,6 +31,7 @@ import kotlin.math.roundToInt
 @Composable
 fun LevelOverlay() {
     val context = LocalContext.current
+    val view = LocalView.current
     val angle = remember { mutableFloatStateOf(0f) }
     DisposableEffect(context) {
         val manager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager?
@@ -37,7 +39,9 @@ fun LevelOverlay() {
             ?: manager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
-                val next = Math.toDegrees(atan2(event.values[0], event.values[1]).toDouble()).toFloat()
+                val next = Math.toDegrees(atan2(event.values[0], event.values[1]).toDouble()).toFloat() -
+                    // Zero on phones; some tablets' screens are turned from the way the sensor counts.
+                    (view.display?.rotation ?: 0) * 90f
                 // Skip tiny changes so the overlay isn't redrawn for sensor noise.
                 if (abs(next - angle.floatValue) >= 0.3f) angle.floatValue = next
             }
