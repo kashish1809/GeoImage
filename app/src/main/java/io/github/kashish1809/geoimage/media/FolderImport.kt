@@ -41,6 +41,11 @@ object FolderImport {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) read + Manifest.permission.ACCESS_MEDIA_LOCATION else read
     }
 
+    /** True on Android 14 and newer when the person allowed only some photos, so there may be more to add. */
+    fun hasOnlyPartAccess(context: Context): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED
+
     /** The copy without the stamp that "Keep a copy without the stamp" saves next to each photo. It isn't a capture of its own. */
     fun isUnstampedCopy(fileName: String?): Boolean =
         fileName.orEmpty().substringBeforeLast('.').endsWith("_original", ignoreCase = true)
@@ -83,8 +88,9 @@ object FolderImport {
         } else {
             @Suppress("DEPRECATION")
             val column = MediaStore.MediaColumns.DATA
-            folders.joinToString(" OR ") { "$column LIKE ?" } to
-                folders.map { "%/$root/$it/%" }.toTypedArray()
+            // An underscore in a folder name would otherwise stand for any letter.
+            folders.joinToString(" OR ") { "$column LIKE ? ESCAPE '\\'" } to
+                folders.map { "%/$root/${it.replace("_", "\\_")}/%" }.toTypedArray()
         }
         val taken = if (type == MediaType.VIDEO) MediaStore.Video.VideoColumns.DATE_TAKEN else MediaStore.Images.ImageColumns.DATE_TAKEN
         val projection = arrayOf(MediaStore.MediaColumns._ID, taken, MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.DISPLAY_NAME)
@@ -122,7 +128,10 @@ object FolderImport {
         val exif = runCatching {
             context.contentResolver.openInputStream(found.uri)?.use { ExifInterface(it) }
         }.getOrNull()
-        val (title, address) = splitDescription(exif?.getAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION).orEmpty())
+        // Newer photos carry their words in full. Older ones only have the two ordinary fields.
+        val words = PlaceTextXmp.decode(exif?.getAttribute(ExifInterface.TAG_XMP))
+        val (title, address) = if (words != null) words.title to words.address else
+            splitDescription(exif?.getAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION).orEmpty())
         val time = meta?.takenAt ?: found.dateTaken ?: found.dateAdded
         return CaptureRecord(
             id = time,
@@ -133,7 +142,7 @@ object FolderImport {
             longitude = meta?.longitude,
             title = title,
             address = address,
-            note = exif?.getAttribute(ExifInterface.TAG_USER_COMMENT).orEmpty().trim(),
+            note = words?.note ?: exif?.getAttribute(ExifInterface.TAG_USER_COMMENT).orEmpty().trim(),
         )
     }
 
@@ -171,14 +180,16 @@ object FolderImport {
 
     /**
      * GeoImage writes the place and the address into the photo as one line, "Place, street, town".
-     * The first part becomes the title and the rest the address.
+     * The place is usually "City, State, Country" and the address ends with the same country, so the
+     * title runs up to the first mention of it. Otherwise the first part is the title.
      */
     fun splitDescription(description: String): Pair<String, String> {
         val text = description.trim()
         if (text.isEmpty()) return "" to ""
-        val title = text.substringBefore(", ").trim()
-        val rest = text.substringAfter(", ", "").trim()
-        return title to rest
+        val parts = text.split(", ").map { it.trim() }
+        val country = parts.dropLast(1).indexOf(parts.last())
+        val titleParts = if (country >= 0) country + 1 else 1
+        return parts.take(titleParts).joinToString(", ") to parts.drop(titleParts).joinToString(", ")
     }
 
     /** Reads a video's position, written like "+12.9716+077.5946/" or "+12.97-077.59+920.0/". */

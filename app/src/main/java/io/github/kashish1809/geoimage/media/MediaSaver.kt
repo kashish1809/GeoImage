@@ -34,6 +34,8 @@ data class GeoTag(
     val note: String,
     /** Direction the camera faced, degrees from magnetic north. */
     val heading: Float? = null,
+    /** The same words as [description] and [note], kept apart and in any language. */
+    val place: PlaceText? = null,
 )
 
 /** Saves photos and videos to the shared Pictures / Movies folders. */
@@ -63,7 +65,13 @@ object MediaSaver {
                 val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), folder)
                 dir.mkdirs()
                 val target = File(dir, displayName)
-                tmp.copyTo(target, overwrite = true)
+                try {
+                    tmp.copyTo(target, overwrite = true)
+                } catch (e: Exception) {
+                    // Half a photo would show up as a broken one in the gallery.
+                    target.delete()
+                    throw e
+                }
                 scanFile(context, target, "image/jpeg")
             }
         } finally {
@@ -107,6 +115,7 @@ object MediaSaver {
             }
             if (geo.description.isNotBlank()) exif.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, geo.description)
             if (geo.note.isNotBlank()) exif.setAttribute(ExifInterface.TAG_USER_COMMENT, geo.note)
+            geo.place?.let { exif.setAttribute(ExifInterface.TAG_XMP, PlaceTextXmp.encode(it)) }
         }
         if (timestamp != null) {
             val dateTime = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US).format(Date(timestamp))

@@ -17,6 +17,14 @@ class FolderImportTest {
     }
 
     @Test
+    fun placeRunsToTheCountryWhenTheAddressRepeatsIt() {
+        assertEquals(
+            "Mumbai, Maharashtra, India" to "Apollo Bandar, Colaba, Mumbai, Maharashtra 400001, India",
+            FolderImport.splitDescription("Mumbai, Maharashtra, India, Apollo Bandar, Colaba, Mumbai, Maharashtra 400001, India"),
+        )
+    }
+
+    @Test
     fun descriptionWithOnePartIsJustThePlace() {
         assertEquals("Manipal" to "", FolderImport.splitDescription("  Manipal "))
         assertEquals("" to "", FolderImport.splitDescription(""))
