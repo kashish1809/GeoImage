@@ -2,6 +2,7 @@
 
 package io.github.kashish1809.geoimage.ui
 
+import io.github.kashish1809.geoimage.media.FolderImport
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -422,6 +423,25 @@ private fun CameraPage(s: AppSettings, vm: MainViewModel) {
 @Composable
 private fun SavingPage(s: AppSettings, vm: MainViewModel) {
     fun update(change: AppSettings.() -> AppSettings) = vm.updateSettings { it.change() }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var scanning by remember { mutableStateOf(false) }
+    fun scanFolder() {
+        scanning = true
+        scope.launch {
+            val added = vm.importFolder()
+            scanning = false
+            val text = if (added == 0) "No earlier photos to add" else "Added $added earlier ${if (added == 1) "capture" else "captures"}"
+            Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+        }
+    }
+    val askFolderAccess = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        if (FolderImport.hasAccess(context)) {
+            scanFolder()
+        } else {
+            Toast.makeText(context, "GeoImage can't show those photos without access to photos and videos.", Toast.LENGTH_LONG).show()
+        }
+    }
 
     SettingsGroup("Quality") {
         ChoiceSettingRow("Photo quality", PhotoQuality.entries, s.photoQuality, { it.label }, Icons.Outlined.HighQuality) {
@@ -445,6 +465,15 @@ private fun SavingPage(s: AppSettings, vm: MainViewModel) {
             subtitle = "Plays while photos from your gallery are stamped",
         ) { v -> update { copy(stampAnimation = v) } }
         SettingRow("Folder", Icons.Outlined.Folder, subtitle = "Pictures/${s.folderName} and Movies/${s.folderName}")
+        SettingRow(
+            "Show earlier photos",
+            Icons.Outlined.PhotoLibrary,
+            subtitle = if (scanning) "Looking in your GeoImage folder…" else "Adds photos from your GeoImage folder that aren't in Preview, such as those from before a reinstall",
+            enabled = !scanning,
+            onClick = {
+                if (FolderImport.hasAccess(context)) scanFolder() else askFolderAccess.launch(FolderImport.permissions())
+            },
+        )
     }
 }
 
