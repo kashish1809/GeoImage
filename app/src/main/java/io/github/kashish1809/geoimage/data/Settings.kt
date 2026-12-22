@@ -155,6 +155,8 @@ data class AppSettings(
     val stampAnimation: Boolean = true,
     /** Show every setting on one long page, the way Settings looked before it was split into sections. */
     val settingsClassic: Boolean = false,
+    /** The person said "Not now" to showing photos from before a reinstall in the gallery. */
+    val folderPromptDismissed: Boolean = false,
     /** Which of Google's free allowances the user's billing account gets, for the usage meter. */
     val googleFreeTier: GoogleFreeTier = GoogleFreeTier.OTHER,
     /** Upload each capture to the GeoImage folder in the user's Google Drive. */
@@ -290,6 +292,7 @@ class SettingsRepository(context: Context) {
             shutterSound = prefs.getBoolean("shutterSound", d.shutterSound),
             stampAnimation = prefs.getBoolean("stampAnimation", d.stampAnimation),
             settingsClassic = prefs.getBoolean("settingsClassic", d.settingsClassic),
+            folderPromptDismissed = prefs.getBoolean("folderPromptDismissed", d.folderPromptDismissed),
             // Until the user picks, guess from the phone's country.
             googleFreeTier = enumOr(prefs.getString("googleFreeTier", null), if (inIndia()) GoogleFreeTier.INDIA else GoogleFreeTier.OTHER),
             autoUploadDrive = prefs.getBoolean("autoUploadDrive", d.autoUploadDrive),
@@ -356,6 +359,7 @@ class SettingsRepository(context: Context) {
             .putBoolean("shutterSound", s.shutterSound)
             .putBoolean("stampAnimation", s.stampAnimation)
             .putBoolean("settingsClassic", s.settingsClassic)
+            .putBoolean("folderPromptDismissed", s.folderPromptDismissed)
             .putString("googleFreeTier", s.googleFreeTier.name)
             .putBoolean("autoUploadDrive", s.autoUploadDrive)
             .putBoolean("driveWifiOnly", s.driveWifiOnly)
