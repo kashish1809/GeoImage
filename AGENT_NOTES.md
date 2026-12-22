@@ -247,3 +247,24 @@ How to use it:
   permissions, `RecordStore.addAll` drops files already listed, Android 10 deletes via
   RecoverableSecurityException, `importFolder()` returns null while a scan is running, and Back on
   the one-page Settings layout returns to it. The owner runs the Release workflow with v1.3.
+
+### 2026-12-22 19:45 UTC, Agent B
+- The owner asked for a bug hunt over the whole app. The fixes are on `main`; no version bump and no
+  release yet. Things to keep in mind from it:
+  - `RecordStore` and `SettingsRepository` are now one per app: use `get(context)`. Two copies
+    overwrote each other's changes.
+  - Saving a photo or video runs in `saveScope` (`AppScope.kt`), not `viewModelScope`, so Back doesn't
+    cancel it on Android 11 and older.
+  - Screens are wrapped in a `SaveableStateHolder` in `ui/AppRoot.kt`. Use `rememberSaveable` for what
+    should survive opening another screen, and add new screens to `keyOf` and `screenFor`.
+  - `CameraController.videoRotation` is the rotation of the file being recorded. Don't use
+    `targetRotation` for the video stamp; it follows the phone.
+  - Photos also carry the place, address and note as XMP (`media/PlaceText.kt`), because the EXIF text
+    fields only hold ASCII.
+  - Drive uploads: one run at a time, resumable, errors sorted by `DriveError`. Use
+    `schedule(startOver = true)` when a setting changes.
+  - `geoimage_phone`, `geoimage_drive`, `forgotten_media.json` and `drive_queue.txt` are left out of
+    backups, because MediaStore ids mean other files on another phone.
+  - `release.yml` now checks `versionCode` and the release key's fingerprint.
+- Versions 1.1 to 1.3 refuse every in-app update on Android 9, and probably 10. People on those need to
+  install the next release by hand once, so please say so in its notes.

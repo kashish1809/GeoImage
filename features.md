@@ -167,7 +167,7 @@ Set from the Design button, and used for the preview, photos and videos alike.
 
 | Feature | Details |
 |---|---|
-| ⚠️ Start and stop | Route in the top-right menu starts recording where you go. A small label over the viewfinder shows the distance and time; tap it, or Route again, to stop. You can also stop from the notification |
+| ⚠️ Start and stop | Route in the top-right menu starts recording where you go. A small label over the viewfinder shows the distance and time; tap it, or Route again, to stop. You can also stop from the notification. Needs precise location, because approximate positions are kilometres off |
 | ⚠️ Keeps going in the background | Recording runs as a foreground service with a "Recording your route" notification, so it continues with the screen off or another app open. The notification shows the distance and time and has a Stop button |
 | Clean points | Fixes come every 5 seconds or so. Fixes less accurate than 35 m, and moves under 5 m, are skipped so the line doesn't wobble while you stand still |
 | Saved as you go | Each point is written to the phone straight away. If the app is closed while recording, the route is kept and ends at its last point |
@@ -187,7 +187,7 @@ The choice is remembered.
 | Group | Settings |
 |---|---|
 | Stamp | On the stamp: Your sign (with an on/off switch), Custom fields, GeoImage watermark, Weather and its units. Format: date format (31/12/2026, 12/31/2026 or 2026-12-31), 24-hour clock, coordinates (decimal, degrees/minutes/seconds, UTM or MGRS) |
-| Map | Provider (OpenStreetMap or Google Maps), Google key, Map type with previews, zoom from 12 (town) to 19 (building) |
+| Map | Provider (OpenStreetMap or Google Maps), Google key, Map type with previews, zoom from 12 (town) to 19 (building), or 17 for the free Terrain map |
 | Camera | Volume buttons take the picture, shutter sound, level line |
 | Saving | Photo quality, video quality, keep an unstamped copy, stamp animation, folder |
 | Backup | Back up now, Google Drive auto upload, Wi-Fi only, upload earlier captures |
@@ -221,7 +221,9 @@ All settings are remembered between launches.
 |---|---|
 | Back up now | Settings → Backup. Sends every capture through the share menu, so they can be saved to Google Drive or any other cloud app in one go. No setup |
 | ⚠️ Auto upload to Google Drive | Each new photo and video uploads by itself to a GeoImage folder in your Drive, in the background, and keeps trying until it's sent. Google asks once for permission to add files; GeoImage can only see the files it uploads. Needs a one-time Google setup (see "Google Drive uploads" in README.md) |
-| Wi-Fi only | On by default, so videos don't use mobile data |
+| Wi-Fi only | On by default, so videos don't use mobile data. Changing it counts straight away, for captures already waiting too |
+| Large videos | An upload that Android interrupts carries on from where it stopped |
+| Problems | Settings says when your Google storage is full or the Google setup isn't done. A GeoImage folder in Drive's trash isn't used; a new one is made |
 | Upload earlier captures | Sends the captures already in GeoImage too |
 | Sign in again | If Google asks for it, Settings says so and a tap signs in again. Waiting captures stay queued |
 
