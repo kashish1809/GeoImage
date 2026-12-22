@@ -11,6 +11,13 @@ command -v keytool >/dev/null || { echo "keytool is missing. Install a JDK, for 
 command -v gh >/dev/null || { echo "The GitHub CLI is missing. Install it, for example: sudo pacman -S github-cli"; exit 1; }
 gh auth status >/dev/null 2>&1 || { echo "Log in to GitHub first: gh auth login"; exit 1; }
 
+if [ ! -e "$KEY" ] && gh secret list --repo "$REPO" | grep -q SIGNING_KEYSTORE; then
+  echo "GitHub already has a signing key, but it isn't in $FOLDER on this computer."
+  echo "A new key would stop updates from installing for everyone who has GeoImage."
+  echo "Copy your backup to $KEY and run this again."
+  exit 1
+fi
+
 if [ -e "$KEY" ]; then
   echo "Using the key that is already in $KEY"
   read -rsp "Its password: " SIGNING_PASSWORD; echo
@@ -40,8 +47,4 @@ echo "Done. The key is in $KEY"
 echo "Back up that file and its password somewhere safe. If you lose either one, updates can't"
 echo "install over the app people already have."
 echo
-read -rp "Publish v1.0 on GitHub now? [y/N] " ANSWER
-if [ "$ANSWER" = y ] || [ "$ANSWER" = Y ]; then
-  gh workflow run release.yml --repo "$REPO" -f version=v1.0
-  echo "Started. It takes about 10 minutes: https://github.com/$REPO/actions"
-fi
+echo "To publish a version, see \"Making a release\" in README.md."
