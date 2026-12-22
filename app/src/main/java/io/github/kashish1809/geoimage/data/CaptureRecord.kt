@@ -43,6 +43,45 @@ class RecordStore(context: Context) {
         return added
     }
 
+    /** Adds many at once, writing the log a single time. Returns how many were added. */
+    @Synchronized
+    fun addAll(records: List<CaptureRecord>): Int {
+        if (records.isEmpty()) return 0
+        val used = _state.value.mapTo(HashSet()) { it.id }
+        val added = records.map { r ->
+            var id = r.id
+            while (!used.add(id)) id++
+            r.copy(id = id)
+        }
+        _state.value = _state.value + added
+        persist()
+        return added.size
+    }
+
+    /**
+     * MediaStore numbers of files the person took off the list but kept on the phone, so a scan of the
+     * GeoImage folder doesn't put them back.
+     */
+    private val forgottenFile = File(context.applicationContext.filesDir, "forgotten_media.json")
+    private val forgotten: MutableSet<Long> = loadForgotten()
+
+    @Synchronized
+    fun forgottenMedia(): Set<Long> = forgotten.toSet()
+
+    /** Takes a capture off the list but leaves the file, and remembers not to bring it back. */
+    @Synchronized
+    fun forget(record: CaptureRecord) {
+        mediaIdOf(record.uri)?.let { id ->
+            if (forgotten.add(id)) runCatching { forgottenFile.writeText(JSONArray(forgotten.toList()).toString()) }
+        }
+        remove(record.id)
+    }
+
+    private fun loadForgotten(): MutableSet<Long> = runCatching {
+        val array = JSONArray(forgottenFile.readText())
+        (0 until array.length()).mapTo(HashSet()) { array.getLong(it) }
+    }.getOrDefault(HashSet())
+
     @Synchronized
     fun remove(id: Long) {
         _state.value = _state.value.filterNot { it.id == id }
@@ -99,4 +138,11 @@ class RecordStore(context: Context) {
             tmp.delete()
         }
     }
+}
+
+/** The MediaStore number at the end of a capture's address, or null when it isn't a MediaStore address. */
+fun mediaIdOf(uri: String): Long? {
+    val parsed = runCatching { android.net.Uri.parse(uri) }.getOrNull() ?: return null
+    if (parsed.authority != android.provider.MediaStore.AUTHORITY) return null
+    return parsed.lastPathSegment?.toLongOrNull()
 }

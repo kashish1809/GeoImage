@@ -1,0 +1,175 @@
+package io.github.kashish1809.geoimage.media
+
+import android.Manifest
+import android.content.ContentUris
+import android.content.Context
+import android.content.pm.PackageManager
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.core.content.ContextCompat
+import androidx.exifinterface.media.ExifInterface
+import io.github.kashish1809.geoimage.data.CaptureRecord
+import io.github.kashish1809.geoimage.data.MediaType
+
+/**
+ * Finds the photos and videos already in GeoImage's own folders, such as those saved before the app
+ * was reinstalled, so they can go back on the capture list.
+ *
+ * After a reinstall Android no longer counts those files as GeoImage's, so reading them needs the
+ * "photos and videos" permission. Without it the folders look empty to the app.
+ */
+object FolderImport {
+
+    /** The permissions to ask for. Android 14 also lets the person allow only some photos. */
+    fun permissions(): Array<String> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
+    } else {
+        arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
+
+    /** True when GeoImage may read photos it didn't save itself, all of them or the ones the person picked. */
+    fun hasAccess(context: Context): Boolean {
+        fun granted(p: String) = ContextCompat.checkSelfPermission(context, p) == PackageManager.PERMISSION_GRANTED
+        return when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
+                granted(Manifest.permission.READ_MEDIA_IMAGES) ||
+                    granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> granted(Manifest.permission.READ_MEDIA_IMAGES)
+            else -> granted(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+    }
+
+    /** One file found in a GeoImage folder. */
+    data class Found(val mediaId: Long, val uri: Uri, val type: MediaType, val dateTaken: Long?, val dateAdded: Long)
+
+    /** Every photo and video in Pictures/<folder> and Movies/<folder> for each folder name given. */
+    fun find(context: Context, folders: Collection<String>): List<Found> {
+        val names = folders.map { it.trim().trim('/') }.filter { it.isNotEmpty() }.distinct()
+        if (names.isEmpty()) return emptyList()
+        return query(context, MediaType.PHOTO, Environment.DIRECTORY_PICTURES, names) +
+            query(context, MediaType.VIDEO, Environment.DIRECTORY_MOVIES, names)
+    }
+
+    private fun query(context: Context, type: MediaType, root: String, folders: List<String>): List<Found> {
+        val collection = when {
+            type == MediaType.VIDEO && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ->
+                MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+            type == MediaType.VIDEO -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+            else -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        }
+        val (selection, args) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // Android keeps the folder with a slash at the end, like "Pictures/GeoImage/".
+            val paths = folders.flatMap { listOf("$root/$it/", "$root/$it") }
+            "${MediaStore.MediaColumns.RELATIVE_PATH} IN (${paths.joinToString { "?" }})" to paths.toTypedArray()
+        } else {
+            @Suppress("DEPRECATION")
+            val column = MediaStore.MediaColumns.DATA
+            folders.joinToString(" OR ") { "$column LIKE ?" } to
+                folders.map { "%/$root/$it/%" }.toTypedArray()
+        }
+        val taken = if (type == MediaType.VIDEO) MediaStore.Video.VideoColumns.DATE_TAKEN else MediaStore.Images.ImageColumns.DATE_TAKEN
+        val projection = arrayOf(MediaStore.MediaColumns._ID, taken, MediaStore.MediaColumns.DATE_ADDED)
+        val found = ArrayList<Found>()
+        runCatching {
+            context.contentResolver.query(collection, projection, selection, args, null)?.use { c ->
+                val idCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                val takenCol = c.getColumnIndexOrThrow(taken)
+                val addedCol = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED)
+                while (c.moveToNext()) {
+                    val id = c.getLong(idCol)
+                    found += Found(
+                        mediaId = id,
+                        uri = ContentUris.withAppendedId(collection, id),
+                        type = type,
+                        dateTaken = if (c.isNull(takenCol)) null else c.getLong(takenCol).takeIf { it > 0 },
+                        dateAdded = c.getLong(addedCol) * 1000L,
+                    )
+                }
+            }
+        }
+        return found
+    }
+
+    /** Builds a capture from what the file itself says: where and when it was taken, the place and the note. */
+    fun toRecord(context: Context, found: Found): CaptureRecord = when (found.type) {
+        MediaType.PHOTO -> photoRecord(context, found)
+        MediaType.VIDEO -> videoRecord(context, found)
+    }
+
+    private fun photoRecord(context: Context, found: Found): CaptureRecord {
+        val meta = runCatching { PhotoMetadataReader.read(context, found.uri) }.getOrNull()
+        val exif = runCatching {
+            context.contentResolver.openInputStream(found.uri)?.use { ExifInterface(it) }
+        }.getOrNull()
+        val (title, address) = splitDescription(exif?.getAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION).orEmpty())
+        val time = meta?.takenAt ?: found.dateTaken ?: found.dateAdded
+        return CaptureRecord(
+            id = time,
+            uri = found.uri.toString(),
+            type = MediaType.PHOTO,
+            timestamp = time,
+            latitude = meta?.latitude,
+            longitude = meta?.longitude,
+            title = title,
+            address = address,
+            note = exif?.getAttribute(ExifInterface.TAG_USER_COMMENT).orEmpty().trim(),
+        )
+    }
+
+    private fun videoRecord(context: Context, found: Found): CaptureRecord {
+        val position = runCatching {
+            val retriever = MediaMetadataRetriever()
+            try {
+                val source = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_MEDIA_LOCATION) ==
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    runCatching { MediaStore.setRequireOriginal(found.uri) }.getOrDefault(found.uri)
+                } else {
+                    found.uri
+                }
+                retriever.setDataSource(context, source)
+                parseIso6709(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION))
+            } finally {
+                retriever.release()
+            }
+        }.getOrNull()
+        val time = found.dateTaken ?: found.dateAdded
+        return CaptureRecord(
+            id = time,
+            uri = found.uri.toString(),
+            type = MediaType.VIDEO,
+            timestamp = time,
+            latitude = position?.first,
+            longitude = position?.second,
+            title = "",
+            address = "",
+            note = "",
+        )
+    }
+
+    /**
+     * GeoImage writes the place and the address into the photo as one line, "Place, street, town".
+     * The first part becomes the title and the rest the address.
+     */
+    fun splitDescription(description: String): Pair<String, String> {
+        val text = description.trim()
+        if (text.isEmpty()) return "" to ""
+        val title = text.substringBefore(", ").trim()
+        val rest = text.substringAfter(", ", "").trim()
+        return title to rest
+    }
+
+    /** Reads a video's position, written like "+12.9716+077.5946/" or "+12.97-077.59+920.0/". */
+    fun parseIso6709(value: String?): Pair<Double, Double>? {
+        val match = Regex("""([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)""").find(value ?: return null) ?: return null
+        val lat = match.groupValues[1].toDoubleOrNull() ?: return null
+        val lon = match.groupValues[2].toDoubleOrNull() ?: return null
+        if (lat !in -90.0..90.0 || lon !in -180.0..180.0 || (lat == 0.0 && lon == 0.0)) return null
+        return lat to lon
+    }
+}

@@ -1,5 +1,11 @@
 package io.github.kashish1809.geoimage
 
+import io.github.kashish1809.geoimage.data.mediaIdOf
+import io.github.kashish1809.geoimage.media.FolderImport
+import java.util.concurrent.atomic.AtomicBoolean
+import android.provider.MediaStore
+import android.os.Build
+import android.content.IntentSender
 import android.Manifest
 import android.app.Application
 import android.content.pm.PackageManager
@@ -91,6 +97,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val settings: StateFlow<AppSettings> = settingsRepo.state
 
     private val recordStore = RecordStore(app)
+    /** True while the GeoImage folders are being scanned, so two scans don't add the same file twice. */
+    private val importing = AtomicBoolean(false)
     val records: StateFlow<List<CaptureRecord>> = recordStore.state
 
     private val tracker = LocationTracker(app)
@@ -169,6 +177,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch { mapProvider.removeOldTiles() }
+        viewModelScope.launch { importFolder() }
         viewModelScope.launch(Dispatchers.IO) {
             if (logoFile.exists()) _logo.value = BitmapFactory.decodeFile(logoFile.absolutePath)
         }
@@ -879,7 +888,53 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         false
     }
 
-    fun forget(record: CaptureRecord) = recordStore.remove(record.id)
+    fun forget(record: CaptureRecord) = recordStore.forget(record)
+
+    /**
+     * Android asks before an app deletes a file it didn't save itself, such as a photo from before
+     * GeoImage was reinstalled. This is that request, for Android 11 and later; null where it can't be made.
+     */
+    fun deleteRequest(records: List<CaptureRecord>): IntentSender? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || records.isEmpty()) return null
+        val uris = records.mapNotNull { r -> runCatching { Uri.parse(r.uri) }.getOrNull() }
+        return runCatching {
+            MediaStore.createDeleteRequest(getApplication<Application>().contentResolver, uris).intentSender
+        }.getOrNull()
+    }
+
+    /** After the person agreed to delete, takes the captures whose files are now gone off the list. */
+    suspend fun dropDeleted(records: List<CaptureRecord>): Int = withContext(Dispatchers.IO) {
+        var dropped = 0
+        for (r in records) {
+            if (isGone(Uri.parse(r.uri))) {
+                recordStore.remove(r.id)
+                dropped++
+            }
+        }
+        dropped
+    }
+
+    /**
+     * Puts photos and videos that are in GeoImage's folders but not on the list back on it, such as
+     * those saved before a reinstall. Needs the photos and videos permission; does nothing without it.
+     * Returns how many were added.
+     */
+    suspend fun importFolder(): Int {
+        val app = getApplication<Application>()
+        if (!FolderImport.hasAccess(app) || !importing.compareAndSet(false, true)) return 0
+        return try {
+            withContext(Dispatchers.IO) {
+                val folders = setOf(settings.value.folderName, AppSettings().folderName)
+                val known = HashSet<Long>()
+                records.value.forEach { r -> mediaIdOf(r.uri)?.let(known::add) }
+                known += recordStore.forgottenMedia()
+                val missing = FolderImport.find(app, folders).filter { it.mediaId !in known }
+                recordStore.addAll(missing.map { FolderImport.toRecord(app, it) })
+            }
+        } finally {
+            importing.set(false)
+        }
+    }
 
     suspend fun exportCsv(): File = ReportExporter.exportCsv(getApplication(), records.value)
 
