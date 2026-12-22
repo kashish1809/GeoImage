@@ -1,5 +1,8 @@
 package io.github.kashish1809.geoimage
 
+import androidx.activity.SystemBarStyle
+import android.graphics.Color
+import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
@@ -22,7 +25,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // After installing with the installer's Open button, tapping the app's icon can stack a second
+        // copy on top of the first. Closing it shows the one already open.
+        if (!isTaskRoot && intent?.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+            finish()
+            return
+        }
+        // GeoImage is always dark, so the clock and battery are light even when the phone is in light mode.
+        enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         setContent {
             // The same view model the screens use, so a change in Settings restyles the app at once.
             val vm: MainViewModel = viewModel()

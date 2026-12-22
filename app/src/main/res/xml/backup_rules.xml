@@ -4,4 +4,10 @@
     <exclude domain="file" path="captures.json" />
     <!-- Your own Google Maps key stays on this phone. -->
     <exclude domain="sharedpref" path="geoimage_keys.xml" />
+    <!-- These hold file numbers and counts that only mean something on this phone. -->
+    <exclude domain="file" path="forgotten_media.json" />
+    <exclude domain="file" path="drive_queue.txt" />
+    <exclude domain="sharedpref" path="geoimage_google_usage.xml" />
+    <exclude domain="sharedpref" path="geoimage_phone.xml" />
+    <exclude domain="sharedpref" path="geoimage_drive.xml" />
 </full-backup-content>

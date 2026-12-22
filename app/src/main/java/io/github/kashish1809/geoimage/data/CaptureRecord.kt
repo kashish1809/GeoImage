@@ -1,5 +1,9 @@
 package io.github.kashish1809.geoimage.data
 
+import java.util.concurrent.atomic.AtomicBoolean
+import java.io.IOException
+import java.io.FileNotFoundException
+import android.util.AtomicFile
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,14 +30,31 @@ data class CaptureRecord(
     val placeLabel: String get() = title.ifBlank { "No address" }
 }
 
-/** Keeps the capture log in a small JSON file in app storage. */
-class RecordStore(context: Context) {
+/**
+ * Keeps the capture log in a small JSON file in app storage. There is one for the whole app: the
+ * file is always written from the list in memory, so two copies would undo each other's changes.
+ */
+class RecordStore private constructor(context: Context) {
     private val file = File(context.applicationContext.filesDir, "captures.json")
+    // Written to storage in full before it takes the old file's place, so a flat battery can't empty it.
+    private val log = AtomicFile(file)
     private val _state = MutableStateFlow(load())
     val state: StateFlow<List<CaptureRecord>> = _state.asStateFlow()
 
+    /** True while the GeoImage folders are being scanned, so two scans don't run at once. */
+    val importing = AtomicBoolean(false)
+
     @Synchronized
     fun add(record: CaptureRecord): CaptureRecord {
+        // A folder scan may have found the file first. The app knows more about it, so that wins.
+        val media = mediaIdOf(record.uri)
+        val listed = if (media == null) null else _state.value.firstOrNull { mediaIdOf(it.uri) == media }
+        if (listed != null) {
+            val merged = record.copy(id = listed.id)
+            _state.value = _state.value.map { if (it.id == listed.id) merged else it }
+            persist()
+            return merged
+        }
         // Ids come from the clock. The gallery needs each one to be different.
         var id = record.id
         while (_state.value.any { it.id == id }) id++
@@ -66,7 +87,7 @@ class RecordStore(context: Context) {
      * MediaStore numbers of files the person took off the list but kept on the phone, so a scan of the
      * GeoImage folder doesn't put them back.
      */
-    private val forgottenFile = File(context.applicationContext.filesDir, "forgotten_media.json")
+    private val forgottenFile = AtomicFile(File(context.applicationContext.filesDir, "forgotten_media.json"))
     private val forgotten: MutableSet<Long> = loadForgotten()
 
     @Synchronized
@@ -76,13 +97,13 @@ class RecordStore(context: Context) {
     @Synchronized
     fun forget(record: CaptureRecord) {
         mediaIdOf(record.uri)?.let { id ->
-            if (forgotten.add(id)) runCatching { forgottenFile.writeText(JSONArray(forgotten.toList()).toString()) }
+            if (forgotten.add(id)) forgottenFile.save(JSONArray(forgotten.toList()).toString())
         }
         remove(record.id)
     }
 
     private fun loadForgotten(): MutableSet<Long> = runCatching {
-        val array = JSONArray(forgottenFile.readText())
+        val array = JSONArray(forgottenFile.readFully().decodeToString())
         (0 until array.length()).mapTo(HashSet()) { array.getLong(it) }
     }.getOrDefault(HashSet())
 
@@ -95,9 +116,10 @@ class RecordStore(context: Context) {
     fun find(id: Long): CaptureRecord? = _state.value.firstOrNull { it.id == id }
 
     private fun load(): List<CaptureRecord> {
-        if (!file.exists()) return emptyList()
         val array = try {
-            JSONArray(file.readText())
+            JSONArray(log.readFully().decodeToString())
+        } catch (e: FileNotFoundException) {
+            return emptyList()
         } catch (e: Exception) {
             // Set the unreadable log aside instead of writing over it with the next capture.
             runCatching { file.copyTo(File(file.parentFile, "${file.name}.damaged"), overwrite = true) }
@@ -135,12 +157,32 @@ class RecordStore(context: Context) {
                     .put("note", r.note)
             )
         }
-        val tmp = File(file.parentFile, "${file.name}.tmp")
-        tmp.writeText(array.toString())
-        if (!tmp.renameTo(file)) {
-            file.writeText(array.toString())
-            tmp.delete()
-        }
+        log.save(array.toString())
+    }
+
+    companion object {
+        @Volatile private var instance: RecordStore? = null
+
+        fun get(context: Context): RecordStore =
+            instance ?: synchronized(this) { instance ?: RecordStore(context).also { instance = it } }
+    }
+}
+
+/**
+ * Replaces the file's contents, or leaves the old ones when it can't, for example on a full phone.
+ * The list in memory is still right then, and the next change writes it again.
+ */
+private fun AtomicFile.save(text: String) {
+    val out = try {
+        startWrite()
+    } catch (e: IOException) {
+        return
+    }
+    try {
+        out.write(text.toByteArray())
+        finishWrite(out)
+    } catch (e: IOException) {
+        failWrite(out)
     }
 }
 

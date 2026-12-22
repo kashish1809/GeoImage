@@ -2,6 +2,8 @@
 
 package io.github.kashish1809.geoimage.ui
 
+import androidx.lifecycle.withResumed
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -79,6 +81,7 @@ import io.github.kashish1809.geoimage.route.RouteNames
 fun ReportsScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
     val records by vm.records.collectAsStateWithLifecycle()
     val sorted = remember(records) { records.sortedByDescending { it.timestamp } }
     val photos = records.count { it.type == MediaType.PHOTO }
@@ -105,7 +108,8 @@ fun ReportsScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
         scope.launch {
             try {
                 runCatching { export() }
-                    .onSuccess { shareFile(context, it, mime) }
+                    // Android ignores the share menu while the app is in the background, so wait until it's back.
+                    .onSuccess { file -> lifecycleOwner.lifecycle.withResumed { shareFile(context, file, mime) } }
                     .onFailure {
                         // Leaving the screen cancels the export; that isn't a failure to report.
                         if (it !is CancellationException) {

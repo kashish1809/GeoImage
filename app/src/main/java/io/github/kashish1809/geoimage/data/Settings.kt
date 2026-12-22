@@ -230,13 +230,17 @@ data class AppSettings(
 }
 
 /** Settings persisted in SharedPreferences and exposed as a StateFlow. */
-class SettingsRepository(context: Context) {
+class SettingsRepository private constructor(context: Context) {
     private val prefs = context.applicationContext
         .getSharedPreferences("geoimage_settings", Context.MODE_PRIVATE)
 
     /** The Google key lives apart from the other settings so backups can leave it out. */
     private val keys = context.applicationContext
         .getSharedPreferences("geoimage_keys", Context.MODE_PRIVATE)
+
+    /** What only makes sense on this phone, and is left out of backups too. */
+    private val phone = context.applicationContext
+        .getSharedPreferences("geoimage_phone", Context.MODE_PRIVATE)
     private val _state = MutableStateFlow(load())
     val state: StateFlow<AppSettings> = _state.asStateFlow()
 
@@ -292,7 +296,7 @@ class SettingsRepository(context: Context) {
             shutterSound = prefs.getBoolean("shutterSound", d.shutterSound),
             stampAnimation = prefs.getBoolean("stampAnimation", d.stampAnimation),
             settingsClassic = prefs.getBoolean("settingsClassic", d.settingsClassic),
-            folderPromptDismissed = prefs.getBoolean("folderPromptDismissed", d.folderPromptDismissed),
+            folderPromptDismissed = phone.getBoolean("folderPromptDismissed", d.folderPromptDismissed),
             // Until the user picks, guess from the phone's country.
             googleFreeTier = enumOr(prefs.getString("googleFreeTier", null), if (inIndia()) GoogleFreeTier.INDIA else GoogleFreeTier.OTHER),
             autoUploadDrive = prefs.getBoolean("autoUploadDrive", d.autoUploadDrive),
@@ -359,7 +363,6 @@ class SettingsRepository(context: Context) {
             .putBoolean("shutterSound", s.shutterSound)
             .putBoolean("stampAnimation", s.stampAnimation)
             .putBoolean("settingsClassic", s.settingsClassic)
-            .putBoolean("folderPromptDismissed", s.folderPromptDismissed)
             .putString("googleFreeTier", s.googleFreeTier.name)
             .putBoolean("autoUploadDrive", s.autoUploadDrive)
             .putBoolean("driveWifiOnly", s.driveWifiOnly)
@@ -379,9 +382,19 @@ class SettingsRepository(context: Context) {
             .putString("appBackground", s.appBackground.name)
             .putString("mapSource", s.mapSource.name)
             .apply()
+        // The offer to show earlier photos must come back after a reinstall, so this isn't backed up.
+        phone.edit().putBoolean("folderPromptDismissed", s.folderPromptDismissed).apply()
         if (keys.getString("googleApiKey", "") != s.googleApiKey) {
             keys.edit().putString("googleApiKey", s.googleApiKey).apply()
         }
+    }
+
+    companion object {
+        @Volatile private var instance: SettingsRepository? = null
+
+        /** One for the whole app: every change saves all the settings, so two copies would undo each other. */
+        fun get(context: Context): SettingsRepository =
+            instance ?: synchronized(this) { instance ?: SettingsRepository(context).also { instance = it } }
     }
 
     private inline fun <reified T : Enum<T>> enumOr(name: String?, default: T): T =

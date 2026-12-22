@@ -11,6 +11,9 @@ import io.github.kashish1809.geoimage.data.MediaType
 import java.io.File
 import java.util.Locale
 
+/** The most captures that can go to another app in one go. */
+const val MAX_SHARED = 300
+
 fun shareRecord(context: Context, record: CaptureRecord) {
     val mime = if (record.type == MediaType.VIDEO) "video/mp4" else "image/jpeg"
     shareUri(context, Uri.parse(record.uri), mime, "Share ${record.type.name.lowercase(Locale.US)}")
@@ -19,6 +22,15 @@ fun shareRecord(context: Context, record: CaptureRecord) {
 /** Shares several captures in one go. Photos and videos can be mixed. */
 fun shareRecords(context: Context, records: List<CaptureRecord>, title: String = "Share ${records.size} captures") {
     if (records.size == 1) return shareRecord(context, records.first())
+    if (records.size > MAX_SHARED) {
+        // Android can't hand over a list this long, and closes the app that tries.
+        Toast.makeText(
+            context,
+            "That's too many to send at once. Pick up to $MAX_SHARED, or use Reports, Export for one zip file.",
+            Toast.LENGTH_LONG,
+        ).show()
+        return
+    }
     val uris = ArrayList(records.map { Uri.parse(it.uri) })
     val mime = when {
         records.all { it.type == MediaType.PHOTO } -> "image/jpeg"
@@ -68,5 +80,8 @@ internal fun startSafely(context: Context, intent: Intent) {
         context.startActivity(intent)
     } catch (e: ActivityNotFoundException) {
         Toast.makeText(context, "No app found to open this", Toast.LENGTH_SHORT).show()
+    } catch (e: RuntimeException) {
+        // Android refuses when a file was deleted in another app, or GeoImage may no longer read it.
+        Toast.makeText(context, "Couldn't open this. A file may have been deleted or moved.", Toast.LENGTH_LONG).show()
     }
 }
