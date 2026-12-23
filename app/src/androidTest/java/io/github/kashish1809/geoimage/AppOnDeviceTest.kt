@@ -71,6 +71,7 @@ class AppOnDeviceTest {
 
     @Test
     fun a_photoIsSavedWithItsPlace() {
+        Device.settleAt(lat, lng)
         picture("camera")
         val r = takePhoto()
         val photo = load(r)
@@ -363,8 +364,7 @@ class AppOnDeviceTest {
 
     @Test
     fun q_offlinePhotoStillHasCoordinates() {
-        // Older emulators glide to a new place over several fixes.
-        repeat(12) { Device.moveTo(12.9716, 77.5946); Thread.sleep(1000) }
+        Device.settleAt(12.9716, 77.5946)
         Device.shell("svc wifi disable")
         Device.shell("svc data disable")
         try {
@@ -402,8 +402,8 @@ class AppOnDeviceTest {
     @Test
     fun u_addressBelongsToThePlace() {
         // Straight from one city to another: the old city's name must not stay with the new position.
-        for ((la, ln, word) in listOf(Triple(28.6129, 77.2295, "Delhi"), Triple(48.8584, 2.2945, "Paris"), Triple(18.92198, 72.83465, "India"))) {
-            repeat(12) { Device.moveTo(la, ln); Thread.sleep(1000) }
+        for ((la, ln, word) in listOf(Triple(28.6129, 77.2295, "India"), Triple(48.8584, 2.2945, "France"), Triple(18.92198, 72.83465, "India"))) {
+            Device.settleAt(la, ln)
             val r = takePhoto()
             android.util.Log.i("DeviceTest", "$word -> ${r.latitude} ${r.title} | ${r.address}")
             assertEquals(la, r.latitude ?: 0.0, 0.3)

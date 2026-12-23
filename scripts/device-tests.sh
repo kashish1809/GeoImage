@@ -30,7 +30,7 @@ for T in $(grep -oE 'fun [a-z]_[A-Za-z]+' app/src/androidTest/java/io/github/kas
   # The oldest emulators' pretend camera sometimes breaks by itself, so a failed test gets one more try.
   for TRY in 1 2; do
     adb logcat -c
-    timeout 300 adb shell am instrument -w -e consoleToken "$TOKEN" -e class $APP.AppOnDeviceTest#$T $APP.test/androidx.test.runner.AndroidJUnitRunner > one.txt
+    timeout 420 adb shell am instrument -w -e consoleToken "$TOKEN" -e class $APP.AppOnDeviceTest#$T $APP.test/androidx.test.runner.AndroidJUnitRunner > one.txt
     grep -q '^OK (' one.txt && { echo "@@PASS $T (try $TRY)"; break; }
     [ $TRY = 2 ] && { echo "@@FAIL $T"; FAILED=1; } || echo "@@RETRY $T"
     grep -vE '^\s+at (androidx|org.junit|java|android|dalvik|com.android)' one.txt | head -14; crashes

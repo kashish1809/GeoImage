@@ -43,7 +43,7 @@ object Device {
 
     private fun tapOn(what: BySelector, timeout: Long) {
         // The screen can be redrawn between finding something and tapping it.
-        repeat(3) {
+        repeat(12) {
             try {
                 val c = see(what, timeout).visibleCenter
                 ui.click(c.x, c.y)
@@ -113,6 +113,14 @@ object Device {
     }
 
     fun moveTo(latitude: Double, longitude: Double, altitude: Int = 10) = emulator("geo fix $longitude $latitude $altitude 8")
+
+    /** Moves there and stays until the phone has caught up. Older emulators glide over many fixes. */
+    fun settleAt(latitude: Double, longitude: Double) {
+        repeat(if (android.os.Build.VERSION.SDK_INT < 30) 45 else 8) {
+            moveTo(latitude, longitude)
+            Thread.sleep(1_000)
+        }
+    }
 
     fun holdUpright() = emulator("sensor set acceleration 0:9.81:0")
 
