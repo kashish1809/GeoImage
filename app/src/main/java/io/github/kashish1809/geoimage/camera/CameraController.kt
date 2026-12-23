@@ -155,17 +155,51 @@ class CameraController(private val context: Context) {
             return
         }
 
+        // Not every camera has a video size in the chosen shape and quality, so simpler ones are tried
+        // next. The stamp comes first: a video without it is the last resort.
+        val chosen = videoQuality.toCameraQuality()
+        val shape = if (aspect == AspectOption.RATIO_16_9) AspectRatio.RATIO_16_9 else AspectRatio.RATIO_4_3
+        val tries = listOf(true, false).flatMap { stamp ->
+            listOf(VideoTry(chosen, shape, stamp), VideoTry(chosen, null, stamp), VideoTry(Quality.LOWEST, null, stamp))
+        }
+        var problem: Exception? = null
+        for (t in tries) {
+            try {
+                bindVideo(cameraProvider, owner, selector, preview, t)
+                observeCamera(owner)
+                return
+            } catch (e: Exception) {
+                Log.w(TAG, "Video settings not supported: $t", e)
+                if (problem == null) problem = e
+                cameraProvider.unbindAll()
+                overlayEffect?.close()
+                overlayEffect = null
+                // Left empty, so the record button says the camera isn't ready instead of doing nothing.
+                videoCapture = null
+                videoStampActive = false
+            }
+        }
+        throw problem ?: IllegalStateException("no video settings to try")
+    }
+
+    /** One way to set the camera up for video. A null [shape] takes whatever the camera offers. */
+    private data class VideoTry(val quality: Quality, val shape: Int?, val stamp: Boolean)
+
+    private fun bindVideo(
+        cameraProvider: ProcessCameraProvider,
+        owner: LifecycleOwner,
+        selector: CameraSelector,
+        preview: Preview,
+        t: VideoTry,
+    ) {
         val recorder = Recorder.Builder()
-            .setQualitySelector(
-                QualitySelector.from(videoQuality.toCameraQuality(), FallbackStrategy.lowerQualityOrHigherThan(Quality.SD))
-            )
-            .setAspectRatio(if (aspect == AspectOption.RATIO_16_9) AspectRatio.RATIO_16_9 else AspectRatio.RATIO_4_3)
+            .setQualitySelector(QualitySelector.from(t.quality, FallbackStrategy.lowerQualityOrHigherThan(Quality.SD)))
+            .apply { if (t.shape != null) setAspectRatio(t.shape) }
             .build()
         videoRotation = targetRotation
         val video = VideoCapture.Builder(recorder).setTargetRotation(targetRotation).build()
-        videoCapture = video
-
-        camera = try {
+        val group = UseCaseGroup.Builder().addUseCase(preview).addUseCase(video)
+        if (t.stamp) {
             val effect = OverlayEffect(
                 CameraEffect.VIDEO_CAPTURE,
                 0,
@@ -173,21 +207,11 @@ class CameraController(private val context: Context) {
             ) { error -> Log.w(TAG, "Video stamp overlay error", error) }
             effect.setOnDrawListener { frame -> drawVideoStamp(frame) }
             overlayEffect = effect
-            val group = UseCaseGroup.Builder()
-                .addUseCase(preview)
-                .addUseCase(video)
-                .addEffect(effect)
-                .build()
-            cameraProvider.bindToLifecycle(owner, selector, group).also { videoStampActive = true }
-        } catch (e: Exception) {
-            Log.w(TAG, "Overlay effect not supported, recording without burned-in stamp", e)
-            overlayEffect?.close()
-            overlayEffect = null
-            cameraProvider.unbindAll()
-            videoStampActive = false
-            cameraProvider.bindToLifecycle(owner, selector, preview, video)
+            group.addEffect(effect)
         }
-        observeCamera(owner)
+        camera = cameraProvider.bindToLifecycle(owner, selector, group.build())
+        videoCapture = video
+        videoStampActive = t.stamp
     }
 
     private fun observeCamera(owner: LifecycleOwner) {
