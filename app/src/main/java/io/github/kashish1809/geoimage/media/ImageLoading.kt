@@ -51,8 +51,9 @@ object ImageLoading {
     fun decodeSampled(context: Context, uri: Uri, maxSide: Int): Bitmap? {
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            ?: throw IOException("Cannot open $uri")
+        // Only the size is read here, so decodeStream always answers null. That isn't a failure.
+        val input = resolver.openInputStream(uri) ?: throw IOException("Cannot open $uri")
+        input.use { BitmapFactory.decodeStream(it, null, bounds) }
         val longest = max(bounds.outWidth, bounds.outHeight)
         if (longest <= 0) return null
         val options = BitmapFactory.Options().apply {

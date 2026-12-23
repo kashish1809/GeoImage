@@ -30,6 +30,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import androidx.exifinterface.media.ExifInterface
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.kashish1809.geoimage.media.ImageLoading
 import java.io.File
 import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
@@ -121,6 +124,46 @@ class PartsOnDeviceTest {
         val installed = signers.invoke(UpdateInstaller(context), pm.getPackageInfo(context.packageName, flags)) as Set<*>
         assertEquals(1, archive.size)
         assertEquals(installed, archive)
+    }
+
+    /** A photo saved on its side with a note saying how to turn it, as most phones do. Red is at the top when upright. */
+    private fun photoOnItsSide(withPlace: Boolean): Uri {
+        val file = File(context.cacheDir, "side_$withPlace.jpg")
+        val b = drawing(1600, 1200)
+        Canvas(b).drawRect(0f, 0f, 300f, 1200f, android.graphics.Paint().apply { color = Color.RED })
+        file.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        ExifInterface(file).apply {
+            setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_ROTATE_90.toString())
+            if (withPlace) setLatLong(18.92198, 72.83465)
+            saveAttributes()
+        }
+        return Uri.fromFile(file)
+    }
+
+    private fun isRed(c: Int) = Color.red(c) > 180 && Color.green(c) < 90
+
+    @Test
+    fun pickedPhotosAndLogosAreUpright() = runBlocking {
+        val uri = photoOnItsSide(withPlace = true)
+        val small = ImageLoading.decodeSampled(context, uri, 800)!!
+        assertEquals(800, small.width)
+        val app = context.applicationContext as android.app.Application
+        lateinit var vm: MainViewModel
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { vm = MainViewModel(app) }
+
+        assertTrue("The logo wasn't accepted", vm.setLogo(uri))
+        val logo = vm.logo.value!!
+        assertTrue("Logo ${logo.width}x${logo.height} isn't upright", logo.height > logo.width && isRed(logo.getPixel(logo.width / 2, 5)))
+        vm.updateSettings { it.copy(useLogo = false) }
+
+        val result = vm.stampPickedPhotos(listOf(uri, photoOnItsSide(withPlace = false), Uri.fromFile(File("/none.jpg"))))
+        assertEquals("$result", 1, result.stamped)
+        assertEquals("$result", 1, result.noLocation)
+        assertEquals("$result", 1, result.failed)
+        val saved = ImageLoading.decodeSampled(context, Uri.parse(result.last!!.uri), 4000)!!
+        Device.keep("picked_photo", saved)
+        assertTrue("Stamped ${saved.width}x${saved.height} isn't upright", saved.height > saved.width && isRed(saved.getPixel(saved.width / 2, 5)))
+        assertEquals(18.92198, result.last!!.latitude!!, 0.001)
     }
 
     /** A pretend Google Drive that loses the connection partway, then remembers what it got. */

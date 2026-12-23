@@ -43,9 +43,10 @@ class AppOnDeviceTest {
 
     @Before
     fun start() {
+        android.util.Log.i("DeviceTest", "start")
         Device.holdUpright()
         Device.moveTo(lat, lng)
-        SettingsRepository.get(context).update { it.copy(autoCheckUpdates = false) }
+        SettingsRepository.get(context).update { it.copy(autoCheckUpdates = false, manualEnabled = false) }
         open()
         repeat(4) { Device.moveTo(lat, lng); Thread.sleep(700) }
     }
@@ -218,7 +219,7 @@ class AppOnDeviceTest {
         openMenu()
         picture("menu")
         tap("Settings")
-        see(By.desc("Back"))
+        see(By.text("Photos"))
         picture("settings")
         for (name in sections) {
             scrollTo(name)
@@ -241,7 +242,7 @@ class AppOnDeviceTest {
     private fun scrollTo(name: String, desc: Boolean = false) {
         val what = if (desc) By.desc(name) else By.text(name)
         for (down in listOf(true, false)) repeat(6) {
-            if (ui.hasObject(what.pkg(Device.APP))) return
+            if (ui.hasObject(what)) return
             val (a, b) = if (down) 3 to 1 else 1 to 3
             ui.swipe(ui.displayWidth / 2, ui.displayHeight * a / 4, ui.displayWidth / 2, ui.displayHeight * b / 4, 25)
             Thread.sleep(300)
@@ -362,12 +363,12 @@ class AppOnDeviceTest {
 
     @Test
     fun q_offlinePhotoStillHasCoordinates() {
+        repeat(2) { Device.moveTo(12.9716, 77.5946); Thread.sleep(300) }
         Device.shell("svc wifi disable")
         Device.shell("svc data disable")
         try {
-            Thread.sleep(2000)
-            open()
-            repeat(4) { Device.moveTo(12.9716, 77.5946); Thread.sleep(1000) }
+            Thread.sleep(3000)
+            picture("offline")
             val r = takePhoto()
             Device.keep("photo_offline", load(r))
             assertEquals(12.9716, r.latitude ?: 0.0, 0.01)
@@ -395,6 +396,18 @@ class AppOnDeviceTest {
         ui.findObject(By.text("Preview"))?.click()
         waitFor("the after photo and the picture with both", 40_000) { records.count { it.id !in before } == 2 }
         records.filter { it.id !in before }.maxByOrNull { load(it).width }?.let { Device.keep("before_after", load(it)) }
+    }
+
+    @Test
+    fun u_addressBelongsToThePlace() {
+        // Straight from one city to another: the old city's name must not stay with the new position.
+        for ((la, ln, word) in listOf(Triple(28.6129, 77.2295, "Delhi"), Triple(48.8584, 2.2945, "Paris"), Triple(18.92198, 72.83465, "India"))) {
+            repeat(3) { Device.moveTo(la, ln); Thread.sleep(300) }
+            val r = takePhoto()
+            android.util.Log.i("DeviceTest", "$word -> ${r.latitude} ${r.title} | ${r.address}")
+            assertEquals(la, r.latitude ?: 0.0, 0.01)
+            assertTrue("$word expected, got ${r.title} ${r.address}", r.title.isBlank() || r.title == "No address" || word in r.title + r.address)
+        }
     }
 
     @Test

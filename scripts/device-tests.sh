@@ -31,9 +31,18 @@ for T in $(grep -oE 'fun [a-z]_[A-Za-z]+' app/src/androidTest/java/io/github/kas
   timeout 240 adb shell am instrument -w -e consoleToken "$TOKEN" -e class $APP.AppOnDeviceTest#$T $APP.test/androidx.test.runner.AndroidJUnitRunner > one.txt
   if grep -q '^OK (' one.txt; then echo "@@PASS $T"; else
     echo "@@FAIL $T"; FAILED=1; grep -vE '^\s+at (androidx|org.junit|java|android|dalvik|com.android)' one.txt | head -14; crashes
+    adb logcat -d 2>/dev/null | grep -E ' [EW] (Recorder|VideoCapture|VideoEncoder|Camera|EncoderImpl|AudioSource|SurfaceProcessor|DefaultSurfaceProcessor|OverlayEffect|MediaCodec|CameraStateRegistry|ACodec)|DeviceTest' | tail -25 | cut -c1-240
   fi
 done
 mkdir -p shots; adb pull "/sdcard/Android/data/$APP/files/shots/." shots/ >/dev/null 2>&1
+
+echo "== Removed and installed again"
+adb uninstall $APP >/dev/null; adb install -r -t app/build/outputs/apk/debug/app-debug.apk; grant
+adb logcat -c
+timeout 240 adb shell am instrument -w -e consoleToken "$TOKEN" -e class $APP.AfterReinstallTest $APP.test/androidx.test.runner.AndroidJUnitRunner > one.txt
+if grep -q '^OK (' one.txt; then echo "@@PASS reinstall"; else echo "@@FAIL reinstall"; FAILED=1; grep -vE '^\s+at (androidx|org.junit|java|android|dalvik|com.android)' one.txt | head -14; crashes; fi
+adb logcat -d | grep DeviceTest | cut -c1-240
+adb pull "/sdcard/Android/data/$APP/files/shots/." shots/ >/dev/null 2>&1
 
 echo "== Random taps, with permissions"
 monkey() { # $1 = name, $2 = seed
@@ -42,7 +51,6 @@ monkey() { # $1 = name, $2 = seed
   if grep -qE 'CRASH: '"$APP"'|NOT RESPONDING: '"$APP" monkey.txt || adb logcat -d -b crash | grep -q "$APP"; then
     echo "@@FAIL monkey_$1"; FAILED=1; grep -A 22 'CRASH\|NOT RESPONDING' monkey.txt | head -45; crashes
   else echo "@@PASS monkey_$1"; fi
-  adb exec-out screencap -p > "shots/monkey_$1.png" 2>/dev/null
 }
 monkey debug 101
 echo "== The shrunk release build"

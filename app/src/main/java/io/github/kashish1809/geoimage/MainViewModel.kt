@@ -363,6 +363,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         lastLookupAt = now
         geocodeJob = viewModelScope.launch {
             val address = resolver.resolve(loc.latitude, loc.longitude, settings.value.googleKeyInUse) ?: return@launch
+            // The phone may have moved on, or got its first good fix, during the lookup.
+            val here = _location.value
+            if (here != null && AddressPolicy.isWrong(loc.distanceTo(here))) {
+                lastLookupAt = null
+                return@launch
+            }
             _address.value = address
             addressFrom = loc
             lookUpAgain = false

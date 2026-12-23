@@ -88,6 +88,18 @@ object Device {
 
     /** Talks to the emulator itself, to move the phone or turn it. */
     private fun emulator(vararg commands: String) {
+        // The network takes a moment to come back after the offline test.
+        for (left in 20 downTo 0) {
+            try {
+                return ask(commands)
+            } catch (e: java.io.IOException) {
+                if (left == 0) throw e
+                Thread.sleep(1_000)
+            }
+        }
+    }
+
+    private fun ask(commands: Array<out String>) {
         val token = InstrumentationRegistry.getArguments().getString("consoleToken").orEmpty()
         Socket("10.0.2.2", 5554).use { s ->
             s.soTimeout = 5_000
