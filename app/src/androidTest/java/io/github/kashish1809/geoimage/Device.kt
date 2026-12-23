@@ -33,7 +33,7 @@ object Device {
     }
 
     fun see(what: BySelector, timeout: Long = 10_000): UiObject2 =
-        ui.wait(Until.findObject(what.pkg(APP)), timeout) ?: run {
+        ui.wait(Until.findObject(By.copy(what).pkg(APP)), timeout) ?: run {
             picture("missing_${System.currentTimeMillis() % 100000}")
             throw AssertionError("Not on screen: $what. Showing: ${words()}")
         }

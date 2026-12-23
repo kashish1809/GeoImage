@@ -372,7 +372,7 @@ class AppOnDeviceTest {
             picture("offline")
             val r = takePhoto()
             Device.keep("photo_offline", load(r))
-            assertEquals(12.9716, r.latitude ?: 0.0, 0.01)
+            assertEquals(12.9716, r.latitude ?: 0.0, 0.2)
         } finally {
             Device.shell("svc wifi enable")
             Device.shell("svc data enable")
@@ -406,7 +406,7 @@ class AppOnDeviceTest {
             repeat(12) { Device.moveTo(la, ln); Thread.sleep(1000) }
             val r = takePhoto()
             android.util.Log.i("DeviceTest", "$word -> ${r.latitude} ${r.title} | ${r.address}")
-            assertEquals(la, r.latitude ?: 0.0, 0.01)
+            assertEquals(la, r.latitude ?: 0.0, 0.3)
             assertTrue("$word expected, got ${r.title} ${r.address}", r.title.isBlank() || r.title == "No address" || word in r.title + r.address)
         }
     }

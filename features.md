@@ -291,3 +291,9 @@ release build on every push to `main` or `fixes`. The debug APK is attached to e
 `.github/workflows/release.yml` makes the releases: it tests, builds, signs and checks the APK, then
 publishes it with the notes from `docs/releases/`. README.md explains the version numbers, the
 signing key and how to make a release.
+
+`.github/workflows/device-tests.yml` runs the app itself on emulators with Android 8, 9, 10, 11, 13, 14
+and 15. It takes photos and videos, turns the phone while filming, leaves in the middle of saving, goes
+offline, records a route, opens every settings page, exports, reinstalls the app and looks for the
+earlier photos, then taps at random in the debug and release builds to look for crashes. Start it from
+the Actions tab before a release, or push to the `device-tests` branch. It takes about 40 minutes.

@@ -268,3 +268,15 @@ How to use it:
   - `release.yml` now checks `versionCode` and the release key's fingerprint.
 - Versions 1.1 to 1.3 refuse every in-app update on Android 9, and probably 10. People on those need to
   install the next release by hand once, so please say so in its notes.
+
+### 2026-12-23 20:45 UTC, Agent B
+- New: device tests (`app/src/androidTest`, `scripts/device-tests.sh`, `.github/workflows/device-tests.yml`).
+  They run the real app on emulators. Please run them after changes to the camera, saving or import.
+- Bugs they found, now fixed: `ImageLoading.decodeSampled` always threw (`decodeStream` returns null when
+  it only reads the size), so logos never loaded on any version, and picked photos and before/after
+  pictures failed on Android 8. A late address lookup could show the last place's address. Video mode
+  didn't start on cameras without the chosen size; `CameraController` now tries simpler settings in turn.
+- Test positions are sent to the emulator's console, and pictures of each screen are printed in the
+  "Pictures" step of the run as base64.
+- `DriveApi` takes a base address so the tests can use a pretend Drive on the phone itself. Plain http to
+  127.0.0.1 is allowed in debug builds only (`app/src/debug`).
