@@ -26,14 +26,15 @@ TOKEN=$(cat ~/.emulator_console_auth_token 2>/dev/null)
 adb shell am instrument -w -r -e consoleToken "$TOKEN" -e class $APP.PartsOnDeviceTest $APP.test/androidx.test.runner.AndroidJUnitRunner > parts.txt
 grep -E 'INSTRUMENTATION_STATUS: (test|stack)|^\s+at io\.github|INSTRUMENTATION_STATUS_CODE: -2|Error|OK|Process crashed' parts.txt | sort -u | grep -v 'test=' | head -40
 grep -q '^OK (' parts.txt || { echo "@@FAIL parts"; FAILED=1; }
-for T in $(grep -oE 'fun [a-z]_[A-Za-z]+' app/src/androidTest/java/io/github/kashish1809/geoimage/AppOnDeviceTest.kt | cut -c5-); do
+for T in $(grep -oE 'fun [a-z]_[A-Za-z]+' app/src/androidTest/java/io/github/kashish1809/geoimage/AppOnDeviceTest.kt | cut -c5- | grep -E "${ONLY:-.}"); do
   adb logcat -c
   timeout 240 adb shell am instrument -w -e consoleToken "$TOKEN" -e class $APP.AppOnDeviceTest#$T $APP.test/androidx.test.runner.AndroidJUnitRunner > one.txt
   if grep -q '^OK (' one.txt; then echo "@@PASS $T"; else
     echo "@@FAIL $T"; FAILED=1; grep -vE '^\s+at (androidx|org.junit|java|android|dalvik|com.android)' one.txt | head -14; crashes
-    adb logcat -d 2>/dev/null | grep -E ' [EW] (Recorder|VideoCapture|VideoEncoder|Camera|EncoderImpl|AudioSource|SurfaceProcessor|DefaultSurfaceProcessor|OverlayEffect|MediaCodec|CameraStateRegistry|ACodec)|DeviceTest' | tail -25 | cut -c1-240
+    adb logcat -d 2>/dev/null | grep -E ' [EW] (Recorder|VideoCapture|VideoEncoder|Camera|EncoderImpl|AudioSource|SurfaceProcessor|DefaultSurfaceProcessor|OverlayEffect|MediaCodec|CameraStateRegistry|ACodec)|DeviceTest|GeoImageCamera|UseCase|CameraX|Camera2|SurfaceComb|Toast' | tail -40 | cut -c1-240
   fi
 done
+[ -n "${ONLY:-}" ] && { mkdir -p shots; adb pull "/sdcard/Android/data/$APP/files/shots/." shots/ >/dev/null 2>&1; exit $FAILED; }
 mkdir -p shots; adb pull "/sdcard/Android/data/$APP/files/shots/." shots/ >/dev/null 2>&1
 
 echo "== Removed and installed again"

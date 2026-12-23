@@ -695,7 +695,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Checked before decoding, so skipping a photo costs almost nothing.
         val lat = meta?.latitude
         val lng = meta?.longitude
-        if (meta == null || lat == null || lng == null) return@withContext PickedStamp.NoLocation
+        if (meta == null || lat == null || lng == null) {
+            // A photo that is gone or can't be opened has no readable location either.
+            val opens = withContext(Dispatchers.IO) {
+                runCatching { app.contentResolver.openInputStream(uri)?.use { it.read() >= 0 } }.getOrNull() == true
+            }
+            return@withContext if (opens) PickedStamp.NoLocation else PickedStamp.Unreadable
+        }
         val picked = withContext(Dispatchers.IO) { ImageLoading.decodePicked(app, uri, MAX_PICKED_SIDE) }
             ?: return@withContext PickedStamp.Unreadable
         val sized = ImageLoading.fitWithin(picked.bitmap, MAX_PICKED_SIDE)

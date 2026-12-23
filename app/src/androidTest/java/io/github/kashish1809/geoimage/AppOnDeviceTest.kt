@@ -106,7 +106,7 @@ class AppOnDeviceTest {
         val before = ids()
         tapDesc("Take photo")
         Thread.sleep(150)
-        repeat(20) { if (!ui.hasObject(By.text("My captures"))) { ui.findObject(By.text("Preview"))?.click(); Thread.sleep(250) } }
+        repeat(20) { if (!ui.hasObject(By.text("My captures"))) { runCatching { ui.findObject(By.text("Preview"))?.click() }; Thread.sleep(250) } }
         see(By.text("My captures"))
         newCapture(before)
     }
@@ -212,7 +212,7 @@ class AppOnDeviceTest {
         see(By.text("Settings"))
     }
 
-    private val sections = listOf("Stamp", "Map", "Camera", "Saving", "Backup", "Updates", "Help and about", "Theme")
+    private val sections = listOf("Stamp", "Map", "Camera", "Saving", "Backup", "Updates", "Help and about", "Look")
 
     @Test
     fun j_everySettingsPageOpens() {
@@ -363,7 +363,8 @@ class AppOnDeviceTest {
 
     @Test
     fun q_offlinePhotoStillHasCoordinates() {
-        repeat(2) { Device.moveTo(12.9716, 77.5946); Thread.sleep(300) }
+        // Older emulators glide to a new place over several fixes.
+        repeat(12) { Device.moveTo(12.9716, 77.5946); Thread.sleep(1000) }
         Device.shell("svc wifi disable")
         Device.shell("svc data disable")
         try {
@@ -393,7 +394,7 @@ class AppOnDeviceTest {
         tapDesc("Take photo")
         // Leaving straight away must not lose the picture with both.
         Thread.sleep(1200)
-        ui.findObject(By.text("Preview"))?.click()
+        runCatching { ui.findObject(By.text("Preview"))?.click() }
         waitFor("the after photo and the picture with both", 40_000) { records.count { it.id !in before } == 2 }
         records.filter { it.id !in before }.maxByOrNull { load(it).width }?.let { Device.keep("before_after", load(it)) }
     }
@@ -402,7 +403,7 @@ class AppOnDeviceTest {
     fun u_addressBelongsToThePlace() {
         // Straight from one city to another: the old city's name must not stay with the new position.
         for ((la, ln, word) in listOf(Triple(28.6129, 77.2295, "Delhi"), Triple(48.8584, 2.2945, "Paris"), Triple(18.92198, 72.83465, "India"))) {
-            repeat(3) { Device.moveTo(la, ln); Thread.sleep(300) }
+            repeat(12) { Device.moveTo(la, ln); Thread.sleep(1000) }
             val r = takePhoto()
             android.util.Log.i("DeviceTest", "$word -> ${r.latitude} ${r.title} | ${r.address}")
             assertEquals(la, r.latitude ?: 0.0, 0.01)
