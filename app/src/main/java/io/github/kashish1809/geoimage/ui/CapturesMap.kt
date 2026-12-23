@@ -1,5 +1,6 @@
 package io.github.kashish1809.geoimage.ui
 
+import android.graphics.ColorMatrixColorFilter
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -30,7 +31,6 @@ import org.osmdroid.views.overlay.CopyrightOverlay
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
 import io.github.kashish1809.geoimage.route.Route
-import org.osmdroid.views.overlay.TilesOverlay
 import java.io.File
 
 /**
@@ -78,7 +78,10 @@ fun CapturesMap(
         factory = { map },
         modifier = modifier,
         update = { view ->
-            view.overlayManager.tilesOverlay.setColorFilter(if (dark) TilesOverlay.INVERT_COLORS else null)
+            view.overlayManager.tilesOverlay.setColorFilter(if (dark) DARK_MAP else null)
+            view.overlays.filterIsInstance<CopyrightOverlay>().forEach {
+                it.setTextColor(if (dark) android.graphics.Color.LTGRAY else android.graphics.Color.DKGRAY)
+            }
             view.overlays.removeAll { it is Marker || it is Polyline }
             val density = context.resources.displayMetrics.density
             // Routes go under the pins, so a pin on a route can still be tapped.
@@ -117,6 +120,16 @@ fun CapturesMap(
         },
     )
 }
+
+/** Light map colours made dark while keeping their hue, so water stays blue and parks stay green. */
+private val DARK_MAP = ColorMatrixColorFilter(
+    floatArrayOf(
+        0.574f, -1.43f, -0.144f, 0f, 255f,
+        -0.426f, -0.43f, -0.144f, 0f, 255f,
+        -0.426f, -1.43f, 0.856f, 0f, 255f,
+        0f, 0f, 0f, 1f, 0f,
+    )
+)
 
 private fun newMapView(context: Context): MapView {
     Configuration.getInstance().apply {
