@@ -1,5 +1,6 @@
 package io.github.kashish1809.geoimage.ui
 
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
 import android.Manifest
 import android.content.pm.PackageManager
@@ -348,7 +349,9 @@ fun CameraScreen(
             // Only this photo's own capture may clear the flag; the next one can start before it's saved.
             var capturing = true
             try {
-                val photo = controller.takePhoto()
+                // A camera that breaks mid-photo may never answer, and the buttons wait for it.
+                val photo = withTimeoutOrNull(CAPTURE_TIMEOUT_MS) { controller.takePhoto() }
+                    ?: throw IllegalStateException("the camera didn't answer. Try again")
                 // The photo is safe in memory, so the next one can be taken while this one is saved.
                 capturing = false
                 busy = false
@@ -1218,6 +1221,8 @@ private fun RoutePill(vm: MainViewModel, modifier: Modifier = Modifier, onClick:
 }
 
 /** How long the exposure slider stays up after the last change. */
+/** Night shots can take a few seconds; past this the camera has stopped working. */
+private const val CAPTURE_TIMEOUT_MS = 12_000L
 private const val EXPOSURE_HIDE_MS = 4_000L
 
 /** Shown while taking an after photo: what it lines up with, how faint the old photo is, and Cancel. */
