@@ -30,6 +30,7 @@ android {
         // 1.2.3 is 10203. See "Version numbers" in README.md.
         versionCode = 10300
         versionName = "1.3"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "TILE_URL_TEMPLATE", "\"$tileUrl\"")
         buildConfigField("String", "TILE_ATTRIBUTION", "\"$tileAttribution\"")
@@ -136,4 +137,10 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // Android's own org.json is only a stub in unit tests; this is the real one.
     testImplementation("org.json:json:20240303")
+
+    // Tests that run the app on an Android device or emulator. See .github/workflows/device-tests.yml.
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:rules:1.6.1")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 }
