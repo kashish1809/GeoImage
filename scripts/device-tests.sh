@@ -51,10 +51,11 @@ adb pull "/sdcard/Android/data/$APP/files/shots/." shots/ >/dev/null 2>&1
 echo "== Random taps, with permissions"
 monkey() { # $1 = name, $2 = seed
   adb logcat -c
-  timeout 420 adb shell monkey -p $APP -s "$2" --throttle 120 --pct-syskeys 0 --pct-appswitch 2 --pct-anyevent 0 --pct-motion 10 --ignore-security-exceptions 2500 > monkey.txt 2>&1
+  timeout 420 adb shell monkey -p $APP -s "$2" --throttle 120 --pct-syskeys 0 --pct-appswitch 2 --pct-anyevent 0 --pct-motion 10 --ignore-security-exceptions -v 2500 > monkey.txt 2>&1
   if grep -qE 'CRASH: '"$APP"'|NOT RESPONDING: '"$APP" monkey.txt || adb logcat -d -b crash | grep -q "$APP"; then
     echo "@@FAIL monkey_$1"; FAILED=1; grep -A 22 'CRASH\|NOT RESPONDING' monkey.txt | head -45; crashes
-  else echo "@@PASS monkey_$1"; fi
+  elif ! grep -q "$APP" monkey.txt && ! grep -q "Events injected" monkey.txt; then echo "@@FAIL monkey_$1 (didn't run)"; FAILED=1; head -5 monkey.txt
+  else echo "@@PASS monkey_$1 ($(grep -E "Events injected" monkey.txt || echo "stopped after 7 minutes"))"; fi
 }
 monkey debug 101
 echo "== The shrunk release build"
