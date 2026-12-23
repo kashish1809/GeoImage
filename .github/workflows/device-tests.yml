@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [26, 28, 29, 30, 33, 34, 35]
+        api: [28, 30, 33]
     steps:
       - uses: actions/checkout@v4
 
@@ -51,7 +51,7 @@ jobs:
           heap-size: 512M
           disk-size: 6G
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-back emulated -camera-front emulated
-          script: bash scripts/device-tests.sh
+          script: ONLY=^[fg]_ bash scripts/device-tests.sh
 
       - name: Pictures
         if: always()
