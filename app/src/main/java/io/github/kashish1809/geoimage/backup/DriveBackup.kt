@@ -309,12 +309,12 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : Worker(con
 }
 
 /** The few Google Drive calls GeoImage makes, over plain HTTPS. */
-class DriveApi(private val token: String) {
+class DriveApi(private val token: String, private val base: String = "https://www.googleapis.com") {
     enum class Outcome { DONE, GONE, NO_ACCESS }
 
     /** False when the folder was deleted or is in the trash. */
     fun folderInUse(id: String): Boolean = try {
-        !JSONObject(get("https://www.googleapis.com/drive/v3/files/${Uri.encode(id)}?fields=trashed")).optBoolean("trashed")
+        !JSONObject(get("$base/drive/v3/files/${Uri.encode(id)}?fields=trashed")).optBoolean("trashed")
     } catch (e: DriveException) {
         if (e.error != DriveError.NOT_FOUND) throw e
         false
@@ -323,13 +323,13 @@ class DriveApi(private val token: String) {
     /** A folder GeoImage made earlier, for example before it was reinstalled. */
     fun findFolder(name: String): String? {
         val query = "name = '$name' and mimeType = '$FOLDER_TYPE' and trashed = false"
-        val found = JSONObject(get("https://www.googleapis.com/drive/v3/files?pageSize=1&fields=files(id)&q=${Uri.encode(query)}"))
+        val found = JSONObject(get("$base/drive/v3/files?pageSize=1&fields=files(id)&q=${Uri.encode(query)}"))
         return found.optJSONArray("files")?.optJSONObject(0)?.optString("id")?.takeIf { it.isNotBlank() }
     }
 
     fun createFolder(name: String): String {
         val body = JSONObject().put("name", name).put("mimeType", FOLDER_TYPE).toString()
-        val connection = open("https://www.googleapis.com/drive/v3/files?fields=id", "POST")
+        val connection = open("$base/drive/v3/files?fields=id", "POST")
         connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
         connection.doOutput = true
         try {
@@ -409,7 +409,7 @@ class DriveApi(private val token: String) {
     private fun startUpload(context: Context, entry: DriveQueue.Entry, uri: Uri, folderId: String, mime: String, size: Long): String {
         val name = nameOf(context, uri) ?: "GeoImage_${entry.id}.${if (entry.video) "mp4" else "jpg"}"
         val meta = JSONObject().put("name", name).put("parents", org.json.JSONArray().put(folderId)).toString()
-        val start = open("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable", "POST")
+        val start = open("$base/upload/drive/v3/files?uploadType=resumable", "POST")
         start.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
         start.setRequestProperty("X-Upload-Content-Type", mime)
         start.setRequestProperty("X-Upload-Content-Length", size.toString())
