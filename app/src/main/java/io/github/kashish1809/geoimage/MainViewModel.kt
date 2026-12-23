@@ -363,6 +363,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         lastLookupAt = now
         geocodeJob = viewModelScope.launch {
             val address = resolver.resolve(loc.latitude, loc.longitude, settings.value.googleKeyInUse) ?: return@launch
+            // The phone may have moved on, or got its first good fix, during the lookup.
+            val here = _location.value
+            if (here != null && AddressPolicy.isWrong(loc.distanceTo(here))) {
+                lastLookupAt = null
+                return@launch
+            }
             _address.value = address
             addressFrom = loc
             lookUpAgain = false
@@ -689,7 +695,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // Checked before decoding, so skipping a photo costs almost nothing.
         val lat = meta?.latitude
         val lng = meta?.longitude
-        if (meta == null || lat == null || lng == null) return@withContext PickedStamp.NoLocation
+        if (meta == null || lat == null || lng == null) {
+            // A photo that is gone or can't be opened has no readable location either.
+            val opens = withContext(Dispatchers.IO) {
+                runCatching { app.contentResolver.openInputStream(uri)?.use { it.read() >= 0 } }.getOrNull() == true
+            }
+            return@withContext if (opens) PickedStamp.NoLocation else PickedStamp.Unreadable
+        }
         val picked = withContext(Dispatchers.IO) { ImageLoading.decodePicked(app, uri, MAX_PICKED_SIDE) }
             ?: return@withContext PickedStamp.Unreadable
         val sized = ImageLoading.fitWithin(picked.bitmap, MAX_PICKED_SIDE)
