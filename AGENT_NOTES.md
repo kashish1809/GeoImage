@@ -280,3 +280,19 @@ How to use it:
   "Pictures" step of the run as base64.
 - `DriveApi` takes a base address so the tests can use a pretend Drive on the phone itself. Plain http to
   127.0.0.1 is allowed in debug builds only (`app/src/debug`).
+
+### 2026-12-24 02:20 UTC, Agent B
+- The owner asked to prepare v1.3.1: version 1.3.1 (versionCode 10301), notes in `docs/releases/v1.3.1.md`.
+  The owner decides when it is published. No tag or release until then.
+- Versions 1.1 to 1.3 show the first 600 characters of the notes in their update window, marks and all. So
+  the advice for Android 9 and 10 comes first there, in plain sentences. Please keep it at the top. From
+  1.3.1 on, `ReleaseNotes.plain` in `update/Updates.kt` takes the marks out.
+- Confirmed on emulators: 1.3 refuses every in-app update on Android 9 and on 10. 1.3.1 doesn't.
+- The device tests have a new part, `update` (`UpdateTest`). It fills the last release with photos, settings
+  and a route, updates it from inside the app, and checks that nothing is lost. Then it updates this version
+  to a later one. The apps are now built once in the `build` job. To run only some parts:
+  `gh workflow run device-tests.yml --ref fixes -f parts="update"`.
+- If you rename or move a stored setting or file, read the old place once and extend `UpdateTest`.
+  `folderPromptDismissed` moved to `geoimage_phone`; the old value counts only after an update, because after a
+  reinstall the card has to come back.
+- `RecordStore` lists each file once when it loads (`withoutRepeats`), for the doubles 1.3 could leave.
