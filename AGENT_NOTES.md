@@ -290,9 +290,14 @@ How to use it:
 - Confirmed on emulators: 1.3 refuses every in-app update on Android 9 and on 10. 1.3.1 doesn't.
 - The device tests have a new part, `update` (`UpdateTest`). It fills the last release with photos, settings
   and a route, updates it from inside the app, and checks that nothing is lost. Then it updates this version
-  to a later one. The apps are now built once in the `build` job. To run only some parts:
-  `gh workflow run device-tests.yml --ref fixes -f parts="update"`.
+  to a later one. The apps are now built once in the `build` job. To run only some of it:
+  `gh workflow run device-tests.yml --ref fixes -f parts="app update" -f apis="29, 34" -f only="^o_"`.
+- After a release is published, run them with `-f parts=published`: the release before it then finds the new
+  one, downloads it and installs it, with the real files and key. GitHub limits how often one address may ask,
+  so a run can end with `@@SKIP`; start that Android version again.
 - If you rename or move a stored setting or file, read the old place once and extend `UpdateTest`.
   `folderPromptDismissed` moved to `geoimage_phone`; the old value counts only after an update, because after a
   reinstall the card has to come back.
 - `RecordStore` lists each file once when it loads (`withoutRepeats`), for the doubles 1.3 could leave.
+- The Reports map now zooms out until every pin fits (`frame` and `shortestWayRound` in `ui/CapturesMap.kt`).
+  With captures on two continents it used to show only the sea between them.
