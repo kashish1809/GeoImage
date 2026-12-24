@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
+import android.view.View
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.kashish1809.geoimage.backup.DriveApi
 import io.github.kashish1809.geoimage.backup.DriveError
@@ -23,6 +24,8 @@ import io.github.kashish1809.geoimage.stamp.StampOptions
 import io.github.kashish1809.geoimage.stamp.StampRenderer
 import io.github.kashish1809.geoimage.stamp.StampTemplate
 import io.github.kashish1809.geoimage.stamp.StampTextSize
+import io.github.kashish1809.geoimage.ui.frame
+import io.github.kashish1809.geoimage.ui.newMapView
 import io.github.kashish1809.geoimage.update.GitHubRelease
 import io.github.kashish1809.geoimage.update.InstallState
 import io.github.kashish1809.geoimage.update.ReleaseNotes
@@ -35,6 +38,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.util.TileSystem
 import androidx.exifinterface.media.ExifInterface
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.kashish1809.geoimage.media.ImageLoading
@@ -129,6 +134,35 @@ class PartsOnDeviceTest {
         val installed = signers.invoke(UpdateInstaller(context), pm.getPackageInfo(context.packageName, flags)) as Set<*>
         assertEquals(1, archive.size)
         assertEquals(installed, archive)
+    }
+
+    /** On a phone held upright and on one lying down, near and far, and across the date line. */
+    @Test
+    fun theReportsMapShowsEveryPin() {
+        val places = mapOf(
+            "one city" to listOf(GeoPoint(18.92198, 72.83465), GeoPoint(18.95, 72.80)),
+            "India and Australia" to listOf(GeoPoint(18.92198, 72.83465), GeoPoint(-33.8568, 151.2153)),
+            "California and New Zealand" to listOf(GeoPoint(37.77, -122.42), GeoPoint(-36.85, 174.76)),
+            "north to south" to listOf(GeoPoint(64.15, -21.94), GeoPoint(-54.8, -21.9)),
+            "four continents" to listOf(GeoPoint(18.92198, 72.83465), GeoPoint(-33.8568, 151.2153), GeoPoint(51.5, -0.13), GeoPoint(-22.9, -43.2)),
+        )
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val density = context.resources.displayMetrics.density
+            for ((w, h) in listOf(365 to 505, 700 to 400).map { (it.first * density).toInt() to (it.second * density).toInt() }) {
+                for ((name, points) in places) {
+                    val map = newMapView(context)
+                    map.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+                    map.layout(0, 0, w, h)
+                    frame(map, points)
+                    for (p in points) {
+                        val at = map.projection.toPixels(p, null)
+                        assertTrue("$name in ${w}x$h at zoom ${map.zoomLevelDouble}: $p is at $at", at.x in 0..w && at.y in 0..h)
+                    }
+                    assertTrue("The world doesn't fill the map", TileSystem.getTileSize() * Math.pow(2.0, map.zoomLevelDouble) >= h - 1)
+                    map.onDetach()
+                }
+            }
+        }
     }
 
     /** Android reads text patterns with a different engine from the one the unit tests run on. */

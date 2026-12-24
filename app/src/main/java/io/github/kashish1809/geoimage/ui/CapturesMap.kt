@@ -25,6 +25,7 @@ import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
+import org.osmdroid.util.TileSystem
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.CopyrightOverlay
@@ -32,6 +33,7 @@ import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
 import io.github.kashish1809.geoimage.route.Route
 import java.io.File
+import kotlin.math.log2
 
 /**
  * A pannable map with one pin for every capture that has a place, and a line for each recorded
@@ -131,7 +133,7 @@ private val DARK_MAP = ColorMatrixColorFilter(
     )
 )
 
-private fun newMapView(context: Context): MapView {
+internal fun newMapView(context: Context): MapView {
     Configuration.getInstance().apply {
         userAgentValue = "GeoImage/${BuildConfig.VERSION_NAME} (${BuildConfig.APPLICATION_ID})"
         val base = File(context.cacheDir, "osmdroid")
@@ -150,21 +152,43 @@ private fun newMapView(context: Context): MapView {
 }
 
 /** Fits every pin on screen; one pin, or pins on one spot, get a street-level zoom. */
-private fun frame(view: MapView, points: List<GeoPoint>) {
+internal fun frame(view: MapView, points: List<GeoPoint>) {
     if (points.isEmpty()) {
         view.controller.setZoom(3.0)
         return
     }
     val apply = {
-        val box = BoundingBox.fromGeoPointsSafe(points)
+        // Far enough out for places on different continents, as long as the world still fills the map.
+        view.minZoomLevel = log2(view.height.toDouble() / TileSystem.getTileSize()).coerceIn(0.0, 3.0)
+        val (west, east) = shortestWayRound(points.map { it.longitude })
+        val box = BoundingBox(points.maxOf { it.latitude }, east, points.minOf { it.latitude }, west)
         if (points.size == 1 || (box.latitudeSpan < 0.002 && box.longitudeSpanWithDateLine < 0.002)) {
             view.controller.setZoom(16.0)
             view.controller.setCenter(box.centerWithDateLine)
         } else {
-            view.zoomToBoundingBox(box.increaseByScale(1.25f), false, 48)
+            // Some room around the pins, but never more than once around the world.
+            val room = (350 / box.longitudeSpanWithDateLine).coerceAtMost(1.25)
+            view.zoomToBoundingBox(box.increaseByScale(room.toFloat()), false, 48)
         }
     }
     if (view.width > 0 && view.height > 0) apply() else view.addOnFirstLayoutListener { _, _, _, _, _ -> apply() }
+}
+
+/** The west and east edge around all [longitudes], across the date line when that is the shorter way. */
+internal fun shortestWayRound(longitudes: List<Double>): Pair<Double, Double> {
+    val sorted = longitudes.distinct().sorted()
+    var west = sorted.first()
+    var east = sorted.last()
+    // The widest gap between two neighbours is the part to leave out.
+    var widest = west + 360 - east
+    for ((a, b) in sorted.zipWithNext()) {
+        if (b - a > widest) {
+            widest = b - a
+            west = b
+            east = a
+        }
+    }
+    return west to east
 }
 
 /** A round pin in the highlight colour with a white rim and a point at the bottom. */
