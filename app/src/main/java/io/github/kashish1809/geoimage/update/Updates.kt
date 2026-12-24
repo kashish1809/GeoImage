@@ -40,6 +40,31 @@ object Versions {
     }
 }
 
+/** Release notes as plain words: the update window can't show headings, bold or links. */
+object ReleaseNotes {
+    private val picture = Regex("""!\[[^\]]*\]\([^)]*\)|<img[^>]*>""")
+    private val link = Regex("""\[([^\]]*)\]\([^)]*\)""")
+    private val heading = Regex("""^#{1,6}\s+""", RegexOption.MULTILINE)
+    private val bullet = Regex("""^[-*]\s+""", RegexOption.MULTILINE)
+
+    /** At most [limit] letters. Longer notes stop after a whole line, or a whole word when the line is long. */
+    fun plain(markdown: String, limit: Int): String {
+        val text = markdown.replace("\r\n", "\n")
+            .replace(picture, "")
+            .replace(link, "$1")
+            .replace(heading, "")
+            .replace(bullet, "• ")
+            .replace("**", "")
+            .replace("`", "")
+            .replace(Regex("\n{3,}"), "\n\n")
+            .trim()
+        if (text.length <= limit) return text
+        val start = text.take(limit)
+        val end = start.lastIndexOf('\n').takeIf { it >= limit / 2 } ?: start.lastIndexOf(' ').takeIf { it > 0 } ?: limit
+        return start.take(end).trimEnd() + "…"
+    }
+}
+
 /** Reads GitHub's answer for a repository's latest release. Kept apart from the download for tests. */
 object GitHubRelease {
     fun latestUrl(repo: String) = "https://api.github.com/repos/$repo/releases/latest"
@@ -61,7 +86,7 @@ object GitHubRelease {
                 version = tag.removePrefix("v").removePrefix("V"),
                 pageUrl = page,
                 apkUrl = apk,
-                notes = o.optString("body").trim().take(MAX_NOTES),
+                notes = ReleaseNotes.plain(o.optString("body"), MAX_NOTES),
             )
         )
     }

@@ -39,6 +39,24 @@ class UpdatesTest {
     }
 
     @Test
+    fun notesAreShownWithoutTheirMarks() {
+        val notes = "GeoImage 2.0 adds maps.\r\n\r\n![A map](https://example.com/a.jpg)\r\n\r\n## Fixes\r\n\r\n" +
+            "- **Videos.** See [the list](https://example.com/a_b) or `Help`.\r\n- 2 * 3 and 5 - 4 stay\r\n"
+        assertEquals(
+            "GeoImage 2.0 adds maps.\n\nFixes\n\n• Videos. See the list or Help.\n• 2 * 3 and 5 - 4 stay",
+            ReleaseNotes.plain(notes, 600),
+        )
+    }
+
+    @Test
+    fun longNotesStopAfterAWholeLineOrWord() {
+        val lines = ReleaseNotes.plain((1..50).joinToString("\n") { "- Line number $it" }, 100)
+        assertEquals("• Line number 1\n• Line number 2\n• Line number 3\n• Line number 4\n• Line number 5\n• Line number 6…", lines)
+        assertEquals("One long line without any…", ReleaseNotes.plain("One long line without any break in it", 30))
+        assertEquals("aaaaaaaaaa…", ReleaseNotes.plain("a".repeat(40), 10))
+    }
+
+    @Test
     fun theSameVersionIsUpToDate() {
         assertEquals(UpdateCheck.UpToDate, GitHubRelease.parse(release("v1.0.0"), "1.0.0"))
     }
