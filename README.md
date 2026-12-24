@@ -40,7 +40,7 @@ Download the APK from the newest [release](https://github.com/kashish1809/GeoIma
 - Burned into the saved photo, and into every video frame through a CameraX overlay effect
 
 **Metadata**
-- Photos: EXIF GPS latitude/longitude/altitude, date taken with time-zone offset, address as image description, note as user comment
+- Photos: EXIF GPS latitude/longitude/altitude, date taken with time-zone offset, address as image description, note as user comment. The place, address and note are also saved as XMP, which holds any language
 - Videos: GPS location written into the MP4
 
 **Bottom bar**
@@ -129,6 +129,8 @@ GeoImage checks the newest release of `kashish1809/GeoImage` on GitHub once a da
 - The releases must be readable without signing in, so the repo (or a separate releases repo) must be public.
 - Each release APK must be signed with the same key as the installed app, or Android won't install it over the old one. The release workflow takes care of this.
 
+Versions 1.1 to 1.3 can't update themselves on Android 9 and 10, and wrongly tell people to uninstall. On those phones, 1.3.1 or a newer version has to be downloaded and opened by hand once. It installs over the old one.
+
 ## Google Drive uploads
 
 Settings → Backup has two ways to keep captures in the cloud:
@@ -174,22 +176,24 @@ The script needs a JDK and the [GitHub CLI](https://cli.github.com/). It asks yo
 
 1. Set `versionName` and `versionCode` in `app/build.gradle.kts`.
 2. Write the notes in `docs/releases/<version>.md`, such as `docs/releases/v1.0.1.md`. `{{BUILDS}}`, `{{PASSED}}`, `{{FAILED}}`, `{{REPLACED}}` and `{{COMMITS}}` are filled in for you.
+   Versions 1.1 to 1.3 show only the first 600 characters in their update window, as plain text, so start with a few plain sentences.
 3. Push to `main` and wait for the Android build to pass.
-4. Open Actions → **Release** → **Run workflow** and type the version, such as `v1.0.1`.
+4. Open Actions → **Device tests** → **Run workflow**. It runs the app on emulators, and also updates the last release to the new version to check that nothing is lost. It takes about 40 minutes.
+5. Open Actions → **Release** → **Run workflow** and type the version, such as `v1.0.1`.
 
-The workflow runs the tests, builds and signs the APK, checks the signature, and publishes the release with the APK attached. It stops without publishing if the key, the notes or the version number is missing.
+The workflow runs the tests, builds and signs the APK, checks the signature, and publishes the release with the APK attached. It stops without publishing if the key, the notes or the version number is missing, if `versionCode` doesn't match the version, or if the APK isn't signed with GeoImage's own key.
 
 ## Project layout
 
 ```
 app/src/main/java/io/github/kashish1809/geoimage/
-├── MainActivity.kt, GeoImageApp.kt, MainViewModel.kt
+├── MainActivity.kt, GeoImageApp.kt, MainViewModel.kt, AppScope.kt
 ├── camera/   CameraController.kt     CameraX binding, capture, recording, video overlay
 ├── data/     Settings.kt, CaptureRecord.kt, CustomField.kt   settings, capture log, custom fields
 ├── location/ LocationTracker.kt, AddressResolver.kt, PlusCode.kt
 ├── map/      MapThumbnailProvider.kt, MapKey.kt   map tiles to a pinned thumbnail
-├── media/    MediaSaver.kt, ReportExporter.kt, ImageLoading.kt, PhotoMetadata.kt
-│                                      saving, EXIF read/write, CSV/KML, picked photos
+├── media/    MediaSaver.kt, ReportExporter.kt, ImageLoading.kt, PhotoMetadata.kt, PlaceText.kt, FolderImport.kt
+│                                      saving, EXIF and XMP, exports, picked photos, photos from before a reinstall
 ├── stamp/    StampRenderer.kt, StampFormatter.kt, StampModel.kt
 ├── backup/   DriveBackup.kt                  Google Drive upload queue and worker
 ├── route/    Route.kt, RouteStore.kt, RouteService.kt   route recording, storage and GPX
@@ -198,10 +202,13 @@ app/src/main/java/io/github/kashish1809/geoimage/
 └── ui/       CameraScreen.kt, QuickMenu.kt, Dialogs.kt, GalleryScreens.kt, ReportsScreen.kt,
               CapturesMap.kt, SettingsScreen.kt, SettingsParts.kt, MapTypeDialog.kt, UpdateDialog.kt, ...
 
+app/src/test/                    unit tests
+app/src/androidTest/             tests that run the app on an emulator or phone
 docs/images/                     pictures for this page and the releases
 docs/releases/                   release notes, one file per version
 scripts/create-signing-key.sh    creates the release signing key
-.github/workflows/               android.yml (test builds), release.yml (releases)
+scripts/device-tests.sh          runs the tests in app/src/androidTest
+.github/workflows/               android.yml (test builds), device-tests.yml (emulators), release.yml (releases)
 ```
 
 ## Known limits

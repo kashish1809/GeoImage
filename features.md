@@ -2,7 +2,7 @@
 
 Every feature that is in the code today, grouped by where you find it in the app.
 
-**Status:** version 1.0. The app builds and its unit tests pass on GitHub. Items marked ⚠️ depend most on the phone and have had the least testing on real devices, so they are the ones most likely to need fixes.
+**Status:** version 1.3.1. The app builds and its unit tests pass on GitHub, and it is tested on emulators with Android 8 to 15. Items marked ⚠️ depend most on the phone and have had the least testing on real devices, so they are the ones most likely to need fixes.
 
 ## Camera
 
@@ -295,5 +295,7 @@ signing key and how to make a release.
 `.github/workflows/device-tests.yml` runs the app itself on emulators with Android 8, 9, 10, 11, 13, 14
 and 15. It takes photos and videos, turns the phone while filming, leaves in the middle of saving, goes
 offline, records a route, opens every settings page, exports, reinstalls the app and looks for the
-earlier photos, then taps at random in the debug and release builds to look for crashes. Start it from
-the Actions tab before a release, or push to the `device-tests` branch. It takes about 40 minutes.
+earlier photos, then taps at random in the debug and release builds to look for crashes. It also puts the
+last release on the phone, takes photos and changes settings in it, updates it from inside the app, and
+checks that nothing is lost. Start it from the Actions tab before a release, or push to the
+`device-tests` branch. It takes about 40 minutes, or less for only some of its parts.
