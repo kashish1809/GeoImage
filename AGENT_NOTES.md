@@ -301,3 +301,11 @@ How to use it:
 - `RecordStore` lists each file once when it loads (`withoutRepeats`), for the doubles 1.3 could leave.
 - The Reports map now zooms out until every pin fits (`frame` and `shortestWayRound` in `ui/CapturesMap.kt`).
   With captures on two continents it used to show only the sea between them.
+
+### 2026-12-24 06:20 UTC, Agent B
+- v1.3.1 is published; the owner asked for it. Checked with the real files on emulators: 1.3 updates itself to
+  1.3.1 on Android 8, 11, 13, 14 and 15. On 9 and 10 it refuses, as the notes say, and installing the APK over
+  it works.
+- The check after a release (`-f parts=published`) no longer waits for a build. When the offer doesn't come by
+  itself, it uses Settings, Updates, Check now, and prints what the app answers.
+- Next numbers: 1.3.2 (10302) for fixes, 1.4 (10400) for new features.
