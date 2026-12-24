@@ -169,7 +169,9 @@ for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
       shot published_refused
       adb install -r new.apk
     else
-      tap_words "install|update" 30; shot published_installer
+      # Android prepares the file first. Its question, with its own Install button, comes after that.
+      find_words "Do you want to.*" 90 >/dev/null; shot published_installer
+      tap_words "install|update" 10
     fi
     for _ in $(seq 90); do [ "$(version)" != "$FROM" ] && break; sleep 1; done
     adb shell am start -n $APP/.MainActivity >/dev/null; sleep 8; shot published_updated
@@ -201,6 +203,8 @@ monkey() { # $1 = name, $2 = seed
   fi
 }
 if wanted taps; then
+  # An emulator that has just started is so busy that every app is slow to answer.
+  for _ in $(seq 36); do [ "$(adb shell cat /proc/loadavg | cut -d. -f1)" -lt 4 ] && break; sleep 5; done
   echo "== Random taps, with permissions"
   fresh; grant_all
   monkey debug 101
