@@ -33,8 +33,9 @@ import java.util.regex.Pattern
 
 /**
  * Updating GeoImage without losing anything. scripts/device-tests.sh puts the last release on the
- * phone, runs [fillTheLastRelease] and [installTheNewerVersion] inside it, then runs [nothingIsLost]
- * in the new version. The first two therefore only use what the last release has as well.
+ * phone, runs [filmWithTheLastRelease], [fillTheLastRelease] and [installTheNewerVersion] inside it,
+ * then runs [nothingIsLost] in the new version. The first three therefore only use what the last
+ * release has as well.
  */
 @RunWith(AndroidJUnit4::class)
 class UpdateTest {
@@ -44,6 +45,21 @@ class UpdateTest {
     private fun prefs(name: String) = context.getSharedPreferences(name, Context.MODE_PRIVATE)
     private fun captures() = runCatching { JSONArray(File(context.filesDir, "captures.json").readText()) }.getOrDefault(JSONArray())
     private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }
+
+    /** A step of its own, because version 1.3 crashes on some Android versions when filming goes wrong. */
+    @Test
+    fun filmWithTheLastRelease() {
+        prefs("geoimage_settings").edit().putBoolean("autoCheckUpdates", false).commit()
+        Device.holdUpright()
+        Device.moveTo(18.92198, 72.83465)
+        Device.open()
+        val count = captures().length()
+        tap("Video")
+        tapDesc("Start recording")
+        Thread.sleep(5_000)
+        tapDesc("Stop recording")
+        waitFor("the video", 40_000) { captures().length() > count }
+    }
 
     @Test
     fun fillTheLastRelease() {
@@ -76,16 +92,6 @@ class UpdateTest {
             tapDesc("Take photo")
             waitFor("photo ${it + 1}", 40_000) { captures().length() > count }
         }
-        runCatching {
-            val count = captures().length()
-            tap("Video")
-            tapDesc("Start recording")
-            Thread.sleep(4_000)
-            tapDesc("Stop recording")
-            waitFor("the video", 40_000) { captures().length() > count }
-        }.onFailure { Log.i("DeviceTest", "no video from this version: ${it.message}") }
-
-        Device.open()
         tap("Preview")
         see(By.text("My captures"))
         Thread.sleep(2_000)
@@ -114,11 +120,12 @@ class UpdateTest {
      */
     @Test
     fun installTheNewerVersion() {
-        val file = File(context.cacheDir, "updates/GeoImage-newer.apk").apply { parentFile!!.mkdirs() }
+        val installed = context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        // Every version's file has its own name, or Android's installer shows its last screen again.
+        val file = File(context.cacheDir, "updates/GeoImage-after-$installed.apk").apply { parentFile!!.mkdirs() }
         val given = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("cat /data/local/tmp/newer.apk")
         ParcelFileDescriptor.AutoCloseInputStream(given).use { from -> file.outputStream().use { from.copyTo(it) } }
 
-        val installed = context.packageManager.getPackageInfo(context.packageName, 0).versionName
         val check = UpdateInstaller::class.java.getDeclaredMethod("check", File::class.java).apply { isAccessible = true }
         val problem = check.invoke(UpdateInstaller(context), file) as String?
         Log.i("DeviceTest", "GeoImage $installed about the newer version: ${problem ?: "fine"}")

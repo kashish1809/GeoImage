@@ -45,8 +45,9 @@ check() { # $1 = what to call it, then the same as run
   if run "$2" "$3"; then echo "@@PASS $1"; else echo "@@FAIL $1"; FAILED=1; own; crashes; fi
   notes
 }
+remove() { adb uninstall $APP.test; adb uninstall $APP; } >/dev/null 2>&1
 fresh() { # Only the test build of this version, with its tests
-  adb uninstall $APP.test >/dev/null; adb uninstall $APP >/dev/null
+  remove
   adb install -r -t $APK/debug/app-debug.apk
   adb install -r -t $APK/androidTest/debug/app-debug-androidTest.apk
 }
@@ -100,11 +101,12 @@ if wanted update; then
   }
   echo "== Updating from the last release"
   adb shell settings put global package_verifier_user_consent -1
-  adb uninstall $APP.test >/dev/null; adb uninstall $APP >/dev/null
+  remove
   adb install -r -t updates/last.apk
   adb install -r -t $APK/androidTest/debug/app-debug-androidTest.apk
   grant_first
   adb shell appops set $APP REQUEST_INSTALL_PACKAGES allow
+  run 150 UpdateTest#filmWithTheLastRelease || { echo "-- version $(version) can't film on this Android"; own | head -4; }
   check "filling version $(version)" 420 UpdateTest#fillTheLastRelease
   update_to $APK/debug/app-debug.apk
   check "nothing lost by updating" 240 UpdateTest#nothingIsLost
@@ -127,7 +129,7 @@ if wanted taps; then
   fresh; grant_all
   monkey debug 101
   echo "== The shrunk release build"
-  adb uninstall $APP.test >/dev/null; adb uninstall $APP >/dev/null
+  remove
   adb install -r $APK/release/app-release.apk
   echo "-- nothing allowed"; monkey release_nothing_allowed 7
   adb shell am force-stop $APP; grant_all
