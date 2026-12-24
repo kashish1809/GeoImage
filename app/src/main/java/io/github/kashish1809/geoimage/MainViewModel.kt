@@ -1058,6 +1058,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * those saved before a reinstall. Needs the photos and videos permission; does nothing without it.
      * Returns how many were added, or null when a scan was already running.
      */
+    /** Looks in the GeoImage folders again without waiting, for example each time the app comes back to the front. */
+    fun importFolderSoon() {
+        viewModelScope.launch { importFolder() }
+    }
+
     suspend fun importFolder(): Int? {
         val app = getApplication<Application>()
         if (!FolderImport.hasAccess(app)) return 0

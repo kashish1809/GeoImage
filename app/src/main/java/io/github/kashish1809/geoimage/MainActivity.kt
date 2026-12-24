@@ -1,5 +1,7 @@
 package io.github.kashish1809.geoimage
 
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
 import androidx.activity.SystemBarStyle
 import android.graphics.Color
 import android.content.Intent
@@ -37,6 +39,8 @@ class MainActivity : ComponentActivity() {
             // The same view model the screens use, so a change in Settings restyles the app at once.
             val vm: MainViewModel = viewModel()
             val settings by vm.settings.collectAsStateWithLifecycle()
+            // Access to photos may have been changed in Android's settings while GeoImage was in the background.
+            LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.importFolderSoon() }
             GeoImageTheme(
                 font = settings.appFont,
                 palette = settings.appPalette,
