@@ -88,6 +88,11 @@ class RecordStore private constructor(context: Context) {
      * GeoImage folder doesn't put them back.
      */
     private val forgottenFile = AtomicFile(File(context.applicationContext.filesDir, "forgotten_media.json"))
+
+    /** When this copy of the app was installed. MediaStore numbers saved by another install mean nothing here. */
+    private val installTime: Long = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).firstInstallTime
+    }.getOrDefault(0L)
     private val forgotten: MutableSet<Long> = loadForgotten()
 
     @Synchronized
@@ -97,15 +102,33 @@ class RecordStore private constructor(context: Context) {
     @Synchronized
     fun forget(record: CaptureRecord) {
         mediaIdOf(record.uri)?.let { id ->
-            if (forgotten.add(id)) forgottenFile.save(JSONArray(forgotten.toList()).toString())
+            if (forgotten.add(id)) saveForgotten()
         }
         remove(record.id)
     }
 
-    private fun loadForgotten(): MutableSet<Long> = runCatching {
-        val array = JSONArray(forgottenFile.readFully().decodeToString())
-        (0 until array.length()).mapTo(HashSet()) { array.getLong(it) }
-    }.getOrDefault(HashSet())
+    private fun saveForgotten() {
+        forgottenFile.save(JSONObject().put("install", installTime).put("ids", JSONArray(forgotten.toList())).toString())
+    }
+
+    /**
+     * Reads the list back, but only when this install wrote it. An older list without the install time, or one a backup
+     * brought back from another install, could hide photos that were never taken off, so it is dropped.
+     */
+    private fun loadForgotten(): MutableSet<Long> {
+        val text = try {
+            forgottenFile.readFully().decodeToString()
+        } catch (e: Exception) {
+            return HashSet()
+        }
+        val ids = runCatching {
+            val o = JSONObject(text)
+            if (o.getLong("install") != installTime) null
+            else o.getJSONArray("ids").let { array -> (0 until array.length()).mapTo(HashSet()) { array.getLong(it) } }
+        }.getOrNull()
+        if (ids == null) runCatching { forgottenFile.delete() }
+        return ids ?: HashSet()
+    }
 
     @Synchronized
     fun remove(id: Long) {

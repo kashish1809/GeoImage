@@ -242,10 +242,6 @@ class SettingsRepository private constructor(context: Context) {
     private val phone = context.applicationContext
         .getSharedPreferences("geoimage_phone", Context.MODE_PRIVATE)
 
-    /** False on a new install, also when Android has just put old settings back from a backup. */
-    private val wasUpdated = runCatching {
-        context.packageManager.getPackageInfo(context.packageName, 0).let { it.lastUpdateTime > it.firstInstallTime }
-    }.getOrDefault(false)
     private val _state = MutableStateFlow(load())
     val state: StateFlow<AppSettings> = _state.asStateFlow()
 
@@ -301,11 +297,9 @@ class SettingsRepository private constructor(context: Context) {
             shutterSound = prefs.getBoolean("shutterSound", d.shutterSound),
             stampAnimation = prefs.getBoolean("stampAnimation", d.stampAnimation),
             settingsClassic = prefs.getBoolean("settingsClassic", d.settingsClassic),
-            // Up to 1.3 this was kept with the other settings.
-            folderPromptDismissed = phone.getBoolean(
-                "folderPromptDismissed",
-                if (wasUpdated) prefs.getBoolean("folderPromptDismissed", d.folderPromptDismissed) else d.folderPromptDismissed,
-            ),
+            // Up to 1.3 this was kept with the other settings, which a backup can bring back after a
+            // reinstall. Only this phone's own answer counts, so the offer shows again.
+            folderPromptDismissed = phone.getBoolean("folderPromptDismissed", d.folderPromptDismissed),
             // Until the user picks, guess from the phone's country.
             googleFreeTier = enumOr(prefs.getString("googleFreeTier", null), if (inIndia()) GoogleFreeTier.INDIA else GoogleFreeTier.OTHER),
             autoUploadDrive = prefs.getBoolean("autoUploadDrive", d.autoUploadDrive),
