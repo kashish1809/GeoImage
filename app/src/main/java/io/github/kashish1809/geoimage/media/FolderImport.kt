@@ -28,7 +28,13 @@ object FolderImport {
      * reading where a photo was taken needs "media location" too, or Android hides the GPS.
      */
     fun permissions(): Array<String> {
-        val read = when {
+        val read = readPermissions()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) read + Manifest.permission.ACCESS_MEDIA_LOCATION else read
+    }
+
+    /** Just the permissions to read photos and videos, asked on their own before media location. */
+    fun readPermissions(): Array<String> {
+        return when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> arrayOf(
                 Manifest.permission.READ_MEDIA_IMAGES,
                 Manifest.permission.READ_MEDIA_VIDEO,
@@ -38,7 +44,6 @@ object FolderImport {
                 arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
             else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
         }
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) read + Manifest.permission.ACCESS_MEDIA_LOCATION else read
     }
 
     /** True on Android 14 and newer when the person allowed only some photos, so there may be more to add. */
