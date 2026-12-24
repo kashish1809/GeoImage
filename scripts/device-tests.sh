@@ -154,8 +154,13 @@ for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
   FROM=$(version)
   adb logcat -c
   adb shell am start -n $APP/.MainActivity >/dev/null
-  if ! find_words "GeoImage ${NEW#v} is out" 90 >/dev/null; then
-    echo "@@FAIL $OLD doesn't offer $NEW"; FAILED=1; shot published_no_offer
+  # GitHub limits how often one address may ask, and test machines share theirs, so ask a few times.
+  for _ in 1 2 3 4; do
+    find_words "GeoImage ${NEW#v} is out" 45 >/dev/null && { OFFERED=1; break; }
+    adb shell am force-stop $APP; sleep 30; adb shell am start -n $APP/.MainActivity >/dev/null
+  done
+  if [ -z "${OFFERED:-}" ]; then
+    echo "@@FAIL $OLD doesn't offer $NEW"; FAILED=1; shot published_no_offer; crashes
   else
     shot published_offer
     tap_words "Update now" 10
@@ -174,16 +179,25 @@ for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
   fi
 fi
 
+# What the main thread was doing when Android last said that an app didn't respond.
+stuck() {
+  adb root >/dev/null 2>&1; adb wait-for-device
+  adb shell 'F=$(ls -t /data/anr/* 2>/dev/null | head -1); [ -n "$F" ] && cat "$F"' > anr.txt 2>/dev/null
+  grep -m1 'Cmd line' anr.txt
+  awk '/^"main" prio/ {on=1} on && /^$/ {exit} on' anr.txt | cut -c1-200 | head -70
+  adb shell 'rm -f /data/anr/*' >/dev/null 2>&1
+}
 monkey() { # $1 = name, $2 = seed
   adb logcat -c
   timeout 420 adb shell monkey -p $APP -s "$2" --throttle 120 --pct-syskeys 0 --pct-appswitch 2 --pct-anyevent 0 --pct-motion 10 --ignore-security-exceptions -v 2500 > monkey.txt 2>&1
   if grep -qE 'CRASH: '"$APP"'|NOT RESPONDING: '"$APP" monkey.txt || adb logcat -d -b crash | grep -q "$APP"; then
     echo "@@FAIL monkey_$1"; FAILED=1; grep -A 22 'CRASH\|NOT RESPONDING' monkey.txt | head -45; crashes
+    grep -q 'NOT RESPONDING' monkey.txt && stuck
   elif ! grep -q "$APP" monkey.txt && ! grep -q "Events injected" monkey.txt; then echo "@@FAIL monkey_$1 (didn't run)"; FAILED=1; head -5 monkey.txt
   else
     echo "@@PASS monkey_$1 ($(grep -E "Events injected" monkey.txt || echo "stopped after 7 minutes"))"
     # The app is fine, but something else ended it early.
-    grep -q "Events injected: 2500" monkey.txt || { tail -30 monkey.txt | cut -c1-200; adb logcat -d -b crash,system 2>/dev/null | grep -E 'FATAL|ANR|crash|Watchdog|beginning of' | tail -20 | cut -c1-220; }
+    grep -q "Events injected: 2500" monkey.txt || { grep -A 8 'CRASH\|NOT RESPONDING\|aborted' monkey.txt | cut -c1-200 | head -40; stuck; }
   fi
 }
 if wanted taps; then
