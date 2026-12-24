@@ -159,7 +159,11 @@ for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
     find_words "GeoImage ${NEW#v} is out" 45 >/dev/null && { OFFERED=1; break; }
     adb shell am force-stop $APP; sleep 30; adb shell am start -n $APP/.MainActivity >/dev/null
   done
-  if [ -z "${OFFERED:-}" ]; then
+  # The emulator asks from the same address as this machine, so ask the same question from here.
+  ANSWER=$(curl -s -o /dev/null -w '%{http_code}' "https://api.github.com/repos/${GITHUB_REPOSITORY:-kashish1809/GeoImage}/releases/latest")
+  if [ -z "${OFFERED:-}" ] && [ "$ANSWER" != 200 ]; then
+    echo "@@SKIP GitHub has had too many questions from this address (answer $ANSWER). Run it again for this Android version"
+  elif [ -z "${OFFERED:-}" ]; then
     echo "@@FAIL $OLD doesn't offer $NEW"; FAILED=1; shot published_no_offer; crashes
   else
     shot published_offer
