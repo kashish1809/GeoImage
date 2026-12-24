@@ -411,6 +411,26 @@ class AppOnDeviceTest {
         }
     }
 
+    /** Drawing all the time would warm the phone and drain its battery. */
+    @Test
+    fun v_stillScreensDontKeepDrawing() {
+        Thread.sleep(3_000)
+        val camera = Device.framesWhileWaiting()
+        openMenu()
+        tap("Settings")
+        see(By.text("Photos"))
+        Thread.sleep(2_000)
+        val settings = Device.framesWhileWaiting()
+        ui.pressBack()
+        tap("Preview")
+        see(By.text("My captures"))
+        Thread.sleep(3_000)
+        val preview = Device.framesWhileWaiting()
+        android.util.Log.i("DeviceTest", "frames drawn in 5 s: camera $camera, settings $settings, preview $preview")
+        assertTrue("Settings drew $settings times in 5 s", settings < 60)
+        assertTrue("Preview drew $preview times in 5 s", preview < 60)
+    }
+
     @Test
     fun s_iconTapKeepsTheOpenScreen() {
         tap("Preview")

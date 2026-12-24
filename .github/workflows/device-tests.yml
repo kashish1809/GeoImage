@@ -10,11 +10,19 @@ on:
         description: "Only these parts: parts app reinstall update taps (empty runs them all). After a release: published"
         required: false
         default: ""
+      apis:
+        description: "Only these Android versions, by API level, such as 29, 34 (empty is all seven)"
+        required: false
+        default: ""
+      only:
+        description: "Only the app tests whose names match, such as ^j_"
+        required: false
+        default: ""
   push:
     branches: [device-tests]
 
 concurrency:
-  group: device-${{ github.ref }}
+  group: device-${{ github.ref }}-${{ inputs.parts }}-${{ inputs.apis }}
   cancel-in-progress: true
 
 jobs:
@@ -69,7 +77,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [26, 28, 29, 30, 33, 34, 35]
+        api: ${{ fromJSON(inputs.apis && format('[{0}]', inputs.apis) || '[26, 28, 29, 30, 33, 34, 35]') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -92,6 +100,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           PARTS: ${{ inputs.parts }}
+          ONLY: ${{ inputs.only }}
           GH_TOKEN: ${{ github.token }}
         with:
           api-level: ${{ matrix.api }}

@@ -49,10 +49,25 @@ object Device {
                 ui.click(c.x, c.y)
                 return
             } catch (e: androidx.test.uiautomator.StaleObjectException) {
+                forgetOldScreens()
                 Thread.sleep(200)
             }
         }
         throw AssertionError("Kept changing: $what")
+    }
+
+    /** Android 14 sometimes keeps answering with what was on the screen before, until it is told to forget it. */
+    private fun forgetOldScreens() {
+        if (android.os.Build.VERSION.SDK_INT >= 34) {
+            Log.i("DeviceTest", "cleared the remembered screen: ${InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()}")
+        }
+    }
+
+    /** How often the app drew in a few seconds in which nothing was touched. */
+    fun framesWhileWaiting(seconds: Int = 5): Int {
+        shell("dumpsys gfxinfo $APP reset")
+        Thread.sleep(seconds * 1_000L)
+        return Regex("Total frames rendered: (\\d+)").find(shell("dumpsys gfxinfo $APP"))?.groupValues?.get(1)?.toInt() ?: -1
     }
 
     fun words(): String = runCatching {

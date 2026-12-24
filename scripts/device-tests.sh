@@ -77,6 +77,7 @@ if wanted app; then
       own; crashes
       adb logcat -d 2>/dev/null | grep -E 'DeviceTest|GeoImageCamera|Shutting down in an error state' | grep -v 'at ' | tail -12 | cut -c1-240
     done
+    notes | grep 'frames drawn\|cleared the' | sort -u
   done
   pull
 fi
@@ -179,7 +180,11 @@ monkey() { # $1 = name, $2 = seed
   if grep -qE 'CRASH: '"$APP"'|NOT RESPONDING: '"$APP" monkey.txt || adb logcat -d -b crash | grep -q "$APP"; then
     echo "@@FAIL monkey_$1"; FAILED=1; grep -A 22 'CRASH\|NOT RESPONDING' monkey.txt | head -45; crashes
   elif ! grep -q "$APP" monkey.txt && ! grep -q "Events injected" monkey.txt; then echo "@@FAIL monkey_$1 (didn't run)"; FAILED=1; head -5 monkey.txt
-  else echo "@@PASS monkey_$1 ($(grep -E "Events injected" monkey.txt || echo "stopped after 7 minutes"))"; fi
+  else
+    echo "@@PASS monkey_$1 ($(grep -E "Events injected" monkey.txt || echo "stopped after 7 minutes"))"
+    # The app is fine, but something else ended it early.
+    grep -q "Events injected: 2500" monkey.txt || { tail -30 monkey.txt | cut -c1-200; adb logcat -d -b crash,system 2>/dev/null | grep -E 'FATAL|ANR|crash|Watchdog|beginning of' | tail -20 | cut -c1-220; }
+  fi
 }
 if wanted taps; then
   echo "== Random taps, with permissions"
