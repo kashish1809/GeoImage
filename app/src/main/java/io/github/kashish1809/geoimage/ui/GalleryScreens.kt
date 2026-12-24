@@ -2,6 +2,9 @@
 
 package io.github.kashish1809.geoimage.ui
 
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
+import androidx.compose.runtime.mutableIntStateOf
 import io.github.kashish1809.geoimage.media.FolderImport
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Card
@@ -105,8 +108,17 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
     // Photos saved before a reinstall are still in the GeoImage folder, but Android only lets the app
     // see them with the photos and videos permission. With it, they go back on the list.
     var folderAccess by remember { mutableStateOf(FolderImport.hasAccess(context)) }
+    // Only part of the photos on Android 14 and newer, so the card stays to offer the rest.
+    var partAccess by remember { mutableStateOf(FolderImport.hasOnlyPartAccess(context)) }
+    // Counts returns to the screen, so a scan runs again after access was changed in Android's settings.
+    var resumes by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        folderAccess = FolderImport.hasAccess(context)
+        partAccess = FolderImport.hasOnlyPartAccess(context)
+        resumes++
+    }
     val promptDismissed by remember(vm) { vm.settings.map { it.folderPromptDismissed } }.collectAsStateWithLifecycle(true)
-    LaunchedEffect(folderAccess) {
+    LaunchedEffect(folderAccess, resumes) {
         if (folderAccess) {
             val added = vm.importFolder() ?: 0
             if (added > 0) {
@@ -114,11 +126,10 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
             }
         }
     }
-    val askFolderAccess = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        folderAccess = FolderImport.hasAccess(context)
-        if (!folderAccess) {
-            Toast.makeText(context, "GeoImage can't show those photos without access to photos and videos.", Toast.LENGTH_LONG).show()
-        }
+    val askFolderAccess = rememberEarlierPhotosAccess { granted ->
+        folderAccess = granted
+        partAccess = FolderImport.hasOnlyPartAccess(context)
+        resumes++
     }
 
     // Android asks before GeoImage deletes a file it didn't save itself, such as one from before a reinstall.
@@ -221,9 +232,10 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
                 .fillMaxSize()
                 .padding(padding)
         ) {
-        if (!folderAccess && !promptDismissed && !selecting) {
+        if ((!folderAccess || partAccess) && !promptDismissed && !selecting) {
             EarlierPhotosPrompt(
-                onAllow = { askFolderAccess.launch(FolderImport.permissions()) },
+                partOnly = folderAccess && partAccess,
+                onAllow = askFolderAccess,
                 onDismiss = { vm.updateSettings { it.copy(folderPromptDismissed = true) } },
             )
         }
@@ -464,7 +476,7 @@ fun ViewerScreen(vm: MainViewModel, recordId: Long, onBack: () -> Unit, onTakeAf
 
 /** A small card at the top of the gallery offering to show photos GeoImage saved before a reinstall. */
 @Composable
-private fun EarlierPhotosPrompt(onAllow: () -> Unit, onDismiss: () -> Unit) {
+private fun EarlierPhotosPrompt(partOnly: Boolean, onAllow: () -> Unit, onDismiss: () -> Unit) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -472,10 +484,14 @@ private fun EarlierPhotosPrompt(onAllow: () -> Unit, onDismiss: () -> Unit) {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
     ) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 4.dp)) {
-            Text("Show your earlier photos", style = MaterialTheme.typography.titleSmall)
+            Text(if (partOnly) "Show all your earlier photos" else "Show your earlier photos", style = MaterialTheme.typography.titleSmall)
             Text(
-                "Photos GeoImage saved before it was reinstalled are still in your GeoImage folder. " +
-                    "Allow access to photos and videos to show them here.",
+                if (partOnly) {
+                    "GeoImage can only see the photos you picked. Allow all photos to show everything in your GeoImage folder."
+                } else {
+                    "Photos GeoImage saved earlier, such as before an update or reinstall, are still in your GeoImage folder. " +
+                        "Allow access to photos and videos to show them here."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 4.dp, end = 8.dp),
             )
