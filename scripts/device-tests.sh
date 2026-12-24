@@ -4,6 +4,7 @@
 #   scripts/device-tests.sh                 everything, about 20 minutes
 #   scripts/device-tests.sh update taps     only those parts, out of: parts app reinstall update taps
 #   ONLY=^a_ scripts/device-tests.sh app    only some of the app's tests
+#   scripts/device-tests.sh published       after a release: the one before it updates itself to it
 #
 # "reinstall" looks for the photos that "app" took. "update" needs updates/last.apk and
 # updates/later.apk: the last release and a later version, both signed with the test key.
@@ -13,6 +14,7 @@ APK=app/build/outputs/apk
 SDK=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 WANTED=" ${*:-parts app reinstall update taps} "
 FAILED=0
+mkdir -p shots
 
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
@@ -33,7 +35,7 @@ grant_first() {
 grant_all() { grant_first; grant READ_EXTERNAL_STORAGE ACCESS_MEDIA_LOCATION READ_MEDIA_IMAGES READ_MEDIA_VIDEO; }
 crashes() { adb logcat -d -b crash,main 2>/dev/null | grep -A 25 'FATAL EXCEPTION\|ANR in '"$APP" | head -80; }
 notes() { adb logcat -d 2>/dev/null | grep DeviceTest | cut -c1-240; }
-pull() { mkdir -p shots; adb pull "/sdcard/Android/data/$APP/files/shots/." shots/ >/dev/null 2>&1; true; }
+pull() { adb pull "/sdcard/Android/data/$APP/files/shots/." shots/ >/dev/null 2>&1; true; }
 own() { grep -vE '^\s+at (androidx|org.junit|java|android|dalvik|com.android)' one.txt | head -14; }
 # $1 = seconds, $2 = class, or class#test. The answer is in one.txt.
 run() {
@@ -86,8 +88,8 @@ if wanted reinstall; then
   pull
 fi
 
+version() { adb shell dumpsys package $APP | grep -m1 -oE 'versionCode=[0-9]+' | cut -d= -f2; }
 if wanted update; then
-  version() { adb shell dumpsys package $APP | grep -m1 -oE 'versionCode=[0-9]+' | cut -d= -f2; }
   update_to() { # Replaces GeoImage with $1 from inside the app, the way Update now does
     local OLD; OLD=$(version)
     adb push "$1" /data/local/tmp/newer.apk >/dev/null
@@ -114,6 +116,61 @@ if wanted update; then
   update_to updates/later.apk
   check "nothing lost by updating again" 240 UpdateTest#nothingIsLost
   pull
+fi
+
+if wanted published; then
+  # These are the real files with the real key, so the tests above can't run in them. This reads the
+  # screen from outside instead.
+  screen() { adb shell uiautomator dump /sdcard/screen.xml >/dev/null 2>&1; adb exec-out cat /sdcard/screen.xml; }
+  shot() { adb exec-out screencap -p > shot.png; convert shot.png -resize 400 -quality 72 "shots/$1.jpg" 2>/dev/null || cp shot.png "shots/$1.jpg"; }
+  find_words() { # $1 = a pattern for all the words of one item, $2 = seconds to wait. Prints its middle.
+    local END=$((SECONDS + $2)) AT
+    while [ $SECONDS -lt $END ]; do
+      AT=$(screen | python3 -c '
+import html, re, sys
+for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
+    words = html.unescape(re.search(r" text=\"([^\"]*)\"", node)[1])
+    if re.fullmatch(sys.argv[1], words, re.I | re.S):
+        a, b, c, d = map(int, re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"", node).groups())
+        print((a + c) // 2, (b + d) // 2)
+        break' "$1")
+      [ -n "$AT" ] && { echo "$AT"; return 0; }
+      sleep 1
+    done
+    return 1
+  }
+  tap_words() { local AT; AT=$(find_words "$1" "$2") && adb shell input tap $AT; }
+
+  { read -r NEW; read -r OLD; } < <(gh api "repos/{owner}/{repo}/releases?per_page=10" --jq '[.[] | select((.draft or .prerelease) | not)][0:2][].tag_name')
+  echo "== $OLD updates itself to $NEW"
+  gh release download "$OLD" -p '*.apk' -O old.apk --clobber
+  gh release download "$NEW" -p '*.apk' -O new.apk --clobber
+  adb shell settings put global package_verifier_user_consent -1
+  remove
+  adb install -r old.apk
+  grant_first
+  adb shell appops set $APP REQUEST_INSTALL_PACKAGES allow
+  FROM=$(version)
+  adb logcat -c
+  adb shell am start -n $APP/.MainActivity >/dev/null
+  if ! find_words "GeoImage ${NEW#v} is out" 90 >/dev/null; then
+    echo "@@FAIL $OLD doesn't offer $NEW"; FAILED=1; shot published_no_offer
+  else
+    shot published_offer
+    tap_words "Update now" 10
+    if find_words "This release was signed with a different key.*" 5 >/dev/null || ! tap_words "Install" 120; then
+      echo "-- $OLD can't install it on this Android, so by hand"
+      shot published_refused
+      adb install -r new.apk
+    else
+      tap_words "install|update" 30; shot published_installer
+    fi
+    for _ in $(seq 90); do [ "$(version)" != "$FROM" ] && break; sleep 1; done
+    adb shell am start -n $APP/.MainActivity >/dev/null; sleep 8; shot published_updated
+    if [ "$(version)" = "$FROM" ]; then echo "@@FAIL $OLD to $NEW"; FAILED=1; shot published_stuck
+    elif adb logcat -d -b crash | grep -q "$APP"; then echo "@@FAIL $NEW crashed"; FAILED=1; crashes
+    else echo "@@PASS $OLD ($FROM) to $NEW ($(version))"; fi
+  fi
 fi
 
 monkey() { # $1 = name, $2 = seed

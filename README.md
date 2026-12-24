@@ -180,6 +180,7 @@ The script needs a JDK and the [GitHub CLI](https://cli.github.com/). It asks yo
 3. Push to `main` and wait for the Android build to pass.
 4. Open Actions → **Device tests** → **Run workflow**. It runs the app on emulators, and also updates the last release to the new version to check that nothing is lost. It takes about 40 minutes.
 5. Open Actions → **Release** → **Run workflow** and type the version, such as `v1.0.1`.
+6. When it is published, run **Device tests** once more with `published` as the only part. The release before it then updates itself with Update now, using the real files.
 
 The workflow runs the tests, builds and signs the APK, checks the signature, and publishes the release with the APK attached. It stops without publishing if the key, the notes or the version number is missing, if `versionCode` doesn't match the version, or if the APK isn't signed with GeoImage's own key.
 

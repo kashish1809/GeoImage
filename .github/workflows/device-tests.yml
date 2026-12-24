@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       parts:
-        description: "Only these parts: parts app reinstall update taps (empty runs them all)"
+        description: "Only these parts: parts app reinstall update taps (empty runs them all). After a release: published"
         required: false
         default: ""
   push:
@@ -92,6 +92,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           PARTS: ${{ inputs.parts }}
+          GH_TOKEN: ${{ github.token }}
         with:
           api-level: ${{ matrix.api }}
           target: google_apis
