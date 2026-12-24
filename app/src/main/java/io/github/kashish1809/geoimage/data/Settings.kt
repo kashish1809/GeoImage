@@ -241,6 +241,11 @@ class SettingsRepository private constructor(context: Context) {
     /** What only makes sense on this phone, and is left out of backups too. */
     private val phone = context.applicationContext
         .getSharedPreferences("geoimage_phone", Context.MODE_PRIVATE)
+
+    /** False on a new install, also when Android has just put old settings back from a backup. */
+    private val wasUpdated = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).let { it.lastUpdateTime > it.firstInstallTime }
+    }.getOrDefault(false)
     private val _state = MutableStateFlow(load())
     val state: StateFlow<AppSettings> = _state.asStateFlow()
 
@@ -296,7 +301,11 @@ class SettingsRepository private constructor(context: Context) {
             shutterSound = prefs.getBoolean("shutterSound", d.shutterSound),
             stampAnimation = prefs.getBoolean("stampAnimation", d.stampAnimation),
             settingsClassic = prefs.getBoolean("settingsClassic", d.settingsClassic),
-            folderPromptDismissed = phone.getBoolean("folderPromptDismissed", d.folderPromptDismissed),
+            // Up to 1.3 this was kept with the other settings.
+            folderPromptDismissed = phone.getBoolean(
+                "folderPromptDismissed",
+                if (wasUpdated) prefs.getBoolean("folderPromptDismissed", d.folderPromptDismissed) else d.folderPromptDismissed,
+            ),
             // Until the user picks, guess from the phone's country.
             googleFreeTier = enumOr(prefs.getString("googleFreeTier", null), if (inIndia()) GoogleFreeTier.INDIA else GoogleFreeTier.OTHER),
             autoUploadDrive = prefs.getBoolean("autoUploadDrive", d.autoUploadDrive),
@@ -381,6 +390,7 @@ class SettingsRepository private constructor(context: Context) {
             .putFloat("customHue", s.customHue)
             .putString("appBackground", s.appBackground.name)
             .putString("mapSource", s.mapSource.name)
+            .remove("folderPromptDismissed")
             .apply()
         // The offer to show earlier photos must come back after a reinstall, so this isn't backed up.
         phone.edit().putBoolean("folderPromptDismissed", s.folderPromptDismissed).apply()
