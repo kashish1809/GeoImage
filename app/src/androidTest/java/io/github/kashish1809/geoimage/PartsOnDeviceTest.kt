@@ -23,11 +23,16 @@ import io.github.kashish1809.geoimage.stamp.StampOptions
 import io.github.kashish1809.geoimage.stamp.StampRenderer
 import io.github.kashish1809.geoimage.stamp.StampTemplate
 import io.github.kashish1809.geoimage.stamp.StampTextSize
+import io.github.kashish1809.geoimage.update.GitHubRelease
+import io.github.kashish1809.geoimage.update.InstallState
+import io.github.kashish1809.geoimage.update.ReleaseNotes
+import io.github.kashish1809.geoimage.update.UpdateCheck
 import io.github.kashish1809.geoimage.update.UpdateInstaller
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import androidx.exifinterface.media.ExifInterface
@@ -124,6 +129,29 @@ class PartsOnDeviceTest {
         val installed = signers.invoke(UpdateInstaller(context), pm.getPackageInfo(context.packageName, flags)) as Set<*>
         assertEquals(1, archive.size)
         assertEquals(installed, archive)
+    }
+
+    /** Android reads text patterns with a different engine from the one the unit tests run on. */
+    @Test
+    fun releaseNotesBecomePlainWords() {
+        val notes = "GeoImage 2.0\r\n\r\n![A map](https://example.com/a.jpg)\r\n\r\n## Fixes\r\n\r\n- **Videos.** See [the list](https://example.com/a) or `Help`."
+        assertEquals("GeoImage 2.0\n\nFixes\n\n• Videos. See the list or Help.", ReleaseNotes.plain(notes, 600))
+    }
+
+    /** The real thing: GitHub's answer about the last release, then the file itself. */
+    @Test
+    fun theLastReleaseCanBeDownloaded() = runBlocking {
+        val answer = runCatching { java.net.URL(GitHubRelease.latestUrl("kashish1809/GeoImage")).readText() }.getOrNull()
+        // GitHub limits how often one address may ask, and test machines share theirs.
+        assumeNotNull(answer)
+        val update = (GitHubRelease.parse(answer!!, "0.9") as UpdateCheck.Found).update
+        var progress = 0f
+        val result = UpdateInstaller(context).download(update) { if (it != null) progress = it }
+        android.util.Log.i("DeviceTest", "release ${update.version}: $result")
+        assertEquals("$result", 1f, progress)
+        // It has the release key and this app the test key, and it may be older too.
+        val message = (result as InstallState.Failed).message
+        assertTrue(message, "different key" in message || "isn't newer" in message)
     }
 
     /** A photo saved on its side with a note saying how to turn it, as most phones do. Red is at the top when upright. */

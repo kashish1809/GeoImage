@@ -1,10 +1,15 @@
 name: Device tests
 
 # Runs the app on emulators with different Android versions: takes photos and videos, opens every
-# screen, then taps at random to look for crashes. Start it from the Actions tab, or push to the
-# device-tests branch.
+# screen, updates from the last release, then taps at random to look for crashes. Start it from the
+# Actions tab, or push to the device-tests branch.
 on:
   workflow_dispatch:
+    inputs:
+      parts:
+        description: "Only these parts: parts app reinstall update taps (empty runs them all)"
+        required: false
+        default: ""
   push:
     branches: [device-tests]
 
@@ -13,16 +18,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: Android API ${{ matrix.api }}
+  build:
+    name: Build
     runs-on: ubuntu-latest
-    timeout-minutes: 75
-    strategy:
-      fail-fast: false
-      matrix:
-        api: [26, 28, 29, 30, 33, 34, 35]
+    timeout-minutes: 45
     steps:
+      # With the history, because the last release is built from its tag.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-java@v4
         with:
@@ -32,7 +36,51 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Build the app and its tests
-        run: ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest assembleRelease
+        run: ./gradlew --no-daemon --build-cache assembleDebug assembleDebugAndroidTest assembleRelease
+
+      # All signed with the test key, so each can be installed over the one before.
+      - name: Build the last release and a later version, to test updating
+        run: |
+          LAST=$(git tag --list 'v*' --sort=-version:refname | head -1)
+          echo "The last release is $LAST"
+          git worktree add -q ../last "$LAST"
+          git worktree add -q ../later HEAD
+          sed -i -E 's/versionCode = [0-9]+/versionCode = 990000/' ../later/app/build.gradle.kts
+          mkdir -p updates
+          for V in last later; do
+            (cd "../$V" && ./gradlew --no-daemon --build-cache assembleDebug)
+            cp "../$V/app/build/outputs/apk/debug/app-debug.apk" "updates/$V.apk"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: device-test-apks
+          path: |
+            app/build/outputs/apk/**/*.apk
+            updates/*.apk
+          if-no-files-found: error
+          retention-days: 2
+
+  test:
+    name: Android API ${{ matrix.api }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [26, 28, 29, 30, 33, 34, 35]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: device-test-apks
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
 
       - name: Let the emulator use hardware acceleration
         run: |
@@ -42,6 +90,8 @@ jobs:
 
       - name: Run on the emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          PARTS: ${{ inputs.parts }}
         with:
           api-level: ${{ matrix.api }}
           target: google_apis
@@ -51,7 +101,7 @@ jobs:
           heap-size: 512M
           disk-size: 6G
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -camera-back emulated -camera-front emulated
-          script: bash scripts/device-tests.sh
+          script: bash scripts/device-tests.sh $PARTS
 
       - name: Pictures
         if: always()
