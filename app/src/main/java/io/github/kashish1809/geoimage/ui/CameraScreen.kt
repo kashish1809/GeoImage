@@ -1220,9 +1220,10 @@ private fun RoutePill(vm: MainViewModel, modifier: Modifier = Modifier, onClick:
     }
 }
 
-/** How long the exposure slider stays up after the last change. */
 /** Night shots can take a few seconds; past this the camera has stopped working. */
 private const val CAPTURE_TIMEOUT_MS = 12_000L
+
+/** How long the exposure slider stays up after the last change. */
 private const val EXPOSURE_HIDE_MS = 4_000L
 
 /** Shown while taking an after photo: what it lines up with, how faint the old photo is, and Cancel. */
