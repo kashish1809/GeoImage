@@ -126,7 +126,7 @@ class RecordStore private constructor(context: Context) {
             return emptyList()
         }
         // One damaged entry must not hide all the others.
-        return (0 until array.length()).mapNotNull { i -> runCatching { read(array.getJSONObject(i)) }.getOrNull() }
+        return withoutRepeats((0 until array.length()).mapNotNull { i -> runCatching { read(array.getJSONObject(i)) }.getOrNull() })
     }
 
     private fun read(o: JSONObject) = CaptureRecord(
@@ -184,6 +184,20 @@ private fun AtomicFile.save(text: String) {
     } catch (e: IOException) {
         failWrite(out)
     }
+}
+
+/**
+ * Lists each file once. Up to 1.3 a new video could be on the list twice, because a scan of its folder
+ * had already found it. The later entry stays, unless only the earlier one has a place name.
+ */
+internal fun withoutRepeats(records: List<CaptureRecord>, mediaId: (String) -> Long? = ::mediaIdOf): List<CaptureRecord> {
+    val best = HashMap<Long, CaptureRecord>()
+    for (r in records) {
+        val id = mediaId(r.uri) ?: continue
+        val other = best[id]
+        if (other == null || r.title.isNotBlank() || other.title.isBlank()) best[id] = r
+    }
+    return records.filter { r -> mediaId(r.uri)?.let { best[it] === r } ?: true }
 }
 
 /** The MediaStore number at the end of a capture's address, or null when it isn't a MediaStore address. */
