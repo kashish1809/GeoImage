@@ -447,8 +447,8 @@ private fun SavingPage(s: AppSettings, vm: MainViewModel) {
             Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
         }
     }
-    val askFolderAccess = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        if (FolderImport.hasAccess(context)) {
+    val askFolderAccess = rememberEarlierPhotosAccess { granted ->
+        if (granted) {
             scanFolder()
         } else {
             Toast.makeText(context, "GeoImage can't show those photos without access to photos and videos.", Toast.LENGTH_LONG).show()
@@ -483,7 +483,7 @@ private fun SavingPage(s: AppSettings, vm: MainViewModel) {
             subtitle = if (scanning) "Looking in your GeoImage folder…" else "Adds photos from your GeoImage folder that aren't in Preview, such as those from before a reinstall",
             enabled = !scanning,
             onClick = {
-                if (FolderImport.hasAccess(context) && !FolderImport.hasOnlyPartAccess(context)) scanFolder() else askFolderAccess.launch(FolderImport.permissions())
+                askFolderAccess()
             },
         )
     }
