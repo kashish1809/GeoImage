@@ -122,7 +122,8 @@ fi
 if wanted published; then
   # These are the real files with the real key, so the tests above can't run in them. This reads the
   # screen from outside instead.
-  screen() { adb shell uiautomator dump /sdcard/screen.xml >/dev/null 2>&1; adb exec-out cat /sdcard/screen.xml; }
+  screen() { adb shell 'rm -f /sdcard/screen.xml; uiautomator dump /sdcard/screen.xml' > dump.txt 2>&1; adb exec-out cat /sdcard/screen.xml 2>/dev/null; }
+  all_words() { screen | grep -oE ' (text|content-desc)="[^"]+"' | cut -d'"' -f2 | awk '!s[$0]++' | tr '\n' '|' | cut -c1-400; grep -i error dump.txt; true; }
   shot() { adb exec-out screencap -p > shot.png; convert shot.png -resize 400 -quality 72 "shots/$1.jpg" 2>/dev/null || cp shot.png "shots/$1.jpg"; }
   find_words() { # $1 = a pattern for all the words of one item, $2 = seconds to wait. Prints its middle.
     local END=$((SECONDS + $2)) AT
@@ -130,8 +131,8 @@ if wanted published; then
       AT=$(screen | python3 -c '
 import html, re, sys
 for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
-    words = html.unescape(re.search(r" text=\"([^\"]*)\"", node)[1])
-    if re.fullmatch(sys.argv[1], words, re.I | re.S):
+    words = [html.unescape(m) for m in re.findall(r" (?:text|content-desc)=\"([^\"]*)\"", node)]
+    if any(re.fullmatch(sys.argv[1], w, re.I | re.S) for w in words):
         a, b, c, d = map(int, re.search(r"bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"", node).groups())
         print((a + c) // 2, (b + d) // 2)
         break' "$1")
@@ -154,15 +155,22 @@ for node in re.findall(r"<node [^>]*>", sys.stdin.read()):
   FROM=$(version)
   adb logcat -c
   adb shell am start -n $APP/.MainActivity >/dev/null
-  # GitHub limits how often one address may ask, and test machines share theirs, so ask a few times.
-  for _ in 1 2 3 4; do
-    find_words "GeoImage ${NEW#v} is out" 45 >/dev/null && { OFFERED=1; break; }
-    adb shell am force-stop $APP; sleep 30; adb shell am start -n $APP/.MainActivity >/dev/null
+  offered() { find_words "GeoImage ${NEW#v} is out" "$1" >/dev/null; }
+  # The app asks by itself a few seconds after it opens. If GitHub doesn't answer then, ask again the way
+  # the release notes say: Settings, Updates, Check now. That also shows GitHub's answer in words.
+  for TRY in 1 2 3 4 5 6; do
+    offered 25 && { OFFERED=1; break; }
+    shot "published_try_$TRY"; echo "-- try $TRY, no offer. On the screen: $(all_words)"
+    adb shell am force-stop $APP; adb shell am start -n $APP/.MainActivity >/dev/null
+    offered 15 && { OFFERED=1; break; }
+    tap_words "Open menu" 20; tap_words "Settings" 10; sleep 1; tap_words "Updates" 10; sleep 1; tap_words "Check now" 10
+    offered 15 && { OFFERED=1; echo "-- offered after Check now"; break; }
+    SAID=$(all_words); echo "-- try $TRY, Check now says: $SAID"
+    [ $TRY = 6 ] || { adb shell input keyevent KEYCODE_HOME; sleep 60; adb shell am start -n $APP/.MainActivity >/dev/null; }
   done
-  # The emulator asks from the same address as this machine, so ask the same question from here.
-  ANSWER=$(curl -s -o /dev/null -w '%{http_code}' "https://api.github.com/repos/${GITHUB_REPOSITORY:-kashish1809/GeoImage}/releases/latest")
-  if [ -z "${OFFERED:-}" ] && [ "$ANSWER" != 200 ]; then
-    echo "@@SKIP GitHub has had too many questions from this address (answer $ANSWER). Run it again for this Android version"
+  if [ -z "${OFFERED:-}" ] && [[ "$SAID" == *"reach GitHub"* ]]; then
+    # GitHub limits how often one address may ask, and test machines share theirs.
+    echo "@@SKIP GitHub doesn't answer this machine. Run it again for this Android version"
   elif [ -z "${OFFERED:-}" ]; then
     echo "@@FAIL $OLD doesn't offer $NEW"; FAILED=1; shot published_no_offer; crashes
   else
