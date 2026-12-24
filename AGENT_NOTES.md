@@ -309,3 +309,19 @@ How to use it:
 - The check after a release (`-f parts=published`) no longer waits for a build. When the offer doesn't come by
   itself, it uses Settings, Updates, Check now, and prints what the app answers.
 - Next numbers: 1.3.2 (10302) for fixes, 1.4 (10400) for new features.
+
+### 2026-12-24, Agent A
+- Owner's bug: updating 1.1 → 1.3.1 left older folder photos hidden, while a fresh 1.3.1 showed them.
+  Causes and fixes:
+  - Access was asked as one request with ACCESS_MEDIA_LOCATION. A phone that granted media location
+    under 1.1 already shows "Photos and videos" as allowed, so Android may not give READ_MEDIA_IMAGES.
+    `ui/EarlierPhotosAccess.kt` (`rememberEarlierPhotosAccess`) asks `FolderImport.readPermissions()`
+    first, then media location, and shows "Allow all photos" help with Open settings when full access
+    is still missing (also for Android 14 partial access).
+  - Access granted in Android's App info was never noticed: the gallery re-checks on ON_RESUME and
+    scans again; `MainActivity` calls `vm.importFolderSoon()` on every resume.
+  - The gallery card also shows on Android 14 partial access ("Show all your earlier photos").
+  - Backup leftovers: `folderPromptDismissed` is read only from the phone-only prefs, and
+    `forgotten_media.json` is now `{"install": firstInstallTime, "ids": [...]}`; another install's
+    list (or the old plain array) is dropped.
+

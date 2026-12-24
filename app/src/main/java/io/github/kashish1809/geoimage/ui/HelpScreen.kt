@@ -113,13 +113,15 @@ fun HelpScreen(onBack: () -> Unit) {
                     "animation plays while it works; turn it off in Settings under Saving."
             )
 
-            Heading("Photos from before a reinstall")
+            Heading("Photos from before a reinstall or update")
             Para(
                 "Removing GeoImage leaves your photos in the GeoImage folder, but Android stops letting the " +
-                    "app see them. After installing again, tap Show them on the card at the top of Preview " +
+                    "app see them. After installing again, or updating from an older version, tap Show them on the card at the top of Preview " +
                     "and allow access to photos and videos. GeoImage puts them back in Preview with their " +
                     "place and time. Settings, then Saving, then Show earlier photos does the same. Android " +
-                    "asks for your OK before GeoImage deletes one of these older photos."
+                    "asks for your OK before GeoImage deletes one of these older photos. If they still don't " +
+                    "show, open GeoImage in Android's settings, then Permissions, then Photos and videos, and " +
+                    "choose Allow all. If it already says Allowed, choose Don't allow first, then Allow all."
             )
 
             Heading("Looking through your captures")
