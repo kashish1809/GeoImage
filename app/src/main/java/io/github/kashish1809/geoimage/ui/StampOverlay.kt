@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -64,16 +65,19 @@ fun StampOverlay(vm: MainViewModel, settings: AppSettings, modifier: Modifier = 
     }
 }
 
-/** Where the stamp sits on the viewfinder: top or bottom, and left, center or right. */
+/**
+ * Where the stamp sits on the viewfinder: top or bottom, and left, center or right. Left and right
+ * stay put in right to left languages, as they do on the saved photo.
+ */
 internal fun stampAlignment(position: StampPosition, align: StampAlign): Alignment = when (position) {
     StampPosition.TOP -> when (align) {
-        StampAlign.LEFT -> Alignment.TopStart
+        StampAlign.LEFT -> AbsoluteAlignment.TopLeft
         StampAlign.CENTER -> Alignment.TopCenter
-        StampAlign.RIGHT -> Alignment.TopEnd
+        StampAlign.RIGHT -> AbsoluteAlignment.TopRight
     }
     StampPosition.BOTTOM -> when (align) {
-        StampAlign.LEFT -> Alignment.BottomStart
+        StampAlign.LEFT -> AbsoluteAlignment.BottomLeft
         StampAlign.CENTER -> Alignment.BottomCenter
-        StampAlign.RIGHT -> Alignment.BottomEnd
+        StampAlign.RIGHT -> AbsoluteAlignment.BottomRight
     }
 }
