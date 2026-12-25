@@ -133,11 +133,13 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
     }
 
     // Android asks before GeoImage deletes a file it didn't save itself, such as one from before a reinstall.
-    var waitingToDelete by remember { mutableStateOf(emptyList<CaptureRecord>()) }
+    // Kept as ids that survive Android closing the app while it asks, so the list is still cleaned up after.
+    var waitingToDelete by rememberSaveable { mutableStateOf(longArrayOf()) }
     val confirmSystemDelete = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        val waiting = waitingToDelete
-        waitingToDelete = emptyList()
+        val ids = waitingToDelete
+        waitingToDelete = longArrayOf()
         if (result.resultCode == Activity.RESULT_OK) {
+            val waiting = ids.toList().mapNotNull { vm.record(it) }
             scope.launch {
                 val dropped = vm.dropDeleted(waiting)
                 Toast.makeText(context, "Deleted $dropped", Toast.LENGTH_SHORT).show()
@@ -336,7 +338,7 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
                         // Files from before a reinstall need Android's own yes to delete.
                         val request = vm.deleteRequest(failed)
                         if (request != null) {
-                            waitingToDelete = failed
+                            waitingToDelete = failed.map { it.id }.toLongArray()
                             confirmSystemDelete.launch(IntentSenderRequest.Builder(request).build())
                             if (picked.size > failed.size) {
                                 Toast.makeText(context, "Deleted ${picked.size - failed.size}", Toast.LENGTH_SHORT).show()
@@ -380,9 +382,10 @@ fun ViewerScreen(vm: MainViewModel, recordId: Long, onBack: () -> Unit, onTakeAf
     val record = if (positioned) sorted.getOrNull(pagerState.currentPage) else null
     var confirmDelete by remember { mutableStateOf(false) }
     // Android asks before GeoImage deletes a file it didn't save itself, such as one from before a reinstall.
-    var waitingToDelete by remember { mutableStateOf<CaptureRecord?>(null) }
+    // Kept as an id that survives Android closing the app while it asks, so the list is still cleaned up after.
+    var waitingToDelete by rememberSaveable { mutableStateOf<Long?>(null) }
     val confirmSystemDelete = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        val waiting = waitingToDelete
+        val waiting = waitingToDelete?.let { vm.record(it) }
         waitingToDelete = null
         if (result.resultCode == Activity.RESULT_OK && waiting != null) {
             scope.launch { if (vm.dropDeleted(listOf(waiting)) > 0) onBack() }
@@ -455,7 +458,7 @@ fun ViewerScreen(vm: MainViewModel, recordId: Long, onBack: () -> Unit, onTakeAf
                             if (request == null && vm.record(record.id) == null) {
                                 onBack()
                             } else if (request != null) {
-                                waitingToDelete = record
+                                waitingToDelete = record.id
                                 confirmSystemDelete.launch(IntentSenderRequest.Builder(request).build())
                             } else {
                                 Toast.makeText(context, "Couldn't delete it. It may have been moved or removed already.", Toast.LENGTH_LONG).show()
