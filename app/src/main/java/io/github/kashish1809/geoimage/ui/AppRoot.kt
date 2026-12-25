@@ -102,7 +102,12 @@ fun Context.hasLocationPermission() =
     hasPermission(Manifest.permission.ACCESS_FINE_LOCATION) || hasPermission(Manifest.permission.ACCESS_COARSE_LOCATION)
 
 @Composable
-fun GeoImageRoot(vm: MainViewModel = viewModel()) {
+fun GeoImageRoot(
+    vm: MainViewModel = viewModel(),
+    // True when the quick settings tile asked for the camera. [onCameraOpened] clears it.
+    openCamera: Boolean = false,
+    onCameraOpened: () -> Unit = {},
+) {
     val context = LocalContext.current
     var cameraGranted by remember { mutableStateOf(context.hasPermission(Manifest.permission.CAMERA)) }
     var asked by remember { mutableStateOf(false) }
@@ -170,6 +175,18 @@ fun GeoImageRoot(vm: MainViewModel = viewModel()) {
         screen = parentOf(screen)
     }
     BackHandler(enabled = screen != Screen.Camera) { goBack(screen) }
+
+    // The tile goes straight to the camera, closing whatever screens were open on top of it.
+    LaunchedEffect(openCamera) {
+        if (!openCamera) return@LaunchedEffect
+        var open = screen
+        while (open != Screen.Camera) {
+            states.removeState(keyOf(open))
+            open = parentOf(open)
+        }
+        screen = Screen.Camera
+        onCameraOpened()
+    }
 
     val current = screen
     states.SaveableStateProvider(keyOf(current)) { when (current) {
