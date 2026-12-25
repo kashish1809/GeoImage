@@ -24,6 +24,7 @@ import io.github.kashish1809.geoimage.data.MediaType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
 import java.io.FileNotFoundException
@@ -73,7 +74,9 @@ class DriveQueue private constructor(context: Context) {
         val have = entries().map { it.id }.toHashSet()
         val fresh = records.filter { it.id !in have }.map { Entry(it.id, it.uri, it.type == MediaType.VIDEO) }
         if (fresh.isEmpty()) return
-        file.appendText(fresh.joinToString("") { it.encode() + "\n" })
+        // A line cut short, for example by a flat battery, must not run into the first new one.
+        val cutShort = runCatching { file.exists() && file.length() > 0 && !file.readText().endsWith("\n") }.getOrDefault(false)
+        file.appendText((if (cutShort) "\n" else "") + fresh.joinToString("") { it.encode() + "\n" })
         refresh()
     }
 
@@ -132,7 +135,8 @@ class DriveQueue private constructor(context: Context) {
     }
 
     private fun readState() = DriveState(
-        waiting = runCatching { if (file.exists()) file.readLines().count { it.isNotBlank() } else 0 }.getOrDefault(0),
+        // Lines that can't be read are left out here, and dropped the next time the list is written.
+        waiting = runCatching { if (file.exists()) file.readLines().count { Entry.decode(it) != null } else 0 }.getOrDefault(0),
         uploaded = prefs.getInt("uploaded", 0),
         needsSignIn = prefs.getBoolean("needsSignIn", false),
         lastUploadAt = prefs.getLong("lastUploadAt", 0L).takeIf { it > 0 },
@@ -147,7 +151,10 @@ class DriveQueue private constructor(context: Context) {
             fun decode(line: String): Entry? {
                 val parts = line.split('|', limit = 3)
                 if (parts.size != 3) return null
-                return Entry(parts[0].toLongOrNull() ?: return null, parts[2], parts[1] == "v")
+                // A half written line can run into the next one, which leaves a bar inside the address.
+                val uri = parts[2].trim()
+                if (uri.isEmpty() || '|' in uri || ':' !in uri) return null
+                return Entry(parts[0].toLongOrNull() ?: return null, uri, parts[1] == "v")
             }
         }
     }
@@ -254,6 +261,8 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : Worker(con
         var folderChecked = false
         while (!isStopped) {
             val entry = queue.entries().firstOrNull { it.id !in skipped } ?: return Result.success()
+            // True while the folder is looked up or made, so an error there isn't blamed on this one file.
+            var atFolder = true
             try {
                 if (!folderChecked) {
                     // Drive takes uploads into a folder that is in the trash, and deletes them with it later.
@@ -262,6 +271,7 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : Worker(con
                 }
                 val folder = queue.folderId
                     ?: (drive.findFolder(FOLDER_NAME) ?: drive.createFolder(FOLDER_NAME)).also { queue.folderId = it }
+                atFolder = false
                 when (drive.upload(applicationContext, queue, entry, folder) { isStopped }) {
                     DriveApi.Outcome.DONE -> {
                         queue.remove(entry.id, uploaded = true)
@@ -297,6 +307,14 @@ class DriveUploadWorker(context: Context, params: WorkerParameters) : Worker(con
                 // No connection, most likely. If it keeps happening, let the other captures go first.
                 if (!isStopped && runAttemptCount >= 3) queue.moveToBack(entry.id)
                 return Result.retry()
+            } catch (e: JSONException) {
+                // Drive's answer about the folder couldn't be read. Trying again later may work.
+                if (atFolder) return Result.retry()
+                skipped += entry.id
+            } catch (e: RuntimeException) {
+                // A file that can't be opened or a broken address. Skip it so the rest still go up.
+                if (atFolder) return Result.retry()
+                skipped += entry.id
             }
         }
         return Result.retry()
@@ -379,6 +397,9 @@ class DriveApi(private val token: String, private val base: String = "https://ww
                 context.contentResolver.openInputStream(uri)
             } catch (e: FileNotFoundException) {
                 null
+            } catch (e: SecurityException) {
+                // GeoImage may no longer read it, for example after photo access was taken back.
+                return Outcome.NO_ACCESS
             } ?: return Outcome.GONE
             input.use { from ->
                 skipFully(from, sent)
