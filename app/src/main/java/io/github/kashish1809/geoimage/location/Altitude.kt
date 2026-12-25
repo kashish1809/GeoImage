@@ -3,7 +3,8 @@ package io.github.kashish1809.geoimage.location
 import android.content.Context
 import android.location.Location
 import androidx.core.location.LocationCompat
-import androidx.core.location.altitude.AltitudeConverterCompat
+import android.location.altitude.AltitudeConverter
+import android.os.Build
 
 /**
  * GPS gives height above a smooth model of the Earth, which in India is tens of metres away from
@@ -11,10 +12,19 @@ import androidx.core.location.altitude.AltitudeConverterCompat
  */
 object Altitude {
 
-    /** Adds the height above sea level to [location]. Slow the first time, so call it off the main thread. */
+    /** Android 14 and newer can work this out on the phone. Made once, since it loads a map of the Earth's shape. */
+    private val converter by lazy {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) AltitudeConverter() else null
+    }
+
+    /**
+     * Adds the height above sea level to [location] on Android 14 and newer; older phones keep the GPS
+     * height. Slow the first time, so call it off the main thread.
+     */
     fun addSeaLevel(context: Context, location: Location) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
         if (!location.hasAltitude() || LocationCompat.hasMslAltitude(location)) return
-        runCatching { AltitudeConverterCompat.addMslAltitudeToLocation(context.applicationContext, location) }
+        runCatching { converter?.addMslAltitudeToLocation(context.applicationContext, location) }
     }
 
     /** Height above sea level when known, otherwise the plain GPS height, or null when there is none. */
