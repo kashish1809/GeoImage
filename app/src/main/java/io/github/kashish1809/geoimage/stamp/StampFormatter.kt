@@ -1,5 +1,6 @@
 package io.github.kashish1809.geoimage.stamp
 
+import io.github.kashish1809.geoimage.location.Altitude
 import io.github.kashish1809.geoimage.location.GridCoordinates
 import android.location.Location
 import io.github.kashish1809.geoimage.data.AppSettings
@@ -53,7 +54,7 @@ object StampFormatter {
             longitude = lng,
             waitingForLocation = !hasCoords && !forFile,
             details = if (manual) "" else formatDetails(
-                altitude = location?.takeIf { s.showAltitude && it.hasAltitude() }?.altitude,
+                altitude = location?.takeIf { s.showAltitude }?.let(Altitude::metres),
                 accuracyMeters = location?.takeIf { s.showAccuracy && it.hasAccuracy() }?.accuracy,
                 heading = heading?.takeIf { s.showHeading },
             ),

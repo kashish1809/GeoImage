@@ -1,5 +1,6 @@
 package io.github.kashish1809.geoimage.route
 
+import io.github.kashish1809.geoimage.location.Altitude
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Notification
@@ -12,6 +13,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
@@ -35,8 +37,20 @@ class RouteService : Service() {
     private val store by lazy { RouteStore.get(this) }
     // Points are saved to storage as they arrive, so they are handled off the main thread.
     private val worker = HandlerThread("geoimage-route").apply { start() }
-    private var listening = false
+    private val handler by lazy { Handler(worker.looper) }
+    @Volatile private var listening = false
     @Volatile private var lastNotified = 0L
+
+    // Redraws the notification now and then, so its time keeps counting while the phone stands still
+    // and no new points arrive.
+    private val refresh = object : Runnable {
+        override fun run() {
+            if (!listening || store.active == null) return
+            lastNotified = System.currentTimeMillis()
+            getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification())
+            handler.postDelayed(this, REFRESH_MS)
+        }
+    }
 
     private val callback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
@@ -46,7 +60,7 @@ class RouteService : Service() {
                         latitude = loc.latitude,
                         longitude = loc.longitude,
                         time = loc.time,
-                        altitude = if (loc.hasAltitude()) loc.altitude else null,
+                        altitude = Altitude.addSeaLevel(this@RouteService, loc).let { Altitude.metres(loc) },
                         accuracy = if (loc.hasAccuracy()) loc.accuracy else 0f,
                     )
                 )
@@ -78,7 +92,7 @@ class RouteService : Service() {
     @SuppressLint("MissingPermission")
     private fun begin() {
         if (!hasLocation(this)) {
-            stopSelf()
+            stopQuietly()
             return
         }
         createChannel()
@@ -89,7 +103,7 @@ class RouteService : Service() {
         } catch (e: Exception) {
             // Android refused (for example, the app was no longer open). Close the route cleanly.
             store.stop(System.currentTimeMillis())
-            stopSelf()
+            stopQuietly()
             return
         }
         if (!listening) {
@@ -100,9 +114,42 @@ class RouteService : Service() {
             client.requestLocationUpdates(request, callback, worker.looper)
             listening = true
         }
+        handler.removeCallbacks(refresh)
+        handler.postDelayed(refresh, REFRESH_MS)
+    }
+
+    /**
+     * Stops before recording begins. Android ends the app if a service started this way stops
+     * without showing its notification first, so it is shown for a moment, and any refusal is ignored.
+     */
+    private fun stopQuietly() {
+        createChannel()
+        val types = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && hasLocation(this@RouteService)) {
+                add(ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+            }
+            // Without location access, Android 14 and newer refuse the location type, so try without one.
+            add(0)
+        }
+        for (type in types) {
+            try {
+                ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), type)
+                break
+            } catch (e: Exception) {
+                // Try the next type, or stop without a notification.
+            }
+        }
+        try {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        } catch (e: Exception) {
+            // It never became a foreground service.
+        }
+        getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
+        stopSelf()
     }
 
     private fun finish() {
+        handler.removeCallbacks(refresh)
         if (listening) client.removeLocationUpdates(callback)
         listening = false
         store.stop(System.currentTimeMillis())
@@ -113,6 +160,7 @@ class RouteService : Service() {
     }
 
     override fun onDestroy() {
+        handler.removeCallbacks(refresh)
         if (listening) {
             client.removeLocationUpdates(callback)
             listening = false
@@ -170,6 +218,7 @@ class RouteService : Service() {
         private const val NOTIFICATION_ID = 41
         private const val ACTION_STOP = "io.github.kashish1809.geoimage.route.STOP"
         private const val INTERVAL_MS = 5_000L
+        private const val REFRESH_MS = 30_000L
 
         fun hasLocation(context: Context): Boolean =
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
