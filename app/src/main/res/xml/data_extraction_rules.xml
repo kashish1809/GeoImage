@@ -3,6 +3,7 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="captures.json" />
+        <exclude domain="file" path="routes/" />
         <exclude domain="sharedpref" path="geoimage_keys.xml" />
         <!-- These hold file numbers and counts that only mean something on this phone. -->
         <exclude domain="file" path="forgotten_media.json" />
@@ -13,6 +14,7 @@
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="captures.json" />
+        <exclude domain="file" path="routes/" />
         <exclude domain="sharedpref" path="geoimage_keys.xml" />
         <!-- These hold file numbers and counts that only mean something on this phone. -->
         <exclude domain="file" path="forgotten_media.json" />

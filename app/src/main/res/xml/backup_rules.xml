@@ -2,6 +2,8 @@
 <!-- The log lists where you have been and points to photos that a new phone won't have. -->
 <full-backup-content>
     <exclude domain="file" path="captures.json" />
+    <!-- Recorded routes show where you have been, so they stay on this phone. -->
+    <exclude domain="file" path="routes/" />
     <!-- Your own Google Maps key stays on this phone. -->
     <exclude domain="sharedpref" path="geoimage_keys.xml" />
     <!-- These hold file numbers and counts that only mean something on this phone. -->
