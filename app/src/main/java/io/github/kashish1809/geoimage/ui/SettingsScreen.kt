@@ -721,44 +721,64 @@ private fun FieldsPage(s: AppSettings, vm: MainViewModel) {
         modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
     )
     fields.forEachIndexed { index, field ->
-        fun change(updated: CustomField) = save(fields.toMutableList().also { it[index] = updated })
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-        ) {
-            Column(Modifier.padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Field ${index + 1}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                    Switch(checked = field.enabled, onCheckedChange = { change(field.copy(enabled = it)) })
-                    IconButton(onClick = { save(fields.filterIndexed { i, _ -> i != index }) }) {
-                        Icon(Icons.Outlined.Delete, contentDescription = "Delete field ${index + 1}")
-                    }
-                }
-                OutlinedTextField(
-                    value = field.label,
-                    onValueChange = { change(field.copy(label = it.take(CustomField.MAX_LENGTH))) },
-                    label = { Text("Name, such as Project") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (field.label.isBlank()) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CustomField.SUGGESTED_LABELS.forEach { name ->
-                            SuggestionChip(onClick = { change(field.copy(label = name)) }, label = { Text(name) })
+        // Changes one field in the newest list, so two quick edits don't undo each other.
+        fun edit(transform: (CustomField) -> CustomField) = vm.updateSettings { st ->
+            st.copy(customFields = st.customFields.toMutableList().also { if (index < it.size) it[index] = transform(it[index]) })
+        }
+        // Each box keeps its own text, so typing fast doesn't lose letters or move the cursor.
+        // It starts again from the saved field when a field is added or deleted.
+        key(index, fields.size) {
+            var labelText by rememberSaveable { mutableStateOf(field.label) }
+            var valueText by rememberSaveable { mutableStateOf(field.value) }
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Field ${index + 1}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        Switch(checked = field.enabled, onCheckedChange = { v -> edit { it.copy(enabled = v) } })
+                        IconButton(onClick = { vm.updateSettings { st -> st.copy(customFields = st.customFields.filterIndexed { i, _ -> i != index }) } }) {
+                            Icon(Icons.Outlined.Delete, contentDescription = "Delete field ${index + 1}")
                         }
                     }
-                }
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = field.value,
-                    onValueChange = { change(field.copy(value = it.take(CustomField.MAX_LENGTH))) },
-                    label = { Text("What it says, such as Office Tower") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (field.line.isNotBlank()) {
-                    Text("On the stamp: ${field.line}", color = Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+                    OutlinedTextField(
+                        value = labelText,
+                        onValueChange = { v ->
+                            val next = v.take(CustomField.MAX_LENGTH)
+                            labelText = next
+                            edit { it.copy(label = next) }
+                        },
+                        label = { Text("Name, such as Project") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (labelText.isBlank()) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CustomField.SUGGESTED_LABELS.forEach { name ->
+                                SuggestionChip(onClick = {
+                                    labelText = name
+                                    edit { it.copy(label = name) }
+                                }, label = { Text(name) })
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = valueText,
+                        onValueChange = { v ->
+                            val next = v.take(CustomField.MAX_LENGTH)
+                            valueText = next
+                            edit { it.copy(value = next) }
+                        },
+                        label = { Text("What it says, such as Office Tower") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (field.line.isNotBlank()) {
+                        Text("On the stamp: ${field.line}", color = Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+                    }
                 }
             }
         }

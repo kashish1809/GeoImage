@@ -42,6 +42,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -229,12 +230,19 @@ private fun DetailsTab(settings: AppSettings, onChange: ((AppSettings) -> AppSet
     if (settings.template == StampTemplate.REPORTING) {
         Spacer(Modifier.height(12.dp))
         SectionLabel("Label")
-        ChoiceRow("Quick pick", REPORT_LABELS, settings.reportLabel.takeIf { it in REPORT_LABELS }, { it }) { v ->
+        // The box keeps its own text, so typing fast doesn't lose letters or move the cursor.
+        var labelText by rememberSaveable { mutableStateOf(settings.reportLabel) }
+        ChoiceRow("Quick pick", REPORT_LABELS, labelText.takeIf { it in REPORT_LABELS }, { it }) { v ->
+            labelText = v
             onChange { it.copy(reportLabel = v) }
         }
         OutlinedTextField(
-            value = settings.reportLabel,
-            onValueChange = { v -> onChange { it.copy(reportLabel = v.take(MAX_REPORT_LABEL)) } },
+            value = labelText,
+            onValueChange = { v ->
+                val next = v.take(MAX_REPORT_LABEL)
+                labelText = next
+                onChange { it.copy(reportLabel = next) }
+            },
             label = { Text("Label text") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
