@@ -148,12 +148,15 @@ class DriveQueue private constructor(context: Context) {
         fun encode() = "$id|${if (video) "v" else "p"}|$uri"
 
         companion object {
+            private val RUN_ON = Regex("""\d\|[pv]\|""")
+
             fun decode(line: String): Entry? {
                 val parts = line.split('|', limit = 3)
                 if (parts.size != 3) return null
-                // A half written line can run into the next one, which leaves a bar inside the address.
+                // A half written line can run into the next one, which leaves the next entry's "|p|" or "|v|"
+                // inside the address. A bar on its own can be part of a real address.
                 val uri = parts[2].trim()
-                if (uri.isEmpty() || '|' in uri || ':' !in uri) return null
+                if (uri.isEmpty() || ':' !in uri || RUN_ON.containsMatchIn(uri)) return null
                 return Entry(parts[0].toLongOrNull() ?: return null, uri, parts[1] == "v")
             }
         }

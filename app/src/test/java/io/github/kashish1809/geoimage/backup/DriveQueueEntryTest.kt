@@ -15,5 +15,7 @@ class DriveQueueEntryTest {
     @Test fun badLinesAreSkipped() {
         assertNull(DriveQueue.Entry.decode(""))
         assertNull(DriveQueue.Entry.decode("abc|p|content://x"))
+        // A cut off line that ran into the next one.
+        assertNull(DriveQueue.Entry.decode("1|p|content://media/external/images/media/4|p|content://media/external/images/media/5"))
     }
 }
