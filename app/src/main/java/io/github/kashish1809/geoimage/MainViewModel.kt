@@ -1,5 +1,8 @@
 package io.github.kashish1809.geoimage
 
+import io.github.kashish1809.geoimage.ui.hasPermission
+import android.util.LruCache
+import io.github.kashish1809.geoimage.location.Altitude
 import kotlin.math.abs
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.conflate
@@ -102,6 +105,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val settings: StateFlow<AppSettings> = settingsRepo.state
 
     private val recordStore = RecordStore.get(app)
+    /** The scan running now, so every caller waits for the same one and hears how many it added. */
+    private var scan: Deferred<Int?>? = null
+    /** Captures already looked at again for a missing location since the app started. */
+    private val positionChecked = HashSet<Long>()
+
     val records: StateFlow<List<CaptureRecord>> = recordStore.state
 
     private val tracker = LocationTracker(app)
@@ -128,7 +136,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _now = MutableStateFlow(System.currentTimeMillis())
 
     /** Compass heading, only tracked while the stamp shows it and the app is open. */
-    private val _heading = MutableStateFlow<Float?>(null)
+    private val _rawHeading = MutableStateFlow<Float?>(null)
+    /** True while the front camera is in use: it faces the other way from the back camera the compass reads. */
+    private val frontLens = MutableStateFlow(false)
+    private val _heading: StateFlow<Float?> = combine(_rawHeading, frontLens) { h, front ->
+        if (h != null && front) (h + 180f) % 360f else h
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun setFrontLens(front: Boolean) {
+        frontLens.value = front
+    }
 
     private val logoFile = File(app.filesDir, "stamp_logo.png")
     private val _logo = MutableStateFlow<Bitmap?>(null)
@@ -262,6 +279,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         locationJob = viewModelScope.launch {
             tracker.updates()
                 .catch { /* permission revoked or provider unavailable */ }
+                .map { loc -> withContext(Dispatchers.IO) { Altitude.addSeaLevel(getApplication(), loc) }; loc }
                 .collect { loc ->
                     lastFixNanos = loc.elapsedRealtimeNanos
                     // A locked position stays put, so GPS drift indoors doesn't move the stamp.
@@ -304,12 +322,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             headingJob = viewModelScope.launch {
                 headingTracker.updates()
                     .catch { /* no compass on this device */ }
-                    .collect { _heading.value = it }
+                    .collect { _rawHeading.value = it }
             }
         } else if (!wanted) {
             headingJob?.cancel()
             headingJob = null
-            _heading.value = null
+            _rawHeading.value = null
         }
     }
 
@@ -420,12 +438,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         updateCheckJob = viewModelScope.launch {
             delay(UPDATE_CHECK_DELAY_MS)
             val now = System.currentTimeMillis()
-            if (_update.value != null || !settings.value.autoCheckUpdates || !updateChecker.dueForAutomaticCheck(now)) return@launch
+            // After "install unknown apps" was switched on, the same offer comes back even with the daily check off.
+            val reoffer = updateChecker.reofferVersion
+            val forced = reoffer.isNotEmpty()
+            if (_update.value != null || (!forced && (!settings.value.autoCheckUpdates || !updateChecker.dueForAutomaticCheck(now)))) return@launch
             val result = updateChecker.check()
             if (result != UpdateCheck.Offline) updateChecker.lastCheck = now
-            if (result is UpdateCheck.Found && result.update.version != updateChecker.skippedVersion) {
+            if (result is UpdateCheck.Found &&
+                ((forced && result.update.version == reoffer) || result.update.version != updateChecker.skippedVersion)
+            ) {
                 _update.value = result.update
             }
+            if (result != UpdateCheck.Offline) updateChecker.reofferVersion = ""
         }
     }
 
@@ -435,11 +459,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun offerUpdateAgain() {
         updateChecker.lastCheck = 0L
+        _update.value?.let { updateChecker.reofferVersion = it.version }
     }
 
     /** Checks GitHub now, from Settings. A found update is offered even if it was skipped before. */
     suspend fun checkForUpdatesNow(): UpdateCheck {
         val result = updateChecker.check()
+        // Counts as today's check, so "Later" isn't followed by the same offer at the next start.
+        if (result != UpdateCheck.Offline) updateChecker.lastCheck = System.currentTimeMillis()
         if (result is UpdateCheck.Found) _update.value = result.update
         return result
     }
@@ -517,8 +544,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val loc = _location.value
         val lat = (if (s.manualEnabled) s.manualLat else null) ?: loc?.latitude ?: return null
         val lng = (if (s.manualEnabled) s.manualLng else null) ?: loc?.longitude ?: return null
-        return mapProvider.thumbnail(lat, lng, s.mapZoom, sizePx = 192, type = type, googleKey = s.googleKeyInUse)
+        // Kept, so opening the Map type list again doesn't ask Google for the same four pictures.
+        val key = "${MapKey.of(lat, lng, s.mapZoom, type, s.googleKeyInUse)}"
+        synchronized(mapPreviews) { mapPreviews[key] }?.takeIf { !it.isRecycled }?.let { return it }
+        val bitmap = mapProvider.thumbnail(lat, lng, s.mapZoom, sizePx = 192, type = type, googleKey = s.googleKeyInUse)
+        if (bitmap != null) synchronized(mapPreviews) { mapPreviews.put(key, bitmap) }
+        return bitmap
     }
+
+    private val mapPreviews = LruCache<String, Bitmap>(8)
 
     private val googleUsage = GoogleUsage.get(app)
     /** Requests sent to Google with the user's key this month, from this phone. */
@@ -588,7 +622,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return GeoTag(
             latitude = data.latitude,
             longitude = data.longitude,
-            altitude = if (manualCoords) null else loc?.takeIf { it.hasAltitude() }?.altitude,
+            altitude = if (manualCoords) null else loc?.let(Altitude::metres),
             description = listOf(place, data.address).filter { it.isNotBlank() }.joinToString(", "),
             note = data.note,
             heading = heading.takeIf { s.showHeading },
@@ -995,7 +1029,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val deleted = runCatching {
             getApplication<Application>().contentResolver.delete(Uri.parse(record.uri), null, null) > 0
         }.getOrDefault(false)
-        val done = deleted || isGone(Uri.parse(record.uri))
+        // Without access to all photos, Android hides files that are still there, so "can't open" proves nothing.
+        val app = getApplication<Application>()
+        val done = deleted || (canSeeAllPhotos(app) && isGone(Uri.parse(record.uri)))
         if (done) recordStore.remove(record.id)
         done
     }
@@ -1064,22 +1100,67 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun importFolder(): Int? {
+        val running = synchronized(this) {
+            scan?.takeIf { it.isActive } ?: viewModelScope.async(Dispatchers.IO) { scanFolders() }.also { scan = it }
+        }
+        return running.await()
+    }
+
+    private fun scanFolders(): Int? {
         val app = getApplication<Application>()
         if (!FolderImport.hasAccess(app)) return 0
+        // The list is shared with other screens of the app, which may be scanning already.
         if (!recordStore.importing.compareAndSet(false, true)) return null
         return try {
-            withContext(Dispatchers.IO) {
-                val folders = setOf(settings.value.folderName, AppSettings().folderName)
-                val known = HashSet<Long>()
-                records.value.forEach { r -> mediaIdOf(r.uri)?.let(known::add) }
-                known += recordStore.forgottenMedia()
-                val missing = FolderImport.find(app, folders).filter { it.mediaId !in known }
-                recordStore.addAll(missing.map { FolderImport.toRecord(app, it) })
-            }
+            val folders = setOf(settings.value.folderName, AppSettings().folderName)
+            val known = HashSet<Long>()
+            records.value.forEach { r -> mediaIdOf(r.uri)?.let(known::add) }
+            known += recordStore.forgottenMedia()
+            val missing = FolderImport.find(app, folders).filter { it.mediaId !in known }
+            val added = recordStore.addAll(missing.map { FolderImport.toRecord(app, it) })
+            dropFilesDeletedElsewhere(app)
+            fillMissingPositions(app)
+            added
         } finally {
             recordStore.importing.set(false)
         }
     }
+
+    /**
+     * Takes captures off the list when their file was deleted in another app. Only with access to all
+     * photos, since with less Android hides files that are still there.
+     */
+    private fun dropFilesDeletedElsewhere(app: Application) {
+        if (!canSeeAllPhotos(app)) return
+        // A capture still being written is hidden until it is finished, so recent ones are left alone.
+        val settled = System.currentTimeMillis() - 5 * 60_000L
+        val listed = records.value.filter { it.timestamp < settled }.mapNotNull { r -> mediaIdOf(r.uri)?.let { r.id to it } }
+        if (listed.isEmpty()) return
+        val present = FolderImport.existingIds(app, listed.map { it.second }) ?: return
+        val gone = listed.filter { it.second !in present }.map { it.first }.toSet()
+        // Everything missing at once is more likely a storage glitch than deletes, so nothing is dropped then.
+        if (gone.isEmpty() || (gone.size == listed.size && listed.size > 5)) return
+        recordStore.removeAll(gone)
+    }
+
+    /**
+     * Earlier photos added before GeoImage could read where they were taken have no position. Once it
+     * can, each is read again, one time per app start.
+     */
+    private fun fillMissingPositions(app: Application) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !app.hasPermission(Manifest.permission.ACCESS_MEDIA_LOCATION)) return
+        val todo = records.value.filter {
+            it.type == MediaType.PHOTO && it.latitude == null && mediaIdOf(it.uri) != null && positionChecked.add(it.id)
+        }
+        for (r in todo) {
+            val meta = runCatching { PhotoMetadataReader.read(app, Uri.parse(r.uri)) }.getOrNull() ?: continue
+            val lat = meta.latitude
+            val lng = meta.longitude
+            if (lat != null && lng != null) recordStore.setPosition(r.id, lat, lng)
+        }
+    }
+
+    private fun canSeeAllPhotos(app: Application) = FolderImport.hasAccess(app) && !FolderImport.hasOnlyPartAccess(app)
 
     suspend fun exportCsv(): File = ReportExporter.exportCsv(getApplication(), records.value)
 

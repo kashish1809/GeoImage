@@ -24,6 +24,11 @@ class UpdateChecker(context: Context) {
         get() = prefs.getString("skippedVersion", "") ?: ""
         set(value) = prefs.edit().putString("skippedVersion", value).apply()
 
+    /** The version to offer again on the next start, after Android closed GeoImage to allow installing it. */
+    var reofferVersion: String
+        get() = prefs.getString("reofferVersion", "") ?: ""
+        set(value) = prefs.edit().putString("reofferVersion", value).apply()
+
     fun dueForAutomaticCheck(now: Long): Boolean = now - lastCheck >= CHECK_EVERY_MS
 
     suspend fun check(): UpdateCheck = withContext(Dispatchers.IO) {
