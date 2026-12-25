@@ -108,6 +108,12 @@ class CameraController(private val context: Context) {
     /** Called on the main thread with (min, max, current) zoom whenever the camera's zoom changes. */
     var onZoomChanged: ((min: Float, max: Float, ratio: Float) -> Unit)? = null
 
+    /** Called on the main thread with a CameraState error code when the camera can't open or fails. */
+    var onCameraError: ((Int) -> Unit)? = null
+
+    // The last error passed on, so the same one is only reported once.
+    private var lastErrorCode: Int? = null
+
     suspend fun bind(
         owner: LifecycleOwner,
         previewView: PreviewView,
@@ -217,6 +223,12 @@ class CameraController(private val context: Context) {
     private fun observeCamera(owner: LifecycleOwner) {
         // Also runs when the app comes back to the screen, since the camera is opened again then.
         camera?.cameraInfo?.cameraState?.observe(owner) { state ->
+            val code = state.error?.code
+            if (code != lastErrorCode) {
+                lastErrorCode = code
+                // CameraX retries this one by itself, so it isn't worth a message.
+                if (code != null && code != CameraState.ERROR_OTHER_RECOVERABLE_ERROR) onCameraError?.invoke(code)
+            }
             if (state.type != CameraState.Type.OPEN) return@observe
             if (videoCapture != null && flash == FlashOption.ON) camera?.cameraControl?.enableTorch(true)
             if (exposure != 0) setExposure(exposure)

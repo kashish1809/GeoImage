@@ -27,6 +27,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.CameraState
 import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.Animatable
@@ -255,7 +256,20 @@ fun CameraScreen(
         }
         onDispose { controller.onZoomChanged = null }
     }
+    DisposableEffect(controller) {
+        controller.onCameraError = { code ->
+            val text = when (code) {
+                CameraState.ERROR_CAMERA_IN_USE, CameraState.ERROR_MAX_CAMERAS_IN_USE ->
+                    "Another app is using the camera. Close it and come back."
+                else -> "The camera could not start. Try again in a moment."
+            }
+            Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+        }
+        onDispose { controller.onCameraError = null }
+    }
     var recording by remember { mutableStateOf(false) }
+    // A video was asked to start but the camera hasn't said it started yet.
+    var starting by remember { mutableStateOf(false) }
     var recordedSeconds by remember { mutableLongStateOf(0L) }
     var busy by remember { mutableStateOf(false) }
     val photosSaving by vm.photosSaving.collectAsStateWithLifecycle()
@@ -292,6 +306,9 @@ fun CameraScreen(
             hasFlash = controller.hasFlash()
             exposureRange = controller.exposureRange()
             exposureIndex = 0
+        } catch (e: CancellationException) {
+            // The camera is being set up again, or the screen closed. Nothing went wrong.
+            throw e
         } catch (e: Exception) {
             Toast.makeText(context, "Camera could not start: ${e.message}", Toast.LENGTH_LONG).show()
         }
@@ -450,8 +467,8 @@ fun CameraScreen(
     }
 
     // Back would close the app, cutting a recording short.
-    BackHandler(enabled = recording || countdownJob != null) {
-        if (recording) controller.stopRecording() else cancelCountdown()
+    BackHandler(enabled = recording || starting || countdownJob != null) {
+        if (recording || starting) controller.stopRecording() else cancelCountdown()
     }
     // The picture is still on its way from the camera, which takes a moment.
     BackHandler(enabled = busy) { }
@@ -459,6 +476,8 @@ fun CameraScreen(
     BackHandler(enabled = before != null && !menuOpen) { vm.cancelAfter() }
     // An after photo is a photo, so the camera switches to photo mode for it.
     LaunchedEffect(before) { if (before != null) mode = CaptureMode.PHOTO }
+    // The compass reads the other way round when the front camera is facing you.
+    LaunchedEffect(lensFacing) { vm.setFrontLens(lensFacing == CameraSelector.LENS_FACING_FRONT) }
     BackHandler(enabled = showExposure && !menuOpen) { showExposure = false }
     // The slider tucks itself away a few seconds after the last change, like the phone's own camera.
     LaunchedEffect(showExposure, exposureIndex) {
@@ -505,7 +524,8 @@ fun CameraScreen(
                 }
             }
             CaptureMode.VIDEO -> {
-                if (recording) {
+                // A press before the camera says it started stops that video instead of starting another.
+                if (recording || starting || controller.isRecording) {
                     controller.stopRecording()
                     return
                 }
@@ -514,6 +534,7 @@ fun CameraScreen(
                     when (event) {
                         is VideoRecordEvent.Start -> {
                             playSound(MediaActionSound.START_VIDEO_RECORDING)
+                            starting = false
                             recording = true
                             recordedSeconds = 0
                         }
@@ -521,6 +542,7 @@ fun CameraScreen(
                             recordedSeconds = event.recordingStats.recordedDurationNanos / 1_000_000_000L
                         }
                         is VideoRecordEvent.Finalize -> {
+                            starting = false
                             recording = false
                             val stamped = controller.videoStampActive
                             if (event.hasUsableVideo()) {
@@ -548,7 +570,12 @@ fun CameraScreen(
                         else -> Unit
                     }
                 }
-                if (!started) Toast.makeText(context, "Camera is not ready yet", Toast.LENGTH_SHORT).show()
+                if (started) {
+                    // Finalize may already have come and gone if the camera failed at once.
+                    if (controller.isRecording && !recording) starting = true
+                } else {
+                    Toast.makeText(context, "Camera is not ready yet", Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }
@@ -827,7 +854,7 @@ fun CameraScreen(
                             menuOpen = false
                             dialog = CameraDialog.NOTE
                         },
-                        QuickTile("Flip", Icons.Outlined.Cameraswitch, enabled = !recording) { switchCamera() },
+                        QuickTile("Flip", Icons.Outlined.Cameraswitch, enabled = !recording && !starting && !busy) { switchCamera() },
                         QuickTile(
                             "Sound",
                             if (settings.shutterSound) Icons.AutoMirrored.Outlined.VolumeUp else Icons.AutoMirrored.Outlined.VolumeOff,
@@ -844,7 +871,7 @@ fun CameraScreen(
                         QuickTile("Flag", Icons.Outlined.Flag, active = settings.showFlag) {
                             vm.updateSettings { it.copy(showFlag = !it.showFlag) }
                         },
-                        QuickTile("Settings", Icons.Outlined.Settings, enabled = !recording && !busy) {
+                        QuickTile("Settings", Icons.Outlined.Settings, enabled = !recording && !starting && !busy) {
                             menuOpen = false
                             onOpenSettings()
                         },
@@ -853,7 +880,7 @@ fun CameraScreen(
                         .align(Alignment.TopCenter)
                         .padding(8.dp),
                     footer = {
-                        RatioRow(selected = settings.aspectRatio, enabled = !recording) { ratio ->
+                        RatioRow(selected = settings.aspectRatio, enabled = !recording && !starting && !busy) { ratio ->
                             vm.updateSettings { it.copy(aspectRatio = ratio) }
                         }
                     },
@@ -884,9 +911,12 @@ fun CameraScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             CaptureMode.entries.forEach { m ->
-                ModeChip(m.label, selected = mode == m, enabled = !recording) { mode = m }
+                // Changing mode sets the camera up again, which would lose a photo still being taken.
+                // An after photo is always a photo, so Video waits until it is taken or cancelled.
+                val allowed = !recording && !starting && !busy && !(m == CaptureMode.VIDEO && before != null)
+                ModeChip(m.label, selected = mode == m, enabled = allowed) { mode = m }
             }
-            ModeChip("Reports", selected = false, enabled = !recording && !busy, onClick = onOpenReports)
+            ModeChip("Reports", selected = false, enabled = !recording && !starting && !busy, onClick = onOpenReports)
         }
 
         // ---------------------------------------------------------------- bottom bar
@@ -896,7 +926,7 @@ fun CameraScreen(
                 .padding(horizontal = 4.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            BottomAction("Preview", Modifier.weight(1f), enabled = !recording && !busy, angle = iconAngle, onClick = { menuOpen = false; onOpenGallery() }) {
+            BottomAction("Preview", Modifier.weight(1f), enabled = !recording && !starting && !busy, angle = iconAngle, onClick = { menuOpen = false; onOpenGallery() }) {
                 val last = records.maxByOrNull { it.timestamp }
                 if (last != null) {
                     AsyncImage(
