@@ -136,6 +136,28 @@ class RecordStore private constructor(context: Context) {
         persist()
     }
 
+    /** Takes many captures off the list at once, writing the log a single time. Returns how many were removed. */
+    @Synchronized
+    fun removeAll(ids: Set<Long>): Int {
+        if (ids.isEmpty()) return 0
+        val before = _state.value
+        val left = before.filterNot { it.id in ids }
+        val removed = before.size - left.size
+        if (removed == 0) return 0
+        _state.value = left
+        persist()
+        return removed
+    }
+
+    /** Gives a capture a new place, for example one the person picked on the map. */
+    @Synchronized
+    fun setPosition(id: Long, latitude: Double, longitude: Double) {
+        val current = _state.value
+        if (current.none { it.id == id }) return
+        _state.value = current.map { if (it.id == id) it.copy(latitude = latitude, longitude = longitude) else it }
+        persist()
+    }
+
     fun find(id: Long): CaptureRecord? = _state.value.firstOrNull { it.id == id }
 
     private fun load(): List<CaptureRecord> {

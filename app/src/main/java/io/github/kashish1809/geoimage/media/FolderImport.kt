@@ -122,6 +122,31 @@ object FolderImport {
         return found
     }
 
+    /**
+     * Which of these MediaStore numbers still have a file, or null when Android couldn't be asked.
+     * Asked in groups, since a query has a limit on how many values it takes.
+     */
+    fun existingIds(context: Context, ids: Collection<Long>): Set<Long>? {
+        val files = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        } else {
+            MediaStore.Files.getContentUri("external")
+        }
+        val present = HashSet<Long>()
+        return try {
+            for (group in ids.distinct().chunked(400)) {
+                val selection = "${MediaStore.MediaColumns._ID} IN (${group.joinToString { "?" }})"
+                val cursor = context.contentResolver.query(
+                    files, arrayOf(MediaStore.MediaColumns._ID), selection, group.map { it.toString() }.toTypedArray(), null,
+                ) ?: return null
+                cursor.use { c -> while (c.moveToNext()) present += c.getLong(0) }
+            }
+            present
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     /** Builds a capture from what the file itself says: where and when it was taken, the place and the note. */
     fun toRecord(context: Context, found: Found): CaptureRecord = when (found.type) {
         MediaType.PHOTO -> photoRecord(context, found)
