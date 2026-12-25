@@ -61,9 +61,9 @@ Every feature that is in the code today, grouped by where you find it in the app
 
 | Line | Details |
 |---|---|
-| Altitude | Height above sea level from the GPS fix, e.g. `Altitude 34 m` |
+| Altitude | Height above sea level, e.g. `Altitude 34 m`. On Android 14 and newer the phone turns the GPS height into height above sea level, which in India is often 50 to 100 m different; older phones show the GPS height. Also used for the photo's EXIF and route GPX files |
 | GPS accuracy | How sure the fix is, e.g. `Accuracy ±5 m` |
-| ⚠️ Compass direction | Where the back camera points, e.g. `Facing 245° SW`, from magnetic north with the phone held upright. Also saved in the photo's EXIF (GPSImgDirection). The compass only runs while this is on and the app is open |
+| ⚠️ Compass direction | Where the camera in use points (turned around for the front camera), e.g. `Facing 245° SW`, from magnetic north with the phone held upright. Also saved in the photo's EXIF (GPSImgDirection). The compass only runs while this is on and the app is open |
 
 Turn them on in Design. They're left out when a manual location is used.
 

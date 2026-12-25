@@ -325,3 +325,22 @@ How to use it:
     `forgotten_media.json` is now `{"install": firstInstallTime, "ids": [...]}`; another install's
     list (or the old plain array) is dropped.
 
+### 2026-12-25, Agent A (bug hunt with three reviewers and three fixers)
+- Camera: `controller.onCameraError` toasts when the camera is in use or fails; a `starting` flag in
+  CameraScreen stops a second press and keeps Mode/Flip/ratio off while a video starts or a photo
+  saves; the bind effect rethrows CancellationException; Video is off while an after photo lines up.
+- `vm.setFrontLens()` turns the compass heading round for the front camera (`_rawHeading` → `_heading`).
+- `location/Altitude.kt`: sea-level height via `android.location.altitude.AltitudeConverter` on API 34+
+  (androidx core 1.15 has no AltitudeConverterCompat; it lives in a separate alpha artifact).
+- StampOverlay uses AbsoluteAlignment so left/right match the file in RTL languages.
+- Folder scans: one shared `Deferred` in `importFolder()`; with full photo access a scan also drops
+  records whose files were deleted elsewhere (`FolderImport.existingIds`, skips the last 5 minutes and
+  an all-missing result) and fills missing positions once per start (`RecordStore.setPosition`).
+  `delete()` only trusts "file gone" with full access.
+- Drive: per-entry RuntimeException/JSONException no longer fails the run; run-on queue lines are dropped.
+- Settings/Design text fields keep local state; the tile opens the camera via `EXTRA_OPEN_CAMERA`
+  and `onNewIntent`; routes are left out of backups; the route notification refreshes every 30 s and
+  failure paths start foreground before stopping; map type previews are kept in an LRU; the update
+  offer comes back after "install unknown apps" (`UpdateChecker.reofferVersion`) and Check now counts
+  as the day's check.
+
