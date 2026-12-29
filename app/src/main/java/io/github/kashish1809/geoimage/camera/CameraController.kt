@@ -48,6 +48,7 @@ import io.github.kashish1809.geoimage.stamp.StampRenderer
 import io.github.kashish1809.geoimage.data.FlashOption
 import io.github.kashish1809.geoimage.data.VideoQuality
 import kotlinx.coroutines.suspendCancellableCoroutine
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -68,9 +69,6 @@ class CameraController(private val context: Context) {
     private var overlayEffect: OverlayEffect? = null
     private var activeRecording: Recording? = null
     private var flash: FlashOption = FlashOption.OFF
-
-    private val captureExecutor = Executors.newSingleThreadExecutor()
-    private val effectThread = HandlerThread("geoimage-stamp-overlay").apply { start() }
 
     /** Which way up the phone is held now. */
     @Volatile
@@ -211,7 +209,7 @@ class CameraController(private val context: Context) {
             val effect = OverlayEffect(
                 CameraEffect.VIDEO_CAPTURE,
                 0,
-                Handler(effectThread.looper)
+                overlayHandler
             ) { error -> Log.w(TAG, "Video stamp overlay error", error) }
             effect.setOnDrawListener { frame -> drawVideoStamp(frame) }
             overlayEffect = effect
@@ -403,8 +401,6 @@ class CameraController(private val context: Context) {
         provider?.unbind(*listOfNotNull(livePreview, imageCapture, videoCapture).toTypedArray())
         overlayEffect?.close()
         overlayEffect = null
-        captureExecutor.shutdown()
-        effectThread.quitSafely()
     }
 
     private fun FlashOption.toImageCaptureFlash(): Int = when (this) {
@@ -415,6 +411,11 @@ class CameraController(private val context: Context) {
 
     private companion object {
         const val TAG = "GeoImageCamera"
+
+        // Shared by every camera screen and never stopped. The camera can still hand over a result after its
+        // screen has closed, and a stopped thread would crash the app then. Waiting costs nothing.
+        val captureExecutor: ExecutorService by lazy { Executors.newSingleThreadExecutor() }
+        val overlayHandler by lazy { Handler(HandlerThread("geoimage-stamp-overlay").apply { start() }.looper) }
     }
 }
 

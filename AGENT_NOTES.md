@@ -368,4 +368,6 @@ How to use it:
 - Device tests `w_`, `x_`, `y_`. The search needs a Geocoder that answers; `w_` goes on without it.
 - Camera: `CameraController.release()` unbinds only its own use cases. It used `unbindAll()`, so closing the app and
   opening it again quickly let the old screen switch the new one's camera off, which left it black.
-  Device test `z_`.
+  Device test `z_`. The overlay thread and the capture executor are shared and never stopped: CameraX can post to them
+  after the screen closed, which crashed when they had been shut down.
+- The version on `main` is now 1.4 (10400). It is not released.
