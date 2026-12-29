@@ -62,6 +62,7 @@ class CameraController(private val context: Context) {
 
     private var provider: ProcessCameraProvider? = null
     private var camera: Camera? = null
+    private var livePreview: Preview? = null
     private var imageCapture: ImageCapture? = null
     private var videoCapture: VideoCapture<Recorder>? = null
     private var overlayEffect: OverlayEffect? = null
@@ -146,6 +147,7 @@ class CameraController(private val context: Context) {
 
         val preview = Preview.Builder().setResolutionSelector(resolution).build()
         preview.setSurfaceProvider(previewView.surfaceProvider)
+        livePreview = preview
 
         if (!videoMode) {
             val capture = ImageCapture.Builder()
@@ -397,7 +399,8 @@ class CameraController(private val context: Context) {
     fun release() {
         activeRecording?.stop()
         activeRecording = null
-        provider?.unbindAll()
+        // Only what this screen uses. The app may be open again already, with the camera on its new screen.
+        provider?.unbind(*listOfNotNull(livePreview, imageCapture, videoCapture).toTypedArray())
         overlayEffect?.close()
         overlayEffect = null
         captureExecutor.shutdown()
