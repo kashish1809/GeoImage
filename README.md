@@ -44,8 +44,8 @@ Download the APK from the newest [release](https://github.com/kashish1809/GeoIma
 - Videos: GPS location written into the MP4
 
 **Bottom bar**
-- **Preview**: your captures in a grid; open one to share it, see it on a map or delete it. The gallery's photo button puts a geotag on photos from your phone: enter or change the location details, pick a design, move and resize the geotag, then save
-- **Address**: type your own place name, address and coordinates to use instead of GPS, or fill them from the current fix
+- **Preview**: your captures in a grid; open one to share it, see it on a map, delete it or add an address to it. The gallery's photo button adds an address to photos from your phone, even ones that say nothing about where they were taken: give the address, pick a design, move and resize the stamp, then save it as a new photo
+- **Address**: use your own address instead of GPS. Search for a place, drag a pin on a map, type it, or fill it from the current fix. Save addresses under your own names and load them again; Settings → My addresses lists them
 - **Storage**: choose the folder (Pictures/&lt;folder&gt; and Movies/&lt;folder&gt;), and optionally keep an unstamped copy
 - **Design**: pick a layout and which parts to show
 
@@ -190,10 +190,11 @@ The workflow runs the tests, builds and signs the APK, checks the signature, and
 app/src/main/java/io/github/kashish1809/geoimage/
 ├── MainActivity.kt, GeoImageApp.kt, MainViewModel.kt, AppScope.kt
 ├── camera/   CameraController.kt     CameraX binding, capture, recording, video overlay
-├── data/     Settings.kt, CaptureRecord.kt, CustomField.kt   settings, capture log, custom fields
+├── data/     Settings.kt, CaptureRecord.kt, CustomField.kt, SavedPlace.kt   settings, capture log, custom fields, saved addresses
 ├── location/ LocationTracker.kt, AddressResolver.kt, PlusCode.kt
 ├── map/      MapThumbnailProvider.kt, MapKey.kt   map tiles to a pinned thumbnail
-├── media/    MediaSaver.kt, ReportExporter.kt, ImageLoading.kt, PhotoMetadata.kt, PlaceText.kt, FolderImport.kt
+├── media/    MediaSaver.kt, ReportExporter.kt, ImageLoading.kt, PhotoMetadata.kt, PlaceText.kt, FolderImport.kt,
+│            UnstampedCopies.kt
 │                                      saving, EXIF and XMP, exports, picked photos, photos from before a reinstall
 ├── stamp/    StampRenderer.kt, StampFormatter.kt, StampModel.kt
 ├── backup/   DriveBackup.kt                  Google Drive upload queue and worker
@@ -201,6 +202,7 @@ app/src/main/java/io/github/kashish1809/geoimage/
 ├── update/   Updates.kt, UpdateChecker.kt, UpdateInstaller.kt   GitHub release check and in-app install
 ├── weather/  Weather.kt, WeatherClient.kt     Open-Meteo weather line
 └── ui/       CameraScreen.kt, QuickMenu.kt, Dialogs.kt, GalleryScreens.kt, ReportsScreen.kt,
+              AddressPage.kt, PinMap.kt, PlaceSearch.kt, SavedAddresses.kt, EditStampScreen.kt,
               CapturesMap.kt, SettingsScreen.kt, SettingsParts.kt, MapTypeDialog.kt, UpdateDialog.kt, ...
 
 app/src/test/                    unit tests
@@ -218,5 +220,5 @@ scripts/device-tests.sh          runs the tests in app/src/androidTest
 - The compass direction assumes the phone is held upright and uses magnetic north. Metal or magnets nearby can throw it off.
 - The video stamp relies on CameraX's overlay effect. If a phone doesn't support it, the video is still saved (with GPS in the file) but without the burned-in stamp, and the app says so.
 - Front-camera videos may show the stamp mirrored on some phones; this needs checking on a device.
-- Stamping a gallery photo uses the GPS saved in that photo, or a location you enter when it has none. Android hides the saved GPS unless the app has the "media location" permission, which GeoImage asks for; some gallery apps may still strip it.
+- Stamping a gallery photo uses the GPS saved in that photo, or the address you give it. Android hides the saved GPS unless the app has the "media location" permission, which GeoImage asks for; some gallery apps may still strip it.
 - The address needs a network connection the first time a place is looked up. Without one, the stamp still shows coordinates, plus code, date and time.
