@@ -213,7 +213,7 @@ class AppOnDeviceTest {
         see(By.text("Settings"))
     }
 
-    private val sections = listOf("Stamp", "Map", "Camera", "Saving", "Backup", "Updates", "Help and about", "Look")
+    private val sections = listOf("Stamp", "Map", "Camera", "My addresses", "Saving", "Backup", "Updates", "Help and about", "Look")
 
     @Test
     fun j_everySettingsPageOpens() {
@@ -286,7 +286,7 @@ class AppOnDeviceTest {
     @Test
     fun m_ownAddressWithoutGps() {
         tap("Address")
-        see(By.text("Edit address"))
+        see(By.text("Use my own address"))
         picture("address")
         ui.pressBack()
         SettingsRepository.get(context).update {
@@ -397,6 +397,189 @@ class AppOnDeviceTest {
         runCatching { ui.findObject(By.text("Preview"))?.click() }
         waitFor("the after photo and the picture with both", 40_000) { records.count { it.id !in before } == 2 }
         records.filter { it.id !in before }.maxByOrNull { load(it).width }?.let { Device.keep("before_after", load(it)) }
+    }
+
+    /** The text boxes on screen, from the top. */
+    private fun boxes() = ui.findObjects(By.clazz("android.widget.EditText")).sortedWith(compareBy({ it.visibleBounds.top }, { it.visibleBounds.left }))
+
+    private fun hideKeyboard() {
+        if ("mInputShown=true" in Device.shell("dumpsys input_method")) ui.pressBack()
+        Thread.sleep(700)
+    }
+
+    @Test
+    fun w_searchPinAndSavedAddresses() {
+        val settings = SettingsRepository.get(context)
+        settings.update { it.copy(savedPlaces = emptyList(), manualTitle = "", manualAddress = "", manualLat = null, manualLng = null) }
+        tap("Address")
+        see(By.text("Use my own address"))
+        boxes()[0].text = "Gateway of India Mumbai"
+        hideKeyboard()
+        tapDesc("Search for this place")
+        waitFor("an answer to the search") { ui.hasObject(By.text("Places found")) || ui.hasObject(By.text("The search can't be reached")) }
+        picture("address_search")
+        val searched = ui.hasObject(By.text("Places found"))
+        android.util.Log.i("DeviceTest", "search answered: $searched. ${Device.words()}")
+        if (searched) {
+            val heading = see(By.text("Places found")).visibleBounds
+            ui.click(ui.displayWidth / 2, heading.bottom + heading.height() * 2)
+            waitFor("the result to fill in the page") { !ui.hasObject(By.text("Places found")) }
+        } else {
+            boxes()[0].text = "Mumbai"
+        }
+        Thread.sleep(2500)
+        picture("address_filled")
+
+        tapDesc("Put a pin on the map")
+        val map = see(By.desc("Map with a pin")).visibleBounds
+        Thread.sleep(6000)
+        picture("pin")
+        // Take the pin by its head and put it down and to the right.
+        val head = map.centerY() - (28 * context.resources.displayMetrics.density).toInt()
+        ui.drag(map.centerX(), head, map.centerX() + map.width() / 5, head + map.height() / 6, 40)
+        Thread.sleep(6000)
+        picture("pin_dragged")
+        tap("Use this place")
+        see(By.text("Use my own address"))
+        Thread.sleep(2500)
+        picture("address_from_pin")
+        val button = "Save to my addresses"
+        scrollTo(button)
+        tap(button)
+        see(By.text("Save address"))
+        boxes()[0].text = "Test site"
+        Thread.sleep(1500)
+        picture("save_address")
+        tap("Save")
+        waitFor("the address to be saved") { settings.state.value.savedPlaces.size == 1 }
+        val saved = settings.state.value.savedPlaces.single()
+        android.util.Log.i("DeviceTest", "saved $saved")
+        assertEquals("Test site", saved.name)
+        assertTrue("The pin should be near where it was dropped: $saved", saved.latitude != null && saved.longitude != null)
+        if (searched) assertEquals(18.92, saved.latitude!!, 0.05)
+        // Two more, so the list has something to choose from.
+        settings.update {
+            it.copy(
+                savedPlaces = it.savedPlaces + listOf(
+                    io.github.kashish1809.geoimage.data.SavedPlace(2, "India Gate", "New Delhi, Delhi, India", "Kartavya Path, New Delhi 110001, India", 28.6129, 77.2295, "IN"),
+                    io.github.kashish1809.geoimage.data.SavedPlace(3, "Paris office", "Paris, Île-de-France, France", "Champ de Mars, Paris, France", 48.8584, 2.2945, "FR"),
+                ),
+            )
+        }
+        scrollTo("Load my address")
+        tap("Load my address")
+        see(By.text("Search my addresses"))
+        tap("India Gate")
+        Thread.sleep(3000)
+        picture("load_address")
+        tap("Use India Gate")
+        waitFor("the saved address on the page") { ui.hasObject(By.text("28.6129")) }
+        tap("Save")
+        see(By.desc("Take photo"))
+        assertTrue(settings.state.value.manualEnabled)
+        assertEquals("New Delhi, Delhi, India", settings.state.value.manualTitle)
+        Thread.sleep(3000)
+        val r = takePhoto()
+        settings.update { it.copy(manualEnabled = false) }
+        Device.keep("photo_saved_address", load(r))
+        assertEquals(28.6129, r.latitude!!, 0.0001)
+        assertTrue("An own address counts as given by hand", r.byHand)
+        openMenu()
+        tap("Settings")
+        scrollTo("My addresses")
+        tap("My addresses")
+        see(By.text("Paris office"))
+        Thread.sleep(2500)
+        picture("my_addresses")
+        tapDesc("More for Paris office")
+        tap("Edit or rename")
+        see(By.text("Edit address"))
+        Thread.sleep(2000)
+        picture("edit_address")
+        boxes()[0].text = "Paris"
+        tap("Save")
+        see(By.text("Paris"))
+        tapDesc("More for Paris")
+        tap("Delete")
+        see(By.text("Delete Paris?"))
+        tap("Delete")
+        waitFor("the address to be deleted") { settings.state.value.savedPlaces.none { it.id == 3L } }
+        settings.update { it.copy(savedPlaces = emptyList()) }
+    }
+
+    /** Opens the newest capture and adds the address of India Gate to it. */
+    private fun addAddressToNewest(name: String): CaptureRecord {
+        tap("Preview")
+        val title = see(By.text("My captures")).visibleBounds
+        Thread.sleep(1500)
+        ui.click(ui.displayWidth / 6, title.bottom + ui.displayWidth / 3)
+        see(By.text("Add address"))
+        Thread.sleep(800)
+        picture("${name}_viewer")
+        tap("Add address")
+        see(By.text("Next"))
+        Thread.sleep(800)
+        picture("${name}_page")
+        // Both numbers pasted into one box.
+        boxes()[2].text = "28.6129, 77.2295"
+        hideKeyboard()
+        waitFor("both numbers") { ui.hasObject(By.text("77.2295")) }
+        Thread.sleep(5000)
+        picture("${name}_filled")
+        val before = ids()
+        tap("Next")
+        see(By.text("Edit stamp"))
+        Thread.sleep(3500)
+        picture("${name}_stamp")
+        tap("Save")
+        val saved = newCapture(before)
+        see(By.text("Address added by hand"))
+        Thread.sleep(1500)
+        picture("${name}_saved")
+        Device.keep("${name}_photo", load(saved))
+        return saved
+    }
+
+    @Test
+    fun x_addAnAddressToAPhotoWithoutOne() {
+        // A picture that says nothing about where or when it was taken.
+        val plain = Bitmap.createBitmap(1200, 1600, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.rgb(70, 110, 90)) }
+        val values = android.content.ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, "plain_${System.currentTimeMillis()}.jpg")
+            put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+        }
+        val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)!!
+        context.contentResolver.openOutputStream(uri)!!.use { plain.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        val now = System.currentTimeMillis()
+        val first = store.add(CaptureRecord(now, uri.toString(), MediaType.PHOTO, now, null, null, "", "", ""))
+        val saved = addAddressToNewest("plain")
+        assertEquals(28.6129, saved.latitude!!, 0.0001)
+        assertEquals(77.2295, saved.longitude!!, 0.0001)
+        assertTrue(saved.byHand)
+        assertEquals("The photo it was made from must stay as it was", first, store.find(first.id))
+        val inFile = PhotoMetadataReader.read(context, Uri.parse(saved.uri))
+        assertEquals(28.6129, inFile.latitude ?: 0.0, 0.001)
+    }
+
+    @Test
+    fun y_addressForAPhotoTakenWithoutLocation() {
+        Device.shell("settings put secure location_mode 0")
+        try {
+            Thread.sleep(2000)
+            open()
+            Thread.sleep(2500)
+            val r = takePhoto()
+            Device.keep("no_location_photo", load(r))
+            android.util.Log.i("DeviceTest", "without location: ${r.latitude} ${r.title}")
+            org.junit.Assume.assumeTrue("The emulator still gave a place", r.latitude == null)
+            val clean = io.github.kashish1809.geoimage.media.UnstampedCopies(context).of(Uri.parse(r.uri))
+            assertTrue("No copy without the stamp was kept", clean != null)
+            val saved = addAddressToNewest("no_location")
+            assertTrue(!ui.hasObject(By.textStartsWith("This photo already has a stamp")))
+            assertEquals(28.6129, saved.latitude!!, 0.0001)
+        } finally {
+            Device.shell("settings put secure location_mode 3")
+        }
     }
 
     @Test
