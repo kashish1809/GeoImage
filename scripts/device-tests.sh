@@ -89,7 +89,7 @@ if wanted app; then
       own; crashes; system_back
       adb logcat -d 2>/dev/null | grep -E 'DeviceTest|GeoImageCamera|Shutting down in an error state' | grep -v 'at ' | tail -12 | cut -c1-240
     done
-    notes | grep 'frames drawn\|cleared the' | sort -u
+    notes | grep 'frames drawn' | sort -u
   done
   pull
 fi

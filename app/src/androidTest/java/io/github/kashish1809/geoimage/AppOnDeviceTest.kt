@@ -469,6 +469,8 @@ class AppOnDeviceTest {
         scrollTo("Load my address")
         tap("Load my address")
         see(By.text("Search my addresses"))
+        // The list slides up first.
+        Thread.sleep(1200)
         tap("India Gate")
         Thread.sleep(3000)
         picture("load_address")
@@ -572,14 +574,25 @@ class AppOnDeviceTest {
             Device.keep("no_location_photo", load(r))
             android.util.Log.i("DeviceTest", "without location: ${r.latitude} ${r.title}")
             org.junit.Assume.assumeTrue("The emulator still gave a place", r.latitude == null)
-            val clean = io.github.kashish1809.geoimage.media.UnstampedCopies(context).of(Uri.parse(r.uri))
-            assertTrue("No copy without the stamp was kept", clean != null)
+            // Kept just after the photo is on the list.
+            val copies = io.github.kashish1809.geoimage.media.UnstampedCopies(context)
+            waitFor("a copy without the stamp", 5_000) { copies.of(Uri.parse(r.uri)) != null }
             val saved = addAddressToNewest("no_location")
             assertTrue(!ui.hasObject(By.textStartsWith("This photo already has a stamp")))
             assertEquals(28.6129, saved.latitude!!, 0.0001)
         } finally {
             Device.shell("settings put secure location_mode 3")
         }
+    }
+
+    /** The screen being closed must not switch the camera off for the one that took its place. */
+    @Test
+    fun z_reopeningStraightAwayKeepsTheCamera() {
+        repeat(2) { open(); Thread.sleep(300) }
+        Thread.sleep(4000)
+        picture("reopened")
+        val photo = load(takePhoto())
+        assertTrue(photo.width > 0)
     }
 
     @Test

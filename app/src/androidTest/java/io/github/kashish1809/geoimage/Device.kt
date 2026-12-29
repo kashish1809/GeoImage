@@ -59,7 +59,7 @@ object Device {
     /** Android 14 sometimes keeps answering with what was on the screen before, until it is told to forget it. */
     private fun forgetOldScreens() {
         if (android.os.Build.VERSION.SDK_INT >= 34) {
-            Log.i("DeviceTest", "cleared the remembered screen: ${InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()}")
+            InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
         }
     }
 
@@ -79,6 +79,7 @@ object Device {
         while (System.currentTimeMillis() < end) {
             if (check()) return
             Thread.sleep(200)
+            forgetOldScreens()
         }
         picture("timeout_${System.currentTimeMillis() % 100000}")
         throw AssertionError("Didn't happen in ${timeout / 1000} s: $what. Showing: ${words()}")

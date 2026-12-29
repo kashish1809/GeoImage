@@ -82,6 +82,36 @@ class PartsOnDeviceTest {
         }
     }
 
+    /** Several photos share an address, and one of only words, without coordinates, is enough. */
+    @Test
+    fun severalPhotosGetOneAddress() = runBlocking {
+        val folder = "GeoTest_B"
+        val time = System.currentTimeMillis()
+        val own = GeoTag(48.8584, 2.2945, null, "Paris", "", 0f, PlaceText("Paris", "", ""))
+        val uris = (1..2).map { MediaSaver.savePhoto(context, drawing(900, 1200), folder, "GeoTest_${time}_$it.jpg", own, time - it * 3_600_000L) }
+        val app = context.applicationContext as android.app.Application
+        lateinit var vm: MainViewModel
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { vm = MainViewModel(app) }
+        assertTrue(vm.openDraft(uris))
+        // Where the first one was taken is not where they all were.
+        assertEquals(null, vm.draft.value!!.place)
+        vm.editDraft { it.copy(place = PhotoPlace(null, null, "Site office", "Plot 14")) }
+        val result = vm.saveDraft()!!
+        assertEquals(2, result.stamped)
+        val saved = RecordStore.get(context).state.value.filter { it.title == "Site office" && it.address == "Plot 14" }
+        assertEquals(2, saved.size)
+        // Each keeps the time it was taken, and nothing says it was in Paris.
+        assertEquals(setOf(1L, 2L), saved.map { (time / 1000 - it.timestamp / 1000) / 3600 }.toSet())
+        assertTrue(saved.all { it.byHand && it.latitude == null })
+        for (r in saved) {
+            assertEquals(null, PhotoMetadataReader.read(context, Uri.parse(r.uri)).latitude)
+            Device.keep("words_only", ImageLoading.decodeSampled(context, Uri.parse(r.uri), 1200)!!)
+            vm.delete(r)
+        }
+        uris.forEach { context.contentResolver.delete(it, null, null) }
+        Unit
+    }
+
     @Test
     fun theSameFileIsListedOnce() {
         val store = RecordStore.get(context)
