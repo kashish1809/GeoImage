@@ -22,6 +22,12 @@ class PlaceTextXmpTest {
     }
 
     @Test
+    fun remembersAnAddressAddedByHand() {
+        val t = PlaceText("Mumbai", "Colaba", "", byHand = true)
+        assertEquals(t, roundTrip(t))
+    }
+
+    @Test
     fun usesOnlyPlainLetters() {
         assertTrue(PlaceTextXmp.encode(PlaceText("São Paulo", "", "")).all { it.code in 0x20..0x7E })
     }

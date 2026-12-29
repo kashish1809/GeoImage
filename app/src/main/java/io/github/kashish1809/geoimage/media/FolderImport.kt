@@ -173,6 +173,7 @@ object FolderImport {
             title = title,
             address = address,
             note = words?.note ?: exif?.getAttribute(ExifInterface.TAG_USER_COMMENT).orEmpty().trim(),
+            byHand = words?.byHand == true,
         )
     }
 

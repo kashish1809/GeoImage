@@ -35,7 +35,7 @@ object ReportExporter {
 
     internal fun buildCsv(records: List<CaptureRecord>): String {
         val iso = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
-        val sb = StringBuilder(UTF8_MARK + "type,date_time,latitude,longitude,place,address,note,file\n")
+        val sb = StringBuilder(UTF8_MARK + "type,date_time,latitude,longitude,place,address,note,file,address_by_hand\n")
         records.sortedBy { it.timestamp }.forEach { r ->
             sb.append(
                 listOf(
@@ -47,6 +47,7 @@ object ReportExporter {
                     plainText(r.address),
                     plainText(r.note),
                     r.uri,
+                    if (r.byHand) "yes" else "",
                 ).joinToString(",") { csv(it) }
             ).append('\n')
         }

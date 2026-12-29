@@ -25,6 +25,8 @@ data class CaptureRecord(
     val title: String,
     val address: String,
     val note: String,
+    /** True when a person gave the place, instead of the phone's GPS or the photo itself. */
+    val byHand: Boolean = false,
 ) {
     /** The place name, or words to show in its place. */
     val placeLabel: String get() = title.ifBlank { "No address" }
@@ -187,6 +189,7 @@ class RecordStore private constructor(context: Context) {
         title = o.optString("title"),
         address = o.optString("address"),
         note = o.optString("note"),
+        byHand = o.optBoolean("byHand"),
     )
 
     private fun persist() {
@@ -203,6 +206,7 @@ class RecordStore private constructor(context: Context) {
                     .put("title", r.title)
                     .put("address", r.address)
                     .put("note", r.note)
+                    .apply { if (r.byHand) put("byHand", true) }
             )
         }
         log.save(array.toString())

@@ -396,6 +396,7 @@ private fun ReportRow(record: CaptureRecord, onClick: () -> Unit) {
                 if (record.address.isNotBlank()) {
                     Text(record.address, style = MaterialTheme.typography.bodySmall, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                if (record.byHand) Text("Address added by hand", style = MaterialTheme.typography.labelSmall, color = Muted)
             }
         }
     }

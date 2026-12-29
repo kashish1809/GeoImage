@@ -26,6 +26,13 @@ class ReportExporterTest {
     }
 
     @Test
+    fun addressesAddedByHandAreMarked() {
+        val csv = ReportExporter.buildCsv(listOf(record().copy(byHand = true), record()))
+        assertTrue(csv, csv.contains(",content://media/1,yes\n"))
+        assertTrue(csv, csv.contains(",content://media/1,\n"))
+    }
+
+    @Test
     fun negativeCoordinatesStayNumbers() {
         val csv = ReportExporter.buildCsv(listOf(record()))
         assertTrue(csv, csv.contains(",-22.951900,-22.951900,"))
