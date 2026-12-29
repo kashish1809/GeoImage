@@ -105,18 +105,35 @@ fun HelpScreen(onBack: () -> Unit) {
                     "It comes from Open-Meteo, needs the internet, and is left off when it is out of date."
             )
 
-            Heading("Stamping photos you already have")
+            Heading("Use your own address")
             Para(
-                "In Preview, tap the photo button at the top and pick a photo. If it has no location saved in " +
-                    "it, enter the coordinates; the address is filled in and you can change it, the date and " +
-                    "the note. Then pick a design, drag the geotag to move it, pinch to resize it, and tap " +
-                    "Save. Your original photo is not changed."
+                "Tap Address on the camera. Type a place and tap the search button, then tap the right result, " +
+                    "or tap the red pin and drag it to the spot on the map. The address, latitude and longitude " +
+                    "are filled in. The search needs the internet."
             )
             Para(
-                "Pick several photos and GeoImage stamps those that have a location straight away. The rest " +
-                    "share one location and design that you choose. A stamping animation plays while it " +
-                    "works; turn it off in Settings under Saving."
+                "Tap Save to my addresses to keep an address under a name of your own, and Load my address to use it " +
+                    "again. Settings, then My addresses, lists them all and lets you add, change or delete them."
             )
+
+            Heading("Add an address to a photo")
+            Para(
+                "In Preview, open any photo and tap Add address, or tap the photo button at the top to pick photos " +
+                    "from your phone. Search for the place, drop a pin, load a saved address or just type it, then tap " +
+                    "Next. Pick a design, drag the stamp to move it, pinch to resize it, and tap Save. You get a new " +
+                    "photo with the stamp. Your original photo is not changed."
+            )
+            Para(
+                "When you pick several photos, choose one address for all of them, or let each photo use the location " +
+                    "saved in it. A stamping animation plays while it works; turn it off in Settings under Saving."
+            )
+            Tip(
+                "The photo already has a stamp",
+                "GeoImage puts the new stamp on the photo from before it was stamped when it has that copy. Turn on " +
+                    "Keep a copy without the stamp in Settings, Saving, to always have one. Otherwise the new stamp " +
+                    "starts clear of the old one.",
+            )
+            Tip("Address added by hand", "Preview, Reports and the CSV file say so when a person gave the address. The stamp doesn't.")
 
             Heading("Photos from before a reinstall or update")
             Para(

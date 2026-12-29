@@ -6,7 +6,6 @@ import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Context
 import android.graphics.Bitmap
-import android.location.Location
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -30,7 +29,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -45,7 +43,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -64,7 +61,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -72,7 +68,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.kashish1809.geoimage.MainViewModel
 import io.github.kashish1809.geoimage.data.AppSettings
 import io.github.kashish1809.geoimage.data.CaptureRecord
-import io.github.kashish1809.geoimage.location.ResolvedAddress
 import io.github.kashish1809.geoimage.media.PhotoPlace
 import io.github.kashish1809.geoimage.media.StampDraft
 import io.github.kashish1809.geoimage.stamp.StampFormatter
@@ -81,10 +76,12 @@ import io.github.kashish1809.geoimage.stamp.StampRenderer
 import io.github.kashish1809.geoimage.stamp.StampTemplate
 import io.github.kashish1809.geoimage.ui.theme.Muted
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.ui.text.style.TextAlign
 import java.util.Calendar
 import java.util.Locale
 import java.util.SimpleTimeZone
@@ -92,26 +89,32 @@ import java.util.TimeZone
 import kotlin.math.roundToInt
 
 /**
- * Puts a stamp on a photo from the gallery by hand: first where it was taken, then how the stamp
- * looks and where it sits. Nothing is written until Save.
+ * Adds an address to a photo: first where it was taken, then how the stamp looks and where it
+ * sits. Every photo starts the same way, whether or not it knows where it was taken. Nothing is
+ * written until Save, and the photo itself is never changed.
  *
- * [onDone] gets the saved capture to open, or null to go back to the gallery, with a message when
- * several photos were picked.
+ * [onDone] gets the saved capture to open, or null to go back, with a message when several photos
+ * were picked.
  */
 @Composable
-fun EditStampScreen(vm: MainViewModel, onDone: (saved: CaptureRecord?, batch: MainViewModel.StampResult?) -> Unit) {
+fun EditStampScreen(vm: MainViewModel, onDone: (saved: CaptureRecord?, message: String?) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val open by vm.draft.collectAsStateWithLifecycle()
     val progress by vm.stampProgress.collectAsStateWithLifecycle()
     val animateStamp by remember(vm) { vm.settings.map { it.stampAnimation } }.collectAsStateWithLifecycle(true)
     val logo by vm.logo.collectAsStateWithLifecycle()
-    var editPlace by remember { mutableStateOf(vm.draft.value?.place == null) }
+    var editPlace by remember { mutableStateOf(true) }
+    // Closing the address before it was given once leaves the photo as it is.
+    var placed by remember { mutableStateOf(false) }
     var askSave by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var tab by remember { mutableIntStateOf(0) }
 
-    fun leave() = onDone(null, vm.closeDraft())
+    fun leave() {
+        vm.closeDraft()
+        onDone(null, null)
+    }
     fun save() {
         if (saving) return
         saving = true
@@ -123,7 +126,7 @@ fun EditStampScreen(vm: MainViewModel, onDone: (saved: CaptureRecord?, batch: Ma
             when {
                 result == null || result.stamped == 0 -> Toast.makeText(context, "The photo could not be saved", Toast.LENGTH_LONG).show()
                 count == 1 && result.stamped == 1 && result.failed == 0 -> onDone(result.last, null)
-                else -> onDone(null, result)
+                else -> onDone(null, result.summary())
             }
         }
     }
@@ -131,15 +134,10 @@ fun EditStampScreen(vm: MainViewModel, onDone: (saved: CaptureRecord?, batch: Ma
     var shown by remember { mutableStateOf(open) }
     if (open != null) shown = open
     val draft = shown ?: return
-    // Without a place there is nothing on the photo yet, so there is nothing to save either.
     fun back() {
-        when {
-            saving -> Unit
-            draft.place == null -> leave()
-            else -> askSave = true
-        }
+        if (!saving) askSave = true
     }
-    BackHandler { back() }
+    BackHandler(enabled = !editPlace) { back() }
 
     val change: ((AppSettings) -> AppSettings) -> Unit = { edit -> vm.editDraft { it.copy(settings = edit(it.settings)) } }
     val pickLogo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -153,14 +151,30 @@ fun EditStampScreen(vm: MainViewModel, onDone: (saved: CaptureRecord?, batch: Ma
     val place = draft.place
     val s = draft.settings
     val map by produceState<Bitmap?>(null, place?.latitude, place?.longitude, s.showMap, s.mapTypeInUse, s.mapZoom) {
-        value = if (place != null && s.showMap) vm.draftMap(place.latitude, place.longitude, s) else null
+        val lat = place?.latitude
+        val lng = place?.longitude
+        value = if (lat != null && lng != null && s.showMap) vm.draftMap(lat, lng, s) else null
     }
     val activeLogo = logo.takeIf { s.useLogo }
+
+    if (editPlace && open != null) {
+        PhotoAddressPage(
+            vm = vm,
+            draft = draft,
+            onClose = { if (placed) editPlace = false else leave() },
+            onSave = { newPlace, time, note ->
+                placed = true
+                editPlace = false
+                vm.editDraft { it.copy(place = newPlace, chosenTime = time, settings = it.settings.copy(note = note)) }
+            },
+        )
+        return
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (draft.uris.size == 1) "Edit geotag" else "Edit geotag, ${draft.uris.size} photos", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { Text(if (draft.uris.size == 1) "Edit stamp" else "Edit stamp, ${draft.uris.size} photos", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { BackButton { back() } },
                 actions = {
                     Button(onClick = { save() }, enabled = place != null && !saving, modifier = Modifier.padding(end = 8.dp)) { Text("Save") }
@@ -183,13 +197,18 @@ fun EditStampScreen(vm: MainViewModel, onDone: (saved: CaptureRecord?, batch: Ma
             )
             if (place == null) return@Column
             Text(
-                "Drag the geotag to move it. Pinch to resize it.",
+                if (draft.stampedBefore) {
+                    "This photo already has a stamp, so the new one starts clear of it. Drag it to move it, pinch to resize it."
+                } else {
+                    "Drag the stamp to move it. Pinch to resize it."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = Muted,
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 6.dp),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 16.dp, vertical = 6.dp),
             )
             ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp) {
-                listOf("Design", "Size and position", "Location", "Details", "Style", "Logo").forEachIndexed { i, title ->
+                listOf("Design", "Size and position", "Address", "Details", "Style", "Logo").forEachIndexed { i, title ->
                     Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) })
                 }
             }
@@ -218,27 +237,12 @@ fun EditStampScreen(vm: MainViewModel, onDone: (saved: CaptureRecord?, batch: Ma
         }
     }
 
-    if (editPlace && open != null) {
-        PlaceDialog(
-            draft = draft,
-            location = vm.location.value,
-            lookUp = vm::lookUpAddress,
-            onDismiss = {
-                editPlace = false
-                if (draft.place == null) leave()
-            },
-            onSave = { newPlace, time, note ->
-                editPlace = false
-                vm.editDraft { it.copy(place = newPlace, chosenTime = time, settings = it.settings.copy(note = note)) }
-            },
-        )
-    }
     if (askSave) {
         val one = draft.uris.size == 1
         AlertDialog(
             onDismissRequest = { askSave = false },
             title = { Text(if (one) "Save this photo?" else "Save these photos?") },
-            text = { Text("If you discard, the geotag you made is lost. The original ${if (one) "photo is" else "photos are"} not changed.") },
+            text = { Text("If you discard, the stamp you made is lost. The original ${if (one) "photo is" else "photos are"} not changed.") },
             confirmButton = { TextButton(onClick = { save() }) { Text("Save") } },
             dismissButton = {
                 TextButton(onClick = {
@@ -265,7 +269,7 @@ private fun PhotoWithStamp(
         val frameW = (photo.width * fit).roundToInt().coerceAtLeast(1)
         val frameH = (photo.height * fit).roundToInt().coerceAtLeast(1)
         val data = remember(draft.settings, draft.place, draft.time) { draft.stampData() }
-        val options = remember(draft.settings) { draft.settings.toStampOptions() }
+        val options = remember(draft.drawn) { draft.drawn.toStampOptions() }
         val placement = draft.placement
         val piece by produceState<StampRenderer.Piece?>(
             null, data, options, map, logo, placement.scale, placement.y == null, frameW, frameH, draft.place == null,
@@ -296,7 +300,7 @@ private fun PhotoWithStamp(
                     val box = p.box.resized(placement.scale / p.scale)
                     Image(
                         p.bitmap.asImageBitmap(),
-                        contentDescription = "Geotag",
+                        contentDescription = "Stamp",
                         contentScale = ContentScale.FillBounds,
                         modifier = Modifier
                             .absoluteOffset { IntOffset(placement.leftIn(box).roundToInt(), placement.topIn(box).roundToInt()) }
@@ -329,146 +333,56 @@ private fun PlacementTab(placement: StampPlacement, onChange: (StampPlacement) -
 private fun LocationTab(draft: StampDraft, place: PhotoPlace, onEdit: () -> Unit) {
     if (place.title.isNotBlank()) Text(place.title, style = MaterialTheme.typography.titleMedium)
     if (place.address.isNotBlank()) Text(place.address)
-    Text(String.format(Locale.US, "%.6f, %.6f", place.latitude, place.longitude), color = Muted)
+    if (place.latitude != null && place.longitude != null) {
+        Text(String.format(Locale.US, "%.6f, %.6f", place.latitude, place.longitude), color = Muted)
+    }
     draft.time?.let { Text(StampFormatter.formatDateTime(it, draft.settings, draft.offsetMinutes), color = Muted) }
     Spacer(Modifier.height(8.dp))
-    Button(onClick = onEdit) { Text("Edit location details") }
+    Button(onClick = onEdit) { Text("Change address") }
 }
 
-/** Everything a geotag says: coordinates, place, address, date and time, and a note. */
+/** Where the photo was taken, when, and a note for its stamp. */
 @Composable
-private fun PlaceDialog(
+private fun PhotoAddressPage(
+    vm: MainViewModel,
     draft: StampDraft,
-    location: Location?,
-    lookUp: suspend (Double, Double) -> ResolvedAddress?,
-    onDismiss: () -> Unit,
+    onClose: () -> Unit,
     onSave: (place: PhotoPlace, time: Long?, note: String) -> Unit,
 ) {
     val context = LocalContext.current
-    val before = draft.place
-    var lat by remember { mutableStateOf(before?.latitude?.let(::plainNumber).orEmpty()) }
-    var lng by remember { mutableStateOf(before?.longitude?.let(::plainNumber).orEmpty()) }
-    var title by remember { mutableStateOf(before?.title.orEmpty()) }
-    var address by remember { mutableStateOf(before?.address.orEmpty()) }
+    val form = remember {
+        val before = draft.place
+        AddressForm(before?.title.orEmpty(), before?.address.orEmpty(), before?.latitude, before?.longitude, before?.found)
+    }
     var note by remember { mutableStateOf(draft.settings.note) }
     var time by remember { mutableStateOf(draft.chosenTime) }
-    // What the lookup filled in, so a new lookup replaces that but never what was typed.
-    var filled by remember { mutableStateOf(before?.found) }
-    var found by remember { mutableStateOf(before?.found) }
-    var foundAt by remember { mutableStateOf(before?.takeIf { it.found != null }?.let { it.latitude to it.longitude }) }
-    var looking by remember { mutableStateOf(false) }
-    val latValue = parseCoordinate(lat)?.takeIf { it in -90.0..90.0 }
-    val lngValue = parseCoordinate(lng)?.takeIf { it in -180.0..180.0 }
-
-    LaunchedEffect(latValue, lngValue) {
-        looking = false
-        if (latValue == null || lngValue == null || foundAt == latValue to lngValue) return@LaunchedEffect
-        looking = true
-        found = null
-        // Waits for the typing to stop.
-        delay(700)
-        val answer = lookUp(latValue, lngValue)
-        if (title.isBlank() || title == filled?.title) title = answer?.title.orEmpty()
-        if (address.isBlank() || address == filled?.fullAddress) address = answer?.fullAddress.orEmpty()
-        filled = answer
-        found = answer
-        foundAt = latValue to lngValue
-        looking = false
-    }
-
-    // Map apps copy both numbers together, so a paste into either field fills both.
-    fun fill(old: String, new: String, set: (String) -> Unit) {
-        val pair = if (new.length > old.length + 1) splitCoordinates(new) else null
-        if (pair != null) {
-            lat = pair.first
-            lng = pair.second
-        } else {
-            set(new)
-        }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Location details") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Row {
-                    OutlinedTextField(
-                        value = lat, onValueChange = { new -> fill(lat, new) { lat = it } },
-                        label = { Text("Latitude") }, singleLine = true, isError = lat.isNotBlank() && latValue == null,
-                        // Some number keyboards have no minus, which southern and western places need.
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, autoCorrectEnabled = false),
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    OutlinedTextField(
-                        value = lng, onValueChange = { new -> fill(lng, new) { lng = it } },
-                        label = { Text("Longitude") }, singleLine = true, isError = lng.isNotBlank() && lngValue == null,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, autoCorrectEnabled = false),
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Text(
-                    when {
-                        looking -> "Looking up the address…"
-                        latValue == null || lngValue == null -> "Paste both numbers together, as copied from a map app. The address is filled in for you."
-                        found == null -> "No address was found. You can type it below."
-                        else -> "Change anything below if you want it to say something else."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Muted,
-                )
-                TextButton(enabled = location != null, onClick = {
-                    location?.let {
-                        lat = String.format(Locale.US, "%.6f", it.latitude)
-                        lng = String.format(Locale.US, "%.6f", it.longitude)
-                    }
-                }) { Text("Use current location") }
-                OutlinedTextField(
-                    value = title, onValueChange = { title = it.take(120) },
-                    label = { Text("Place (city, state, country)") }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = address, onValueChange = { address = it.take(300) },
-                    label = { Text("Full address") }, minLines = 2,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                val shownTime = time ?: draft.photoTime
-                TextButton(onClick = { pickDateTime(context, shownTime, draft.offsetMinutes, draft.settings.use24Hour) { time = it } }) {
-                    Text(shownTime?.let { StampFormatter.formatDateTime(it, draft.settings, draft.offsetMinutes) } ?: "Add date and time")
-                }
-                OutlinedTextField(
-                    value = note, onValueChange = { note = it.take(120) },
-                    label = { Text("Note") }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+    val several = draft.uris.size > 1
+    AddressPage(
+        vm = vm,
+        form = form,
+        title = if (several) "Add address, ${draft.uris.size} photos" else "Add address",
+        saveLabel = "Next",
+        canSave = form.usable,
+        onClose = onClose,
+        onSave = {
+            onSave(PhotoPlace(form.latitude, form.longitude, form.titleToUse, form.addressToUse, form.found), time, note.trim())
         },
-        confirmButton = {
-            TextButton(
-                enabled = latValue != null && lngValue != null,
-                onClick = {
-                    if (latValue != null && lngValue != null) {
-                        // An address still being looked up belongs to the place before this one.
-                        val oldTitle = looking && title == filled?.title
-                        val oldAddress = looking && address == filled?.fullAddress
-                        onSave(
-                            PhotoPlace(latValue, lngValue, if (oldTitle) "" else title.trim(), if (oldAddress) "" else address.trim(), found),
-                            time,
-                            note.trim(),
-                        )
-                    }
-                },
-            ) { Text("OK") }
+        hint = "Without latitude and longitude, the stamp has no map.",
+        extras = {
+            val shownTime = time ?: draft.photoTime.takeIf { !several }
+            WideButton(
+                shownTime?.let { StampFormatter.formatDateTime(it, draft.settings, draft.offsetMinutes) }
+                    ?: if (several) "Date and time from each photo" else "Add date and time",
+                Icons.Outlined.CalendarMonth,
+            ) { pickDateTime(context, time ?: draft.photoTime, draft.offsetMinutes, draft.settings.use24Hour) { time = it } }
+            OutlinedTextField(
+                value = note, onValueChange = { note = it.take(120) },
+                label = { Text("Note") }, singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
-
-/** A coordinate without an exponent or a long tail of digits. */
-private fun plainNumber(value: Double): String =
-    String.format(Locale.US, "%.6f", value).trimEnd('0').trimEnd('.')
 
 /** Asks for a date and then a time, in the photo's own time zone when it records one. */
 private fun pickDateTime(context: Context, start: Long?, offsetMinutes: Int?, use24Hour: Boolean, onPick: (Long) -> Unit) {

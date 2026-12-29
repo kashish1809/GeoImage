@@ -124,7 +124,7 @@ fun CapturesMap(
 }
 
 /** Light map colours made dark while keeping their hue, so water stays blue and parks stay green. */
-private val DARK_MAP = ColorMatrixColorFilter(
+internal val DARK_MAP = ColorMatrixColorFilter(
     floatArrayOf(
         0.574f, -1.43f, -0.144f, 0f, 255f,
         -0.426f, -0.43f, -0.144f, 0f, 255f,
@@ -192,8 +192,8 @@ internal fun shortestWayRound(longitudes: List<Double>): Pair<Double, Double> {
 }
 
 /** A round pin in the highlight colour with a white rim and a point at the bottom. */
-private fun pinDrawable(context: Context, color: Int): BitmapDrawable {
-    val d = context.resources.displayMetrics.density
+internal fun pinDrawable(context: Context, color: Int, size: Float = 1f): BitmapDrawable {
+    val d = context.resources.displayMetrics.density * size
     val w = (28 * d).toInt()
     val h = (38 * d).toInt()
     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)

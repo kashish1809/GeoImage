@@ -14,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.pager.HorizontalPager
 import android.Manifest
+import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -37,12 +38,15 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AddLocationAlt
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Map
@@ -146,23 +150,15 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
         }
     }
 
+    // Several photos were picked: the same address for all of them, or each photo's own.
+    var askHow by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    fun addAddress(uris: List<Uri>) {
+        scope.launch { if (vm.openDraft(uris)) onEdit() else vm.galleryMessage.value = "This photo could not be opened." }
+    }
     // The editor leaves its message here too, for when several photos were picked.
     val stampMessage by vm.galleryMessage.collectAsStateWithLifecycle()
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isEmpty()) return@rememberLauncherForActivityResult
-        scope.launch {
-            if (uris.size == 1) {
-                if (vm.openDraft(uris)) onEdit() else vm.galleryMessage.value = "This photo could not be opened."
-                return@launch
-            }
-            // Photos that know where they were taken need no questions. The rest are edited together.
-            val result = vm.stampPickedPhotos(uris)
-            if (result.withoutLocation.isNotEmpty() && vm.openDraft(result.withoutLocation, result)) {
-                onEdit()
-            } else {
-                vm.galleryMessage.value = result.summary()
-            }
-        }
+        if (uris.size == 1) addAddress(uris) else askHow = uris
     }
     // Android 10+ hides a photo's GPS unless the app may read media location, so ask first.
     val askMediaLocation = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -206,7 +202,7 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
                     navigationIcon = { BackButton(onBack) },
                     actions = {
                         IconButton(onClick = { startStamping() }, enabled = !stamping) {
-                            Icon(Icons.Filled.AddPhotoAlternate, contentDescription = "Stamp photos from your gallery")
+                            Icon(Icons.Filled.AddPhotoAlternate, contentDescription = "Add address to photos from your gallery")
                         }
                     },
                 )
@@ -302,6 +298,26 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
         }
     }
 
+    if (askHow.isNotEmpty()) {
+        val picked = askHow
+        AlertDialog(
+            onDismissRequest = { askHow = emptyList() },
+            title = { Text("Stamp ${picked.size} photos") },
+            text = {
+                Column {
+                    SettingRow("Add one address to all", Icons.Filled.AddLocationAlt, subtitle = "You pick the address next", onClick = {
+                        askHow = emptyList()
+                        addAddress(picked)
+                    })
+                    SettingRow("Use each photo's own location", Icons.Filled.Map, subtitle = "Photos without one are left alone", onClick = {
+                        askHow = emptyList()
+                        scope.launch { vm.galleryMessage.value = vm.stampPickedPhotos(picked).summary() }
+                    })
+                }
+            },
+            confirmButton = { TextButton(onClick = { askHow = emptyList() }) { Text("Cancel") } },
+        )
+    }
     stampMessage?.let { message ->
         AlertDialog(
             onDismissRequest = { vm.galleryMessage.value = null },
@@ -348,7 +364,13 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
 }
 
 @Composable
-fun ViewerScreen(vm: MainViewModel, recordId: Long, onBack: () -> Unit, onTakeAfter: (CaptureRecord) -> Unit = {}) {
+fun ViewerScreen(
+    vm: MainViewModel,
+    recordId: Long,
+    onBack: () -> Unit,
+    onTakeAfter: (CaptureRecord) -> Unit = {},
+    onAddAddress: () -> Unit = {},
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val records by vm.records.collectAsStateWithLifecycle()
@@ -430,7 +452,15 @@ fun ViewerScreen(vm: MainViewModel, recordId: Long, onBack: () -> Unit, onTakeAf
                 .background(Color.Black),
         ) { index ->
             val item = sorted.getOrNull(index) ?: return@HorizontalPager
-            ViewerPage(item, position = "${index + 1} of ${sorted.size}")
+            ViewerPage(item, position = "${index + 1} of ${sorted.size}") {
+                scope.launch {
+                    if (vm.openDraft(listOf(Uri.parse(item.uri)), item)) {
+                        onAddAddress()
+                    } else {
+                        Toast.makeText(context, "This photo could not be opened", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
         }
     }
 
@@ -504,7 +534,7 @@ private fun EarlierPhotosPrompt(partOnly: Boolean, onAllow: () -> Unit, onDismis
 
 /** One capture in the viewer: the picture on top and its time, address and coordinates under it. */
 @Composable
-private fun ViewerPage(record: CaptureRecord, position: String) {
+private fun ViewerPage(record: CaptureRecord, position: String, onAddAddress: () -> Unit) {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize()) {
         Box(
@@ -540,6 +570,11 @@ private fun ViewerPage(record: CaptureRecord, position: String) {
                     style = MaterialTheme.typography.bodySmall,
                     color = Muted,
                 )
+            }
+            if (record.byHand) Text("Address added by hand", style = MaterialTheme.typography.bodySmall, color = Muted)
+            if (record.type == MediaType.PHOTO) {
+                Spacer(Modifier.height(12.dp))
+                WideButton("Add address", Icons.Filled.AddLocationAlt, onClick = onAddAddress)
             }
         }
     }

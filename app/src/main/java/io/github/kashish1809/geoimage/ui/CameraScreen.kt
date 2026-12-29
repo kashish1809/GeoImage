@@ -166,7 +166,7 @@ enum class CaptureMode(val label: String) {
 /** More full-size photos than this waiting to be saved could use up the phone's memory. */
 private const val MAX_PHOTOS_WAITING = 2
 
-private enum class CameraDialog { NOTE, ADDRESS, STORAGE, TEMPLATE }
+private enum class CameraDialog { NOTE, STORAGE, TEMPLATE }
 
 @Composable
 fun CameraScreen(
@@ -175,6 +175,7 @@ fun CameraScreen(
     onOpenReports: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenCapture: (CaptureRecord) -> Unit = {},
+    onOpenAddress: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -942,7 +943,7 @@ fun CameraScreen(
                     Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
                 }
             }
-            BottomAction("Address", Modifier.weight(1f), enabled = !recording, angle = iconAngle, onClick = { dialog = CameraDialog.ADDRESS }) {
+            BottomAction("Address", Modifier.weight(1f), enabled = !recording, angle = iconAngle, onClick = onOpenAddress) {
                 Icon(Icons.Outlined.EditLocationAlt, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
             }
             ShutterButton(mode = mode, recording = recording, onClick = { onShutter() })
@@ -975,13 +976,6 @@ fun CameraScreen(
             initial = settings.note,
             onDismiss = { dialog = null },
             onSave = { note -> vm.updateSettings { it.copy(note = note) }; dialog = null },
-        )
-        CameraDialog.ADDRESS -> EditAddressDialog(
-            settings = settings,
-            location = vm.location.value,
-            currentAddress = vm.currentAddress(),
-            onDismiss = { dialog = null },
-            onSave = { transform -> vm.updateSettings(transform); dialog = null },
         )
         CameraDialog.STORAGE -> StorageDialog(
             folder = settings.folderName,

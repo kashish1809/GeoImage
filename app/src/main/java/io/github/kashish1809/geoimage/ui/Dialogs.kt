@@ -1,8 +1,5 @@
 package io.github.kashish1809.geoimage.ui
 
-import android.graphics.Bitmap
-import android.location.Location
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,8 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -31,31 +26,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import io.github.kashish1809.geoimage.data.AppSettings
-import io.github.kashish1809.geoimage.location.ResolvedAddress
-import io.github.kashish1809.geoimage.stamp.ReportColor
-import io.github.kashish1809.geoimage.stamp.StampBackground
-import io.github.kashish1809.geoimage.stamp.StampData
-import io.github.kashish1809.geoimage.stamp.StampAlign
-import io.github.kashish1809.geoimage.stamp.StampPosition
-import io.github.kashish1809.geoimage.stamp.StampRenderer
-import io.github.kashish1809.geoimage.stamp.StampTemplate
-import io.github.kashish1809.geoimage.stamp.StampTextColor
-import io.github.kashish1809.geoimage.stamp.StampTextSize
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.util.Locale
 import io.github.kashish1809.geoimage.ui.theme.Muted
 
 @Composable
@@ -74,104 +51,6 @@ fun NoteDialog(initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit)
             )
         },
         confirmButton = { TextButton(onClick = { onSave(text.trim()) }) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
-
-@Composable
-fun EditAddressDialog(
-    settings: AppSettings,
-    location: Location?,
-    currentAddress: ResolvedAddress?,
-    onDismiss: () -> Unit,
-    onSave: ((AppSettings) -> AppSettings) -> Unit,
-) {
-    var enabled by remember { mutableStateOf(settings.manualEnabled) }
-    var title by remember { mutableStateOf(settings.manualTitle) }
-    var address by remember { mutableStateOf(settings.manualAddress) }
-    var lat by remember { mutableStateOf(settings.manualLat?.toString().orEmpty()) }
-    var lng by remember { mutableStateOf(settings.manualLng?.toString().orEmpty()) }
-
-    val latValue = parseCoordinate(lat)
-    val lngValue = parseCoordinate(lng)
-    val latError = lat.isNotBlank() && (latValue == null || latValue !in -90.0..90.0)
-    val lngError = lng.isNotBlank() && (lngValue == null || lngValue !in -180.0..180.0)
-    val pairError = lat.isBlank() != lng.isBlank()
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Edit address") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Use my own address", modifier = Modifier.weight(1f))
-                    Switch(checked = enabled, onCheckedChange = { enabled = it })
-                }
-                Text(
-                    if (enabled) "The stamp and photo location use what you type here."
-                    else "The stamp uses your live GPS location.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Muted,
-                )
-                Spacer(Modifier.height(8.dp))
-                TextButton(enabled = location != null, onClick = {
-                    title = currentAddress?.title.orEmpty()
-                    address = currentAddress?.fullAddress.orEmpty()
-                    location?.let {
-                        lat = String.format(Locale.US, "%.6f", it.latitude)
-                        lng = String.format(Locale.US, "%.6f", it.longitude)
-                    }
-                }) { Text("Fill from current location") }
-                OutlinedTextField(
-                    value = title, onValueChange = { title = it.take(120) }, enabled = enabled,
-                    label = { Text("Place (city, state, country)") }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = address, onValueChange = { address = it.take(300) }, enabled = enabled,
-                    label = { Text("Full address") }, minLines = 2,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row {
-                    OutlinedTextField(
-                        value = lat, onValueChange = { lat = it }, enabled = enabled,
-                        label = { Text("Latitude") }, singleLine = true, isError = latError || pairError,
-                        // Some number keyboards have no minus, which southern and western places need.
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, autoCorrectEnabled = false),
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    OutlinedTextField(
-                        value = lng, onValueChange = { lng = it }, enabled = enabled,
-                        label = { Text("Longitude") }, singleLine = true, isError = lngError || pairError,
-                        // Some number keyboards have no minus, which southern and western places need.
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, autoCorrectEnabled = false),
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Text(
-                    "Leave latitude and longitude empty to keep using GPS coordinates.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Muted,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = !(enabled && (latError || lngError || pairError)),
-                onClick = {
-                    onSave {
-                        it.copy(
-                            manualEnabled = enabled,
-                            manualTitle = title.trim(),
-                            manualAddress = address.trim(),
-                            manualLat = latValue,
-                            manualLng = lngValue,
-                        )
-                    }
-                }
-            ) { Text("Save") }
-        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

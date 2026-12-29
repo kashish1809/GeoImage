@@ -50,8 +50,10 @@ sealed interface Screen {
     data object Camera : Screen
     data object Gallery : Screen
     data class Viewer(val id: Long, val openedFrom: Screen) : Screen
-    /** Puts a stamp on a photo picked from the gallery. */
-    data object EditStamp : Screen
+    /** Adds an address to a photo picked from the phone's gallery or opened from the list. */
+    data class EditStamp(val openedFrom: Screen) : Screen
+    /** The user's own address for the camera's stamp. */
+    data object Address : Screen
     data object Reports : Screen
     data object Settings : Screen
     data object Help : Screen
@@ -71,8 +73,8 @@ private val requestedPermissions = buildList {
 private fun keyOf(screen: Screen): String = when (screen) {
     Screen.Camera -> "camera"
     Screen.Gallery -> "gallery"
-    // The photo being edited isn't kept when Android closes the app, so that comes back as the gallery.
-    Screen.EditStamp -> "gallery/edit"
+    is Screen.EditStamp -> "edit/${keyOf(screen.openedFrom)}"
+    Screen.Address -> "address"
     Screen.Reports -> "reports"
     Screen.Settings -> "settings"
     Screen.Help -> "help"
@@ -81,6 +83,9 @@ private fun keyOf(screen: Screen): String = when (screen) {
 
 private fun screenFor(key: String): Screen = when (key.substringBefore('/')) {
     "gallery" -> Screen.Gallery
+    // The photo being edited isn't kept when Android closes the app, so that comes back as the screen before it.
+    "edit" -> screenFor(key.substringAfter('/'))
+    "address" -> Screen.Address
     "reports" -> Screen.Reports
     "settings" -> Screen.Settings
     "help" -> Screen.Help
@@ -96,7 +101,7 @@ private val ScreenSaver = Saver<Screen, String>(save = { keyOf(it) }, restore = 
 private fun parentOf(screen: Screen): Screen = when (screen) {
     is Screen.Viewer -> screen.openedFrom
     Screen.Help -> Screen.Settings
-    Screen.EditStamp -> Screen.Gallery
+    is Screen.EditStamp -> screen.openedFrom
     else -> Screen.Camera
 }
 
@@ -201,20 +206,29 @@ fun GeoImageRoot(
             onOpenReports = { screen = Screen.Reports },
             onOpenSettings = { screen = Screen.Settings },
             onOpenCapture = { screen = Screen.Viewer(it.id, Screen.Camera) },
+            onOpenAddress = { screen = Screen.Address },
         )
+        Screen.Address -> OwnAddressScreen(vm = vm, onBack = { goBack(current) })
         Screen.Gallery -> GalleryScreen(
             vm = vm,
             onBack = { goBack(current) },
             onOpen = { screen = Screen.Viewer(it.id, current) },
-            onEdit = { screen = Screen.EditStamp },
+            onEdit = { screen = Screen.EditStamp(current) },
         )
-        Screen.EditStamp -> EditStampScreen(
+        is Screen.EditStamp -> EditStampScreen(
             vm = vm,
-            onDone = { saved, batch ->
+            onDone = { saved, message ->
                 if (screen == current) {
                     states.removeState(keyOf(current))
-                    vm.galleryMessage.value = batch?.summary()
-                    screen = if (saved != null) Screen.Viewer(saved.id, Screen.Gallery) else Screen.Gallery
+                    if (message != null) vm.galleryMessage.value = message
+                    val from = current.openedFrom
+                    screen = if (saved == null) {
+                        from
+                    } else {
+                        // The photo opened from the list stays as it was; the new one is shown in its place.
+                        if (from is Screen.Viewer) states.removeState(keyOf(from))
+                        Screen.Viewer(saved.id, if (from is Screen.Viewer) from.openedFrom else from)
+                    }
                 }
             },
         )
@@ -228,6 +242,7 @@ fun GeoImageRoot(
                 states.removeState(keyOf(current.openedFrom))
                 screen = Screen.Camera
             },
+            onAddAddress = { if (screen == current) screen = Screen.EditStamp(current) },
         )
         Screen.Reports -> ReportsScreen(
             vm = vm,

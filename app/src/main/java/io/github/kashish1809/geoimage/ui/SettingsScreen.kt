@@ -57,6 +57,7 @@ import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.Approval
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Folder
@@ -137,6 +138,8 @@ private enum class SettingsPage(val title: String) {
     STAMP("Stamp"),
     MAP("Map"),
     CAMERA("Camera"),
+    ADDRESSES("My addresses"),
+    ADDRESS_EDIT("Address"),
     SAVING("Saving"),
     BACKUP("Backup"),
     UPDATES("Updates"),
@@ -152,6 +155,7 @@ private enum class SettingsPage(val title: String) {
             MAIN -> MAIN
             SIGN, FIELDS -> STAMP
             GOOGLE_KEY -> MAP
+            ADDRESS_EDIT -> ADDRESSES
             else -> MAIN
         }
 }
@@ -161,10 +165,16 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenHelp: () -> Unit
     val s by vm.settings.collectAsStateWithLifecycle()
     var page by rememberSaveable { mutableStateOf(SettingsPage.MAIN) }
     // On the one-page layout every section is on the first page, so Back always returns there.
-    val backTo = if (s.settingsClassic) SettingsPage.MAIN else page.parent
+    val backTo = if (s.settingsClassic && page != SettingsPage.ADDRESS_EDIT) SettingsPage.MAIN else page.parent
+    // The saved address being changed, or 0 for a new one.
+    var editing by rememberSaveable { mutableStateOf(0L) }
     val goBack = { if (page == SettingsPage.MAIN) onBack() else page = backTo }
     BackHandler(enabled = page != SettingsPage.MAIN) { page = backTo }
     val open: (SettingsPage) -> Unit = { page = it }
+    if (page == SettingsPage.ADDRESS_EDIT) {
+        SavedAddressPage(vm, s.savedPlaces.firstOrNull { it.id == editing }) { page = SettingsPage.ADDRESSES }
+        return
+    }
 
     Scaffold(
         topBar = {
@@ -174,6 +184,12 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenHelp: () -> Unit
                 actions = {
                     if (page == SettingsPage.MAIN) {
                         LayoutSwitch(classic = s.settingsClassic) { v -> vm.updateSettings { it.copy(settingsClassic = v) } }
+                    }
+                    if (page == SettingsPage.ADDRESSES) {
+                        IconButton(onClick = {
+                            editing = 0L
+                            page = SettingsPage.ADDRESS_EDIT
+                        }) { Icon(Icons.Outlined.Add, contentDescription = "Add an address") }
                     }
                 },
             )
@@ -195,6 +211,11 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenHelp: () -> Unit
                     SettingsPage.STAMP -> StampPage(s, vm, open)
                     SettingsPage.MAP -> MapPage(s, vm, open)
                     SettingsPage.CAMERA -> CameraPage(s, vm)
+                    SettingsPage.ADDRESSES -> SavedAddresses(vm, s.savedPlaces) {
+                        editing = it.id
+                        page = SettingsPage.ADDRESS_EDIT
+                    }
+                    SettingsPage.ADDRESS_EDIT -> Unit
                     SettingsPage.SAVING -> SavingPage(s, vm)
                     SettingsPage.BACKUP -> BackupPage(s, vm, onOpenHelp)
                     SettingsPage.UPDATES -> UpdatesPage(s, vm)
@@ -246,6 +267,8 @@ private fun ClassicPage(s: AppSettings, vm: MainViewModel, open: (SettingsPage) 
     MapPage(s, vm, open)
     SectionHeading("Camera")
     CameraPage(s, vm)
+    SectionHeading("Addresses")
+    SettingsGroup("Saved") { MyAddressesRow(s, open) }
     SectionHeading("Saving")
     SavingPage(s, vm)
     SectionHeading("Backup")
@@ -281,6 +304,7 @@ private fun MainPage(s: AppSettings, vm: MainViewModel, open: (SettingsPage) -> 
         NavRow("Camera", Icons.Outlined.PhotoCamera, subtitle = "Volume shutter, shutter sound, level line") {
             open(SettingsPage.CAMERA)
         }
+        MyAddressesRow(s, open)
         NavRow(
             "Saving",
             Icons.Outlined.Folder,
@@ -313,6 +337,16 @@ private fun MainPage(s: AppSettings, vm: MainViewModel, open: (SettingsPage) -> 
             open(SettingsPage.ABOUT)
         }
     }
+}
+
+@Composable
+private fun MyAddressesRow(s: AppSettings, open: (SettingsPage) -> Unit) {
+    val count = s.savedPlaces.size
+    NavRow(
+        "My addresses",
+        Icons.Outlined.Bookmarks,
+        subtitle = if (count == 0) "Save places you use often" else "$count saved",
+    ) { open(SettingsPage.ADDRESSES) }
 }
 
 /** A short line for the Map row: where maps come from and which kind is used, like "OpenStreetMap · Road". */

@@ -11,7 +11,13 @@ import io.github.kashish1809.geoimage.media.PhotoPlace
 import io.github.kashish1809.geoimage.media.PickedPhotos
 import io.github.kashish1809.geoimage.media.PlaceText
 import android.app.RecoverableSecurityException
+import io.github.kashish1809.geoimage.data.SavedPlace
 import io.github.kashish1809.geoimage.data.mediaIdOf
+import io.github.kashish1809.geoimage.location.FoundPlace
+import io.github.kashish1809.geoimage.media.UnstampedCopies
+import io.github.kashish1809.geoimage.stamp.StampPosition
+import io.github.kashish1809.geoimage.ui.parseCoordinate
+import io.github.kashish1809.geoimage.ui.splitCoordinates
 import io.github.kashish1809.geoimage.media.FolderImport
 import android.provider.MediaStore
 import android.os.Build
@@ -122,6 +128,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val headingTracker = HeadingTracker(app)
     private val resolver = AddressResolver(app)
     private val mapProvider = MapThumbnailProvider(app)
+    private val unstamped = UnstampedCopies(app)
 
     private val _location = MutableStateFlow<Location?>(null)
     val location: StateFlow<Location?> = _location.asStateFlow()
@@ -217,6 +224,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     init {
         viewModelScope.launch { mapProvider.removeOldTiles() }
         viewModelScope.launch { importFolder() }
+        // Runs again whenever a photo leaves the list, so its copy without the stamp goes too.
+        viewModelScope.launch(Dispatchers.IO) { records.collect { unstamped.tidy(it) } }
         viewModelScope.launch(Dispatchers.IO) {
             if (logoFile.exists()) _logo.value = BitmapFactory.decodeFile(logoFile.absolutePath)
         }
@@ -632,7 +641,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             description = listOf(place, data.address).filter { it.isNotBlank() }.joinToString(", "),
             note = data.note,
             heading = heading.takeIf { s.showHeading },
-            place = PlaceText(place, data.address, data.note),
+            place = PlaceText(place, data.address, data.note, byHand = s.manualEnabled),
         )
     }
 
@@ -695,6 +704,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (s.keepOriginal) {
             MediaSaver.savePhoto(app, raw, s.folderName, "${baseName}_original.jpg", geo, now, s.photoQuality.jpegQuality)
         }
+        // Its address can only be added later, and then goes on the photo as it is now.
+        val unknownPlace = data.latitude == null && place.isBlank() && data.address.isBlank()
+        val held = if (unknownPlace && !s.keepOriginal) unstamped.hold(raw, s.photoQuality.jpegQuality) else null
         val stamped = StampRenderer.stampOnto(raw, data, s.toStampOptions(), map, activeLogo())
         val uri = try {
             MediaSaver.savePhoto(app, stamped, s.folderName, "$baseName.jpg", geo, now, s.photoQuality.jpegQuality)
@@ -712,8 +724,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             title = place,
             address = data.address,
             note = data.note,
+            byHand = s.manualEnabled,
         )
-        logCapture(record)
+        logCapture(record).also { if (held != null) unstamped.keep(held, it) }
     }
 
     /** What happened to one photo picked for stamping. */
@@ -734,19 +747,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val s = draft?.settings ?: settings.value
         val meta = withContext(Dispatchers.IO) { runCatching { PhotoMetadataReader.read(app, uri) }.getOrNull() }
         // Checked before decoding, so skipping a photo costs almost nothing.
-        val lat = draft?.place?.latitude ?: meta?.latitude
-        val lng = draft?.place?.longitude ?: meta?.longitude
-        if (meta == null || lat == null || lng == null) {
+        val given = draft?.place
+        val lat = if (given != null) given.latitude else meta?.latitude
+        val lng = if (given != null) given.longitude else meta?.longitude
+        if (meta == null || (given == null && (lat == null || lng == null))) {
             // A photo that is gone or can't be opened has no readable location either.
             val opens = withContext(Dispatchers.IO) {
                 runCatching { app.contentResolver.openInputStream(uri)?.use { it.read() >= 0 } }.getOrNull() == true
             }
             return@withContext if (opens) PickedStamp.NoLocation else PickedStamp.Unreadable
         }
-        val upright = uprightPhoto(uri, meta, MAX_PICKED_SIDE) ?: return@withContext PickedStamp.Unreadable
+        val upright = draft?.clean?.let { cleanPhoto(it, MAX_PICKED_SIDE) }
+            ?: uprightPhoto(uri, meta, MAX_PICKED_SIDE)
+            ?: return@withContext PickedStamp.Unreadable
 
-        val address = draft?.place?.takeUnless { it.needsLookup }?.toAddress() ?: resolver.resolve(lat, lng, s.googleKeyInUse)
-        val map = if (s.showMap) mapFor(lat, lng, s) else null
+        val position = if (lat != null && lng != null) lat to lng else null
+        val address = given?.takeUnless { it.needsLookup }?.toAddress()
+            ?: position?.let { (a, b) -> resolver.resolve(a, b, s.googleKeyInUse) }
+        val map = if (s.showMap && position != null) mapFor(position.first, position.second, s) else null
+        val byHand = draft?.byHand == true
         val takenAt = draft?.chosenTime ?: meta.takenAt
         val data = StampFormatter.buildForPhoto(s, lat, lng, address, takenAt, meta.offsetMinutes)
 
@@ -759,10 +778,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             note = data.note,
             // The compass says where the phone points now, not when this photo was taken.
             heading = null,
-            place = PlaceText(address?.title.orEmpty(), data.address, data.note),
+            place = PlaceText(address?.title.orEmpty(), data.address, data.note, byHand),
         )
         val stamped = StampRenderer.stampOnto(
-            upright, data, s.toStampOptions(), map, _logo.value.takeIf { s.useLogo }, draft?.placement ?: StampPlacement(),
+            upright, data, (draft?.drawn ?: s).toStampOptions(), map, _logo.value.takeIf { s.useLogo }, draft?.placement ?: StampPlacement(),
         )
         val saved = try {
             MediaSaver.savePhoto(
@@ -784,6 +803,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             title = address?.title.orEmpty(),
             address = data.address,
             note = data.note,
+            byHand = byHand,
         )
         PickedStamp.Stamped(logCapture(record))
     }
@@ -851,6 +871,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return if (picked.upright) sized else ImageLoading.applyExifOrientation(sized, meta.orientation)
     }
 
+    /** A copy from before the stamp. GeoImage saves those the right way up. */
+    private suspend fun cleanPhoto(uri: Uri, maxSide: Int): Bitmap? =
+        withContext(Dispatchers.IO) { runCatching { ImageLoading.decodePicked(getApplication(), uri, maxSide) }.getOrNull() }
+            ?.let { ImageLoading.fitWithin(it.bitmap, maxSide) }
+
     /** The last map drawn for a picked photo, so saving it doesn't ask for the same map again. */
     private var lastPickedMap: Pair<List<Any?>, Bitmap>? = null
 
@@ -867,21 +892,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** The picked photo whose stamp is being edited, until it is saved or left. */
     val draft: StateFlow<StampDraft?> = _draft.asStateFlow()
 
-    /** What came out of the photos picked along with the ones being edited. */
-    private var draftBatch: StampResult? = null
-
     /**
-     * Opens [uris] for editing, showing the first. [batch] is what happened to the other photos
-     * picked with them. False when the photo can't be opened.
+     * Opens [uris] to add an address to, showing the first. [record] is the capture being edited when
+     * it was opened from the list. False when the photo can't be opened.
      */
-    suspend fun openDraft(uris: List<Uri>, batch: StampResult? = null): Boolean {
+    suspend fun openDraft(uris: List<Uri>, record: CaptureRecord? = null): Boolean {
         val first = uris.firstOrNull() ?: return false
         val opened = withContext(Dispatchers.Default) {
             try {
                 val meta = withContext(Dispatchers.IO) { PhotoMetadataReader.read(getApplication(), first) }
-                val photo = uprightPhoto(first, meta, MAX_EDIT_SIDE) ?: return@withContext null
-                val place = if (meta.latitude != null && meta.longitude != null) PhotoPlace(meta.latitude, meta.longitude) else null
-                StampDraft(uris, photo, settings.value, place, meta.takenAt, meta.offsetMinutes)
+                val clean = if (record != null) withContext(Dispatchers.IO) { unstamped.of(first) } else null
+                val before = clean?.let { cleanPhoto(it, MAX_EDIT_SIDE) }
+                val photo = before ?: uprightPhoto(first, meta, MAX_EDIT_SIDE) ?: return@withContext null
+                val own = when {
+                    // One address for all of them, so it doesn't start with where the first was taken.
+                    uris.size > 1 -> null
+                    record != null -> PhotoPlace(record.latitude, record.longitude, record.title, record.address)
+                        .takeIf { record.latitude != null || record.title.isNotBlank() || record.address.isNotBlank() }
+                    meta.latitude != null && meta.longitude != null -> PhotoPlace(meta.latitude, meta.longitude)
+                    else -> null
+                }
+                val covered = record != null && before == null
+                StampDraft(
+                    uris, photo, settings.value, own, meta.takenAt ?: record?.timestamp, meta.offsetMinutes,
+                    // Clear of the stamp the photo already has at the bottom, or at the top.
+                    placement = if (covered) StampPlacement(y = if (settings.value.stampPosition == StampPosition.TOP) 1f else 0f) else StampPlacement(),
+                    ownPlace = own,
+                    ownByHand = record?.byHand == true,
+                    clean = clean.takeIf { before != null },
+                    stampedBefore = covered,
+                )
             } catch (e: IOException) {
                 null
             } catch (e: CancellationException) {
@@ -892,7 +932,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 null
             }
         } ?: return false
-        draftBatch = batch
         _draft.value = opened
         opened.place?.let(::fillAddress)
         return true
@@ -905,6 +944,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Looks up the address of a place that has none yet, for as long as it is still the one shown. */
     private fun fillAddress(place: PhotoPlace) {
+        if (!place.needsLookup || place.latitude == null || place.longitude == null) return
         val key = _draft.value?.settings?.googleKeyInUse
         // Also skipped after a lookup that found nothing, so not every edit asks again.
         if (addressFillFor == place) return
@@ -920,30 +960,59 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     suspend fun lookUpAddress(latitude: Double, longitude: Double): ResolvedAddress? =
         resolver.resolve(latitude, longitude, settings.value.googleKeyInUse)
 
+    /** Places called [text], or the place at coordinates pasted as one line. Null when nobody could be asked. */
+    suspend fun searchPlaces(text: String): List<FoundPlace>? {
+        val pair = splitCoordinates(text)
+        val lat = pair?.first?.let(::parseCoordinate)?.takeIf { it in -90.0..90.0 }
+        val lng = pair?.second?.let(::parseCoordinate)?.takeIf { it in -180.0..180.0 }
+        if (lat == null || lng == null) return resolver.search(text, settings.value.googleKeyInUse)
+        val address = lookUpAddress(lat, lng) ?: ResolvedAddress("", "", null)
+        return listOf(FoundPlace(lat, lng, address, label = text.trim()))
+    }
+
+    private val smallMaps = LruCache<String, Bitmap>(24)
+
+    /** A small road map of a place, for lists. Always the free one, so lists don't use up Google's allowance. */
+    suspend fun smallMap(latitude: Double, longitude: Double, sizePx: Int): Bitmap? {
+        val key = "%.5f,%.5f,%d".format(java.util.Locale.US, latitude, longitude, sizePx)
+        synchronized(smallMaps) { smallMaps[key] }?.let { return it }
+        val picture = mapProvider.picture(latitude, longitude, SMALL_MAP_ZOOM, sizePx) ?: return null
+        if (picture.complete) synchronized(smallMaps) { smallMaps.put(key, picture.bitmap) }
+        return picture.bitmap
+    }
+
+    /** Saves an address, over the one with the same id or, for a new one, the same name. */
+    fun savePlace(place: SavedPlace) = updateSettings { s ->
+        val id = when {
+            place.id != 0L -> place.id
+            else -> s.savedPlaces.firstOrNull { it.name.equals(place.name, ignoreCase = true) }?.id
+                ?: maxOf(System.currentTimeMillis(), (s.savedPlaces.maxOfOrNull { it.id } ?: 0L) + 1)
+        }
+        s.copy(savedPlaces = SavedPlace.put(s.savedPlaces, place.copy(id = id)))
+    }
+
+    fun deletePlace(id: Long) = updateSettings { s -> s.copy(savedPlaces = s.savedPlaces.filterNot { it.id == id }) }
+
     /** The map for the photo being edited. */
     suspend fun draftMap(latitude: Double, longitude: Double, s: AppSettings): Bitmap? = mapFor(latitude, longitude, s)
 
     /**
-     * Saves the photos being edited. The result also counts the photos picked along with them.
+     * Saves the photos being edited.
      * When none of them could be saved the edit stays open, so nothing is lost.
      */
     suspend fun saveDraft(): StampResult? {
         val d = _draft.value ?: return null
         if (d.place == null) return null
         val result = stampPickedPhotos(d.uris, d)
-        val before = draftBatch
         if (result.stamped > 0) closeDraft()
-        return if (before == null) result else result.copy(stamped = result.stamped + before.stamped, failed = result.failed + before.failed)
+        return result
     }
 
-    /** Leaves the edit without saving. Returns what happened to the photos picked along with it. */
-    fun closeDraft(): StampResult? {
-        val before = draftBatch
-        draftBatch = null
+    /** Leaves the edit without saving. */
+    fun closeDraft() {
         _draft.value = null
         addressFillFor = null
         lastPickedMap = null
-        return before
     }
 
     /** Uses [uri] as the logo on the photo being edited, without turning it on for the camera. */
@@ -1002,6 +1071,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             title = StampFormatter.placeName(s, address),
             address = data.address,
             note = data.note,
+            byHand = s.manualEnabled,
         )
         return withContext(Dispatchers.IO) { logCapture(record) }
     }
@@ -1074,7 +1144,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             altitude = null,
             description = listOf(after.title, after.address).filter { it.isNotBlank() }.joinToString(", "),
             note = "Before and after",
-            place = PlaceText(after.title, after.address, "Before and after"),
+            place = PlaceText(after.title, after.address, "Before and after", after.byHand),
         )
         val uri = try {
             MediaSaver.savePhoto(
@@ -1095,6 +1165,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 title = after.title,
                 address = after.address,
                 note = "Before and after",
+                byHand = after.byHand,
             )
         )
     }
@@ -1339,6 +1410,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
         /** Longest side of the photo shown while its stamp is edited. */
         const val MAX_EDIT_SIDE = 1600
+
+        /** Close enough to see the streets around a saved address. */
+        const val SMALL_MAP_ZOOM = 16
 
         /** Each photo in a before and after picture is at most this many pixels on its long side. */
         const val COMPARE_SIDE = 2048
