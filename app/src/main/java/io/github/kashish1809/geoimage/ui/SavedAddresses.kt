@@ -105,7 +105,7 @@ fun SavedAddressPage(vm: MainViewModel, place: SavedPlace?, onDone: () -> Unit) 
             onDone()
         },
         offerSaved = false,
-        hint = "Without latitude and longitude, only the words are saved.",
+        hint = "Without latitude and longitude, only the words are saved.".takeIf { !form.hasPosition },
         top = {
             OutlinedTextField(
                 value = name,

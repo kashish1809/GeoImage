@@ -55,6 +55,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -66,13 +67,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.kashish1809.geoimage.MainViewModel
 import io.github.kashish1809.geoimage.data.SavedPlace
@@ -401,6 +406,7 @@ private fun LoadAddressSheet(vm: MainViewModel, places: List<SavedPlace>, onDism
     val shown = places.filter { it.matches(words) }
     val choice = shown.firstOrNull { it.id == picked }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        DarkNavigationBar()
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
             Text("Load my address", style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(12.dp))
@@ -437,6 +443,20 @@ private fun LoadAddressSheet(vm: MainViewModel, places: List<SavedPlace>, onDism
                 filled = true,
             ) { choice?.let(onUse) }
         }
+    }
+}
+
+/** The sheet is a window of its own, and older Android gives those a white bar under the back button. */
+@Composable
+private fun DarkNavigationBar() {
+    val view = LocalView.current
+    val panel = MaterialTheme.colorScheme.surfaceContainerLow.toArgb()
+    SideEffect {
+        val window = generateSequence(view.parent) { it.parent }.filterIsInstance<DialogWindowProvider>().firstOrNull()?.window
+            ?: return@SideEffect
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = panel
+        WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = false
     }
 }
 

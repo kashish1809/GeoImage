@@ -30,11 +30,14 @@ data class FoundPlace(
     val latitude: Double,
     val longitude: Double,
     val address: ResolvedAddress,
-    /** Shown when there is no address, for coordinates in the middle of nowhere. */
+    /** A name the address doesn't hold, such as a landmark's. */
     val label: String = "",
 ) {
-    /** The first part of the address, usually the place itself. */
-    val name: String get() = address.fullAddress.substringBefore(',').ifBlank { address.title }.ifBlank { label }
+    /** The landmark, or the first part of the address, usually the place itself. */
+    val name: String get() = label.ifBlank { address.fullAddress.substringBefore(',') }.ifBlank { address.title }
+
+    /** The rest of the address, without what [name] already says. */
+    val detail: String get() = if (label.isBlank()) address.fullAddress.substringAfter(',', "").trim() else address.fullAddress
 }
 
 /**
@@ -91,7 +94,7 @@ class AddressResolver(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) searchAsync(geocoder, text) else searchBlocking(geocoder, text)
         } ?: return null
         return answers.filter { it.hasLatitude() && it.hasLongitude() }
-            .map { FoundPlace(it.latitude, it.longitude, toResolved(it)) }
+            .map { FoundPlace(it.latitude, it.longitude, toResolved(it), landmark(it)) }
             .filter { it.name.isNotBlank() }
             .distinctBy { it.address.fullAddress }
     }
@@ -182,6 +185,13 @@ class AddressResolver(context: Context) {
                 connection.disconnect()
             }
         }
+
+    /** The place's own name when the address doesn't say it, but not a house number or a plus code. */
+    private fun landmark(a: Address): String {
+        val name = a.featureName?.trim().orEmpty()
+        val address = (0..a.maxAddressLineIndex).mapNotNull { a.getAddressLine(it) }.joinToString(", ")
+        return name.takeIf { n -> n.length > 3 && '+' !in n && n.none(Char::isDigit) && !address.contains(n, ignoreCase = true) }.orEmpty()
+    }
 
     private fun toResolved(a: Address): ResolvedAddress {
         val city = a.locality ?: a.subAdminArea ?: a.subLocality

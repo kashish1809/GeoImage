@@ -115,7 +115,9 @@ private fun scheme(c: ThemeColors) = run {
         onBackground = Color.White,
         surface = c.background,
         onSurface = Color.White,
-        surfaceVariant = panel,
+        // Not quite the panels' colour: Material takes a colour's text colour by looking for a match, and
+        // would write every title on a panel in this one's grey.
+        surfaceVariant = Color.White.copy(alpha = 0.10f).compositeOver(c.background),
         onSurfaceVariant = Muted,
         surfaceTint = accent,
         error = Color(0xFFFF8A80),

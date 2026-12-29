@@ -367,7 +367,7 @@ private fun PhotoAddressPage(
         onSave = {
             onSave(PhotoPlace(form.latitude, form.longitude, form.titleToUse, form.addressToUse, form.found), time, note.trim())
         },
-        hint = "Without latitude and longitude, the stamp has no map.",
+        hint = "Without latitude and longitude, the stamp has no map.".takeIf { !form.hasPosition },
         extras = {
             val shownTime = time ?: draft.photoTime.takeIf { !several }
             WideButton(

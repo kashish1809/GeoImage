@@ -100,8 +100,7 @@ fun SearchResults(
                             SettingRow(
                                 place.name,
                                 Icons.Outlined.Place,
-                                // The name is the first part of the address, so it isn't said twice.
-                                subtitle = place.address.fullAddress.substringAfter(',', "").trim(),
+                                subtitle = place.detail,
                                 onClick = { onPick(place) },
                             )
                         }

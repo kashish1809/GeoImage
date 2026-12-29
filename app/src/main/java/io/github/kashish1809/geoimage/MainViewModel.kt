@@ -766,7 +766,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ?: position?.let { (a, b) -> resolver.resolve(a, b, s.googleKeyInUse) }
         val map = if (s.showMap && position != null) mapFor(position.first, position.second, s) else null
         val byHand = draft?.byHand == true
-        val takenAt = draft?.chosenTime ?: meta.takenAt
+        // The time shown on the page is the first photo's, so several photos each keep their own.
+        val takenAt = draft?.chosenTime ?: meta.takenAt ?: draft?.photoTime?.takeIf { draft.uris.size == 1 }
         val data = StampFormatter.buildForPhoto(s, lat, lng, address, takenAt, meta.offsetMinutes)
 
         val now = System.currentTimeMillis()
