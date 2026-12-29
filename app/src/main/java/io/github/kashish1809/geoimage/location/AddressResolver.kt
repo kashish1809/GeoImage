@@ -25,6 +25,18 @@ data class ResolvedAddress(
     val countryCode: String?,
 )
 
+/** A place found by its name. */
+data class FoundPlace(
+    val latitude: Double,
+    val longitude: Double,
+    val address: ResolvedAddress,
+    /** Shown when there is no address, for coordinates in the middle of nowhere. */
+    val label: String = "",
+) {
+    /** The first part of the address, usually the place itself. */
+    val name: String get() = address.fullAddress.substringBefore(',').ifBlank { address.title }.ifBlank { label }
+}
+
 /**
  * Reverse geocoding with Android's built-in Geocoder (no API key needed), or with Google's
  * Geocoding API when the user has picked Google Maps and entered their own key.
@@ -66,6 +78,48 @@ class AddressResolver(context: Context) {
         return toResolved(address)
     }
 
+    /** Places called [text], best first. Empty when there are none, null when nobody could be asked. */
+    suspend fun search(text: String, googleKey: String? = null): List<FoundPlace>? {
+        if (!googleKey.isNullOrBlank()) {
+            askGoogle(googleKey, "address=" + URLEncoder.encode(text, "UTF-8"))?.let { body ->
+                if (googleStatus(body).first in ANSWERED) return runCatching { parseGooglePlaces(body) }.getOrDefault(emptyList())
+            }
+        }
+        if (!Geocoder.isPresent()) return null
+        val geocoder = Geocoder(appContext, Locale.getDefault())
+        val answers = withTimeoutOrNull(10_000L) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) searchAsync(geocoder, text) else searchBlocking(geocoder, text)
+        } ?: return null
+        return answers.filter { it.hasLatitude() && it.hasLongitude() }
+            .map { FoundPlace(it.latitude, it.longitude, toResolved(it)) }
+            .filter { it.name.isNotBlank() }
+            .distinctBy { it.address.fullAddress }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private suspend fun searchAsync(geocoder: Geocoder, text: String): List<Address>? =
+        suspendCancellableCoroutine { cont ->
+            geocoder.getFromLocationName(text, MAX_FOUND, object : Geocoder.GeocodeListener {
+                override fun onGeocode(addresses: MutableList<Address>) {
+                    if (cont.isActive) cont.resume(addresses)
+                }
+
+                override fun onError(errorMessage: String?) {
+                    if (cont.isActive) cont.resume(null)
+                }
+            })
+        }
+
+    private suspend fun searchBlocking(geocoder: Geocoder, text: String): List<Address>? =
+        withContext(Dispatchers.IO) {
+            try {
+                @Suppress("DEPRECATION")
+                geocoder.getFromLocationName(text, MAX_FOUND).orEmpty()
+            } catch (e: Exception) {
+                null
+            }
+        }
+
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private suspend fun resolveAsync(geocoder: Geocoder, lat: Double, lng: Double): Address? =
         suspendCancellableCoroutine { cont ->
@@ -92,22 +146,24 @@ class AddressResolver(context: Context) {
 
     /** Null when Google accepts [key] for addresses; otherwise what is wrong, in a sentence. */
     suspend fun checkGoogleKey(key: String): String? {
-        val body = askGoogle(key, 28.6139, 77.2090) ?: return "Maps work, but the address check couldn't reach Google. Try again."
+        val body = askGoogle(key, latLng(28.6139, 77.2090)) ?: return "Maps work, but the address check couldn't reach Google. Try again."
         val (status, message) = googleStatus(body)
         if (status in ANSWERED) return null
         return "Maps work, but addresses don't. Turn on the Geocoding API for this key. Google said: ${message.ifBlank { status }}"
     }
 
     private suspend fun fromGoogle(key: String, lat: Double, lng: Double): ResolvedAddress? = runCatching {
-        parseGoogle(askGoogle(key, lat, lng) ?: return null)
+        parseGoogle(askGoogle(key, latLng(lat, lng)) ?: return null)
             ?.let { it.copy(fullAddress = it.fullAddress.replace(plusCodePrefix, "").trim()) }
     }.getOrNull()
 
-    /** Google's answer for one address lookup, or null when there was none. */
-    private suspend fun askGoogle(key: String, lat: Double, lng: Double): String? =
+    private fun latLng(lat: Double, lng: Double) = "latlng=" + String.format(Locale.US, "%.6f,%.6f", lat, lng)
+
+    /** Google's answer for one lookup, by position or by name in [question], or null when there was none. */
+    private suspend fun askGoogle(key: String, question: String): String? =
         withContext(Dispatchers.IO) {
             val url = "https://maps.googleapis.com/maps/api/geocode/json" +
-                "?latlng=" + String.format(Locale.US, "%.6f,%.6f", lat, lng) +
+                "?" + question +
                 "&language=" + URLEncoder.encode(Locale.getDefault().toLanguageTag(), "UTF-8") +
                 "&key=" + URLEncoder.encode(key.trim(), "UTF-8")
             val connection = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -156,37 +212,51 @@ internal fun parseGoogle(json: String): ResolvedAddress? {
         val types = result.optJSONArray("types")
         val typeList = (0 until (types?.length() ?: 0)).map { types!!.getString(it) }
         if ("plus_code" in typeList) continue
-        val parts = result.optJSONArray("address_components") ?: continue
-        var city: String? = null
-        var district: String? = null
-        var area: String? = null
-        var state: String? = null
-        var country: String? = null
-        var countryCode: String? = null
-        for (j in 0 until parts.length()) {
-            val part = parts.getJSONObject(j)
-            val kinds = part.optJSONArray("types") ?: continue
-            val kindList = (0 until kinds.length()).map { kinds.getString(it) }
-            val long = part.optString("long_name").takeIf { it.isNotBlank() }
-            when {
-                "locality" in kindList -> city = city ?: long
-                "administrative_area_level_2" in kindList -> district = district ?: long
-                "sublocality" in kindList || "sublocality_level_1" in kindList -> area = area ?: long
-                "administrative_area_level_1" in kindList -> state = state ?: long
-                "country" in kindList -> {
-                    country = long
-                    countryCode = part.optString("short_name").takeIf { it.isNotBlank() }
-                }
-            }
-        }
-        val title = listOfNotNull(city ?: district ?: area, state, country)
-            .distinct()
-            .joinToString(", ")
-        val full = result.optString("formatted_address")
-        if (title.isBlank() && full.isBlank()) continue
-        return ResolvedAddress(title = title.ifBlank { full }, fullAddress = full, countryCode = countryCode)
+        return readGoogleResult(result) ?: continue
     }
     return null
+}
+
+/** Every place in a Geocoding API answer to a search by name. */
+internal fun parseGooglePlaces(json: String): List<FoundPlace> {
+    val results = JSONObject(json).optJSONArray("results") ?: return emptyList()
+    return (0 until results.length()).mapNotNull { i ->
+        val result = results.getJSONObject(i)
+        val at = result.optJSONObject("geometry")?.optJSONObject("location") ?: return@mapNotNull null
+        readGoogleResult(result)?.let { FoundPlace(at.getDouble("lat"), at.getDouble("lng"), it) }
+    }.take(MAX_FOUND)
+}
+
+private fun readGoogleResult(result: JSONObject): ResolvedAddress? {
+    val parts = result.optJSONArray("address_components") ?: return null
+    var city: String? = null
+    var district: String? = null
+    var area: String? = null
+    var state: String? = null
+    var country: String? = null
+    var countryCode: String? = null
+    for (j in 0 until parts.length()) {
+        val part = parts.getJSONObject(j)
+        val kinds = part.optJSONArray("types") ?: continue
+        val kindList = (0 until kinds.length()).map { kinds.getString(it) }
+        val long = part.optString("long_name").takeIf { it.isNotBlank() }
+        when {
+            "locality" in kindList -> city = city ?: long
+            "administrative_area_level_2" in kindList -> district = district ?: long
+            "sublocality" in kindList || "sublocality_level_1" in kindList -> area = area ?: long
+            "administrative_area_level_1" in kindList -> state = state ?: long
+            "country" in kindList -> {
+                country = long
+                countryCode = part.optString("short_name").takeIf { it.isNotBlank() }
+            }
+        }
+    }
+    val title = listOfNotNull(city ?: district ?: area, state, country)
+        .distinct()
+        .joinToString(", ")
+    val full = result.optString("formatted_address")
+    if (title.isBlank() && full.isBlank()) return null
+    return ResolvedAddress(title = title.ifBlank { full }, fullAddress = full, countryCode = countryCode)
 }
 
 /** Google's status word for a lookup, and its explanation when it gave one. */
@@ -197,6 +267,9 @@ internal fun googleStatus(json: String): Pair<String, String> = runCatching {
 
 /** The answers that count as a lookup, even when there is no address at that spot. */
 private val ANSWERED = setOf("OK", "ZERO_RESULTS")
+
+/** The most places a search by name shows. */
+private const val MAX_FOUND = 5
 
 /** How many recent addresses [AddressResolver] remembers. */
 private const val CACHE_SIZE = 32

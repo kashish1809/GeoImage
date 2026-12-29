@@ -56,4 +56,30 @@ class GoogleGeocodeParseTest {
         """.trimIndent()
         assertEquals("Ajmer, Rajasthan, India", parseGoogle(json)!!.title)
     }
+
+    @Test
+    fun aSearchGivesEveryPlaceWithItsPosition() {
+        val json = """
+            {"status": "OK", "results": [
+              {"types": ["tourist_attraction"], "formatted_address": "Gateway of India, Apollo Bandar, Mumbai, Maharashtra 400001, India",
+               "geometry": {"location": {"lat": 18.92198, "lng": 72.83465}},
+               "address_components": [
+                 {"long_name": "Mumbai", "short_name": "Mumbai", "types": ["locality", "political"]},
+                 {"long_name": "Maharashtra", "short_name": "MH", "types": ["administrative_area_level_1", "political"]},
+                 {"long_name": "India", "short_name": "IN", "types": ["country", "political"]}
+               ]},
+              {"types": ["route"], "formatted_address": "No position", "address_components": []}
+            ]}
+        """.trimIndent()
+        val places = parseGooglePlaces(json)
+        assertEquals(1, places.size)
+        assertEquals("Gateway of India", places[0].name)
+        assertEquals("Mumbai, Maharashtra, India", places[0].address.title)
+        assertEquals(18.92198, places[0].latitude, 0.0)
+    }
+
+    @Test
+    fun aSearchThatFindsNothingIsEmpty() {
+        assertEquals(0, parseGooglePlaces("""{"status": "ZERO_RESULTS", "results": []}""").size)
+    }
 }

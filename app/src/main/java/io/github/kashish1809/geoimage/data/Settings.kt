@@ -136,6 +136,8 @@ data class AppSettings(
     val manualAddress: String = "",
     val manualLat: Double? = null,
     val manualLng: Double? = null,
+    /** Addresses kept under the user's own names. */
+    val savedPlaces: List<SavedPlace> = emptyList(),
     val stampPosition: StampPosition = StampPosition.BOTTOM,
     val stampAlign: StampAlign = StampAlign.LEFT,
     val stampTextSize: StampTextSize = StampTextSize.MEDIUM,
@@ -280,6 +282,7 @@ class SettingsRepository private constructor(context: Context) {
             manualAddress = prefs.getString("manualAddress", "") ?: "",
             manualLat = prefs.getString("manualLat", null)?.toDoubleOrNull(),
             manualLng = prefs.getString("manualLng", null)?.toDoubleOrNull(),
+            savedPlaces = SavedPlace.decode(prefs.getString("savedPlaces", null)),
             stampPosition = enumOr(prefs.getString("stampPosition", null), d.stampPosition),
             stampAlign = enumOr(prefs.getString("stampAlign", null), d.stampAlign),
             stampTextSize = enumOr(prefs.getString("stampTextSize", null), d.stampTextSize),
@@ -349,6 +352,7 @@ class SettingsRepository private constructor(context: Context) {
             .putString("manualAddress", s.manualAddress)
             .putString("manualLat", s.manualLat?.toString())
             .putString("manualLng", s.manualLng?.toString())
+            .putString("savedPlaces", SavedPlace.encode(s.savedPlaces))
             .putString("stampPosition", s.stampPosition.name)
             .putString("stampAlign", s.stampAlign.name)
             .putString("stampTextSize", s.stampTextSize.name)
