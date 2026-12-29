@@ -344,3 +344,28 @@ How to use it:
   offer comes back after "install unknown apps" (`UpdateChecker.reofferVersion`) and Check now counts
   as the day's check.
 
+
+### 2026-12-29, Agent B (merged PR #1; Address page, My addresses, address on any photo)
+- PR #1 by logizel (the stamp editor for gallery photos) is on `main`, fast-forwarded, so the commit is theirs.
+- Owner's rule: **don't check whether a photo has a location.** Every photo opens on the same Address page.
+  Several picked photos: the gallery asks "one address for all" or "each photo's own location".
+- `ui/AddressPage.kt` is one page used by the camera (`OwnAddressScreen`, `Screen.Address`), the photo editor
+  (`PhotoAddressPage` in EditStampScreen) and Settings (`SavedAddressPage`). It replaced `EditAddressDialog`
+  and the PR's `PlaceDialog`. The typed state and the lookup rules (never replace typed words) are in
+  `ui/AddressForm.kt`, which has unit tests.
+- Search: `AddressResolver.search()`, the phone's geocoder or Google with a key. Only when search is tapped.
+  Nominatim isn't used: its public server forbids search as you type and allows one request a second for all users.
+- `ui/PinMap.kt`: an osmdroid overlay draws and drags the pin. The address is looked up on release.
+- Saved addresses: `data/SavedPlace.kt`, kept as JSON in the `geoimage_settings` prefs (`savedPlaces`).
+  Their small maps use `vm.smallMap()`, always OpenStreetMap, so lists don't use up the Google allowance.
+- `PhotoPlace` coordinates can be null: an address without coordinates has no map on its stamp.
+- `CaptureRecord.byHand` marks an address a person gave (Preview, Reports, the CSV's last column, XMP).
+- `media/UnstampedCopies.kt`: a photo taken with no location keeps a copy from before its stamp in
+  `noBackupFilesDir` (newest 60, deleted with the photo), so an address added later replaces the
+  "Location not available" stamp. Photos with a `_original` copy use that. Others start the new stamp clear
+  of the old one.
+- Theme: `surfaceVariant` must differ from the panel colour, or Material writes panel titles in grey.
+- Device tests `w_`, `x_`, `y_`. The search needs a Geocoder that answers; `w_` goes on without it.
+- Camera: `CameraController.release()` unbinds only its own use cases. It used `unbindAll()`, so closing the app and
+  opening it again quickly let the old screen switch the new one's camera off, which left it black.
+  Device test `z_`.
