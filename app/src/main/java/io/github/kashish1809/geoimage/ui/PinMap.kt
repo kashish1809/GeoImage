@@ -54,10 +54,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -117,7 +116,7 @@ fun PinMapPage(
         looking = false
     }
 
-    val map = remember { newMapView(context) }
+    val map = remember { newMapView(context).apply { contentDescription = "Map with a pin" } }
     val pin = remember { PinOverlay(context) { at = it }.also { map.overlays.add(it) } }
     fun show(point: GeoPoint) {
         pin.position = point
@@ -163,7 +162,7 @@ fun PinMapPage(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             AndroidView(
                 factory = { map },
-                modifier = Modifier.fillMaxSize().semantics { contentDescription = "Map with a pin" },
+                modifier = Modifier.fillMaxSize(),
                 update = { view ->
                     view.overlayManager.tilesOverlay.setColorFilter(if (dark) DARK_MAP else null)
                     view.overlays.filterIsInstance<CopyrightOverlay>().forEach {
@@ -254,14 +253,14 @@ fun PinMapPage(
                                 address?.title?.takeIf { it.isNotBlank() } ?: "No address was found here",
                                 style = MaterialTheme.typography.titleMedium,
                                 maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             address?.fullAddress?.takeIf { it.isNotBlank() }?.let {
                                 Text(
                                     it,
                                     style = MaterialTheme.typography.bodySmall,
                                     maxLines = 2,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }

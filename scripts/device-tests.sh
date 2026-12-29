@@ -35,7 +35,19 @@ grant_first() {
 grant_all() { grant_first; grant READ_EXTERNAL_STORAGE ACCESS_MEDIA_LOCATION READ_MEDIA_IMAGES READ_MEDIA_VIDEO; }
 crashes() { adb logcat -d -b crash,main 2>/dev/null | grep -A 25 'FATAL EXCEPTION\|ANR in '"$APP" | head -80; }
 notes() { adb logcat -d 2>/dev/null | grep DeviceTest | cut -c1-240; }
-pull() { adb pull "/sdcard/Android/data/$APP/files/shots/." shots/ >/dev/null 2>&1; true; }
+# Android 11 and newer only let adb into another app's folder as root.
+pull() {
+  adb pull "/sdcard/Android/data/$APP/files/shots/." shots/ >/dev/null 2>&1 && return
+  adb root >/dev/null 2>&1; adb wait-for-device; sleep 3
+  adb pull "/data/media/0/Android/data/$APP/files/shots/." shots/ 2>&1 | tail -1
+}
+# When the emulator's own system goes down, says why and waits for it to come back.
+system_back() {
+  grep -q 'System has crashed\|IActivityManager' one.txt || return 0
+  echo "-- the emulator's system stopped"
+  adb logcat -d -b crash,system,main 2>/dev/null | grep -E 'FATAL EXCEPTION IN SYSTEM|WATCHDOG|Fatal signal|system_server.*died|Exit zygote' -A 14 | head -50 | cut -c1-240
+  timeout 180 adb shell 'until [ "$(getprop sys.boot_completed)" = 1 ] && pm path android >/dev/null 2>&1; do sleep 2; done'; sleep 25
+}
 own() { grep -vE '^\s+at (androidx|org.junit|java|android|dalvik|com.android)' one.txt | head -14; }
 # $1 = seconds, $2 = class, or class#test. The answer is in one.txt.
 run() {
@@ -74,7 +86,7 @@ if wanted app; then
     for TRY in 1 2; do
       run 420 "AppOnDeviceTest#$T" && { echo "@@PASS $T (try $TRY)"; break; }
       [ $TRY = 2 ] && { echo "@@FAIL $T"; FAILED=1; } || echo "@@RETRY $T"
-      own; crashes
+      own; crashes; system_back
       adb logcat -d 2>/dev/null | grep -E 'DeviceTest|GeoImageCamera|Shutting down in an error state' | grep -v 'at ' | tail -12 | cut -c1-240
     done
     notes | grep 'frames drawn\|cleared the' | sort -u
