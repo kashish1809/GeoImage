@@ -2,7 +2,7 @@
 
 Every feature that is in the code today, grouped by where you find it in the app.
 
-**Status:** version 1.3.1. The app builds and its unit tests pass on GitHub, and it is tested on emulators with Android 8 to 15. Items marked ⚠️ depend most on the phone and have had the least testing on real devices, so they are the ones most likely to need fixes.
+**Status:** version 1.4. The app builds and its unit tests pass on GitHub, and it is tested on emulators with Android 8 to 15. Items marked ⚠️ depend most on the phone and have had the least testing on real devices, so they are the ones most likely to need fixes.
 
 ## Camera
 

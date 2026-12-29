@@ -370,4 +370,5 @@ How to use it:
   opening it again quickly let the old screen switch the new one's camera off, which left it black.
   Device test `z_`. The overlay thread and the capture executor are shared and never stopped: CameraX can post to them
   after the screen closed, which crashed when they had been shut down.
-- The version on `main` is now 1.4 (10400). It is not released.
+- The version is 1.4 (10400), released from `main` on 2026-12-30. Next numbers: 1.4.1 (10401) for fixes, 1.5 (10500) for new features.
+- Android 9 emulator: `f_` and `u_` fail on and off, on 1.3.1 too, while its pretend camera logs "Shutting down in an error state".
