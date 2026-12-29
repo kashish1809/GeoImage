@@ -28,8 +28,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // 1.2.3 is 10203. See "Version numbers" in README.md.
-        versionCode = 10301
-        versionName = "1.3.1"
+        versionCode = 10400
+        versionName = "1.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "TILE_URL_TEMPLATE", "\"$tileUrl\"")
