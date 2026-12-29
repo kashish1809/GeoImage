@@ -16,12 +16,15 @@ import io.github.kashish1809.geoimage.data.RecordStore
 import io.github.kashish1809.geoimage.media.FolderImport
 import io.github.kashish1809.geoimage.media.GeoTag
 import io.github.kashish1809.geoimage.media.MediaSaver
+import io.github.kashish1809.geoimage.media.PhotoMetadataReader
+import io.github.kashish1809.geoimage.media.PhotoPlace
 import io.github.kashish1809.geoimage.media.PlaceText
 import io.github.kashish1809.geoimage.stamp.LogoSize
 import io.github.kashish1809.geoimage.stamp.StampBackground
 import io.github.kashish1809.geoimage.stamp.StampData
 import io.github.kashish1809.geoimage.stamp.StampOptions
 import io.github.kashish1809.geoimage.stamp.StampRenderer
+import io.github.kashish1809.geoimage.stamp.StampPlacement
 import io.github.kashish1809.geoimage.stamp.StampTemplate
 import io.github.kashish1809.geoimage.stamp.StampTextSize
 import io.github.kashish1809.geoimage.ui.frame
@@ -220,12 +223,38 @@ class PartsOnDeviceTest {
 
         val result = vm.stampPickedPhotos(listOf(uri, photoOnItsSide(withPlace = false), Uri.fromFile(File("/none.jpg"))))
         assertEquals("$result", 1, result.stamped)
-        assertEquals("$result", 1, result.noLocation)
+        assertEquals("$result", 1, result.withoutLocation.size)
         assertEquals("$result", 1, result.failed)
         val saved = ImageLoading.decodeSampled(context, Uri.parse(result.last!!.uri), 4000)!!
         Device.keep("picked_photo", saved)
         assertTrue("Stamped ${saved.width}x${saved.height} isn't upright", saved.height > saved.width && isRed(saved.getPixel(saved.width / 2, 5)))
         assertEquals(18.92198, result.last!!.latitude!!, 0.001)
+
+        // A photo without a location, with everything entered and moved by hand.
+        val before = vm.settings.value
+        assertTrue("The photo didn't open", vm.openDraft(result.withoutLocation))
+        assertEquals(null, vm.draft.value!!.place)
+        val time = 1_700_000_000_000L
+        vm.editDraft {
+            it.copy(
+                place = PhotoPlace(-33.8688, 151.2093, "My place", "1 My Street"),
+                chosenTime = time,
+                settings = it.settings.copy(note = "By hand", template = StampTemplate.MINIMAL),
+                placement = StampPlacement(scale = 0.5f, x = 0f, y = 0f),
+            )
+        }
+        val record = vm.saveDraft()!!.last!!
+        assertEquals(null, vm.draft.value)
+        assertEquals("My place", record.title)
+        assertEquals("1 My Street", record.address)
+        assertEquals("By hand", record.note)
+        assertEquals(time, record.timestamp)
+        val inFile = PhotoMetadataReader.read(context, Uri.parse(record.uri))
+        assertEquals("$inFile", -33.8688, inFile.latitude!!, 0.0001)
+        assertEquals("$inFile", 151.2093, inFile.longitude!!, 0.0001)
+        assertEquals("$inFile", time, inFile.takenAt)
+        assertEquals("Editing a photo changed the camera's stamp", before, vm.settings.value)
+        Device.keep("edited_photo", ImageLoading.decodeSampled(context, Uri.parse(record.uri), 4000)!!)
     }
 
     /** A pretend Google Drive that loses the connection partway, then remembers what it got. */

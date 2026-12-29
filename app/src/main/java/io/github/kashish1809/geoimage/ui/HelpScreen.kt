@@ -107,10 +107,15 @@ fun HelpScreen(onBack: () -> Unit) {
 
             Heading("Stamping photos you already have")
             Para(
-                "In Preview, tap the photo button at the top and pick one or more photos. GeoImage saves a " +
-                    "stamped copy of each, using the place and time saved in the photo. Photos with no " +
-                    "location saved in them are skipped, and GeoImage tells you how many. A stamping " +
-                    "animation plays while it works; turn it off in Settings under Saving."
+                "In Preview, tap the photo button at the top and pick a photo. If it has no location saved in " +
+                    "it, enter the coordinates; the address is filled in and you can change it, the date and " +
+                    "the note. Then pick a design, drag the geotag to move it, pinch to resize it, and tap " +
+                    "Save. Your original photo is not changed."
+            )
+            Para(
+                "Pick several photos and GeoImage stamps those that have a location straight away. The rest " +
+                    "share one location and design that you choose. A stamping animation plays while it " +
+                    "works; turn it off in Settings under Saving."
             )
 
             Heading("Photos from before a reinstall or update")

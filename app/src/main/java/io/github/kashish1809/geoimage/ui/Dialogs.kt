@@ -176,6 +176,18 @@ fun EditAddressDialog(
     )
 }
 
+/**
+ * "18.92198, 72.83465" as its two numbers, or null when [text] isn't a pair. "18,92" is one number
+ * with a decimal comma.
+ */
+internal fun splitCoordinates(text: String): Pair<String, String>? {
+    val t = text.trim().removeSurrounding("(", ")").trim()
+    var parts = t.split(Regex(",?\\s+"))
+    if (parts.size == 1) parts = t.split(',').takeIf { p -> p.all { '.' in it } } ?: return null
+    if (parts.size != 2 || parts.any { parseCoordinate(it) == null }) return null
+    return parts[0] to parts[1]
+}
+
 /** A typed latitude or longitude. Takes a decimal comma and the long minus sign too. */
 internal fun parseCoordinate(text: String): Double? =
     text.trim().replace(',', '.').replace('\u2212', '-').toDoubleOrNull()?.takeIf { it.isFinite() }

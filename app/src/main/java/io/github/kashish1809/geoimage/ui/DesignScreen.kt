@@ -183,19 +183,20 @@ fun TemplateDialog(
 
 /** A small preview of one design with its name, to pick it. */
 @Composable
-private fun DesignCard(
+internal fun DesignCard(
     template: StampTemplate,
     settings: AppSettings,
     map: Bitmap?,
     logo: Bitmap?,
     selected: Boolean,
+    data: StampData = sampleFor(settings),
     onClick: () -> Unit,
 ) {
-    val thumb by produceState<Bitmap?>(null, settings.copy(template = template), map, logo) {
+    val thumb by produceState<Bitmap?>(null, settings.copy(template = template), map, logo, data) {
         value = withContext(Dispatchers.Default) {
             StampRenderer.render(
                 480,
-                sampleFor(settings),
+                data,
                 settings.copy(template = template, stampPosition = StampPosition.BOTTOM).toStampOptions(),
                 map,
                 logo = logo,
@@ -223,9 +224,10 @@ private fun DesignCard(
     }
 }
 
+/** What the stamp shows. Without [live] it leaves out what only the camera knows as it takes a photo. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DetailsTab(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit) {
+internal fun DetailsTab(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit, live: Boolean = true) {
     Text(settings.template.description, color = Muted, style = MaterialTheme.typography.bodySmall)
     if (settings.template == StampTemplate.REPORTING) {
         Spacer(Modifier.height(12.dp))
@@ -267,7 +269,7 @@ private fun DetailsTab(settings: AppSettings, onChange: ((AppSettings) -> AppSet
         Triple("GeoImage tag", settings.showBrand) { s, v -> s.copy(showBrand = v) },
     )
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        parts.forEach { (label, on, set) ->
+        parts.filter { live || it.first !in LIVE_PARTS }.forEach { (label, on, set) ->
             FilterChip(
                 selected = on,
                 onClick = { onChange { set(it, !on) } },
@@ -282,11 +284,15 @@ private fun DetailsTab(settings: AppSettings, onChange: ((AppSettings) -> AppSet
     }
 }
 
+private val LIVE_PARTS = setOf("Altitude", "GPS accuracy", "Compass")
+
 @Composable
-private fun StyleTab(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit) {
-    ChoiceRow("Position", StampPosition.entries, settings.stampPosition, { it.label }) { v -> onChange { it.copy(stampPosition = v) } }
-    ChoiceRow("Side, when the photo is sideways", StampAlign.entries, settings.stampAlign, { it.label }) { v ->
-        onChange { it.copy(stampAlign = v) }
+internal fun StyleTab(settings: AppSettings, onChange: ((AppSettings) -> AppSettings) -> Unit, placement: Boolean = true) {
+    if (placement) {
+        ChoiceRow("Position", StampPosition.entries, settings.stampPosition, { it.label }) { v -> onChange { it.copy(stampPosition = v) } }
+        ChoiceRow("Side, when the photo is sideways", StampAlign.entries, settings.stampAlign, { it.label }) { v ->
+            onChange { it.copy(stampAlign = v) }
+        }
     }
     ChoiceRow("Text size", StampTextSize.entries, settings.stampTextSize, { it.label }) { v -> onChange { it.copy(stampTextSize = v) } }
     ChoiceRow("Text colour", StampTextColor.entries, settings.stampTextColor, { it.label }, { Color(it.argb) }) { v ->
@@ -295,13 +301,14 @@ private fun StyleTab(settings: AppSettings, onChange: ((AppSettings) -> AppSetti
     ChoiceRow("Background", StampBackground.entries, settings.stampBackground, { it.label }) { v -> onChange { it.copy(stampBackground = v) } }
 }
 
+/** Without [onRemoveLogo] the logo can be hidden here but not deleted. */
 @Composable
-private fun LogoTab(
+internal fun LogoTab(
     settings: AppSettings,
     logo: Bitmap?,
     onChange: ((AppSettings) -> AppSettings) -> Unit,
     onPickLogo: () -> Unit,
-    onRemoveLogo: () -> Unit,
+    onRemoveLogo: (() -> Unit)?,
 ) {
     if (logo == null) {
         Text("Add your own logo or picture to the corner of the stamp.", color = Muted, style = MaterialTheme.typography.bodySmall)
@@ -313,9 +320,9 @@ private fun LogoTab(
         Image(logo.asImageBitmap(), contentDescription = "Your logo", modifier = Modifier.height(48.dp))
         Spacer(Modifier.width(8.dp))
         TextButton(onClick = onPickLogo) { Text("Change") }
-        TextButton(onClick = onRemoveLogo) { Text("Remove") }
+        if (onRemoveLogo != null) TextButton(onClick = onRemoveLogo) { Text("Remove") }
     }
-    Text("Size and corner are in Settings, under Stamp, then Your sign.", color = Muted, style = MaterialTheme.typography.bodySmall)
+    if (onRemoveLogo != null) Text("Size and corner are in Settings, under Stamp, then Your sign.", color = Muted, style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable

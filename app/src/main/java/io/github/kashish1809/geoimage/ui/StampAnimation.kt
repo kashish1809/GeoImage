@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Approval
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +48,24 @@ import io.github.kashish1809.geoimage.ui.theme.LocalHighlight
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/** How far stamping is: the animation, or a plain circle when it is turned off. */
+@Composable
+fun StampingProgress(progress: MainViewModel.StampProgress, animate: Boolean, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        if (animate) {
+            StampingAnimation(progress)
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator()
+                Text(
+                    if (progress.total > 1) "Adding the stamp… ${progress.done + 1} of ${progress.total}" else "Adding the stamp…",
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
+        }
+    }
+}
 
 /**
  * Shown while photos from the gallery are being stamped: each photo appears, a rubber stamp

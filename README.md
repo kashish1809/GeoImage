@@ -44,7 +44,7 @@ Download the APK from the newest [release](https://github.com/kashish1809/GeoIma
 - Videos: GPS location written into the MP4
 
 **Bottom bar**
-- **Preview**: your captures in a grid; open one to share it, see it on a map or delete it. The gallery's photo button stamps one or many photos from your phone with the place and time saved in each (photos with no saved location are skipped)
+- **Preview**: your captures in a grid; open one to share it, see it on a map or delete it. The gallery's photo button puts a geotag on photos from your phone: enter or change the location details, pick a design, move and resize the geotag, then save
 - **Address**: type your own place name, address and coordinates to use instead of GPS, or fill them from the current fix
 - **Storage**: choose the folder (Pictures/&lt;folder&gt; and Movies/&lt;folder&gt;), and optionally keep an unstamped copy
 - **Design**: pick a layout and which parts to show
@@ -218,5 +218,5 @@ scripts/device-tests.sh          runs the tests in app/src/androidTest
 - The compass direction assumes the phone is held upright and uses magnetic north. Metal or magnets nearby can throw it off.
 - The video stamp relies on CameraX's overlay effect. If a phone doesn't support it, the video is still saved (with GPS in the file) but without the burned-in stamp, and the app says so.
 - Front-camera videos may show the stamp mirrored on some phones; this needs checking on a device.
-- Stamping a gallery photo needs the GPS saved in that photo; photos without it are skipped. Android hides it unless the app has the "media location" permission, which GeoImage asks for; some gallery apps may still strip it.
+- Stamping a gallery photo uses the GPS saved in that photo, or a location you enter when it has none. Android hides the saved GPS unless the app has the "media location" permission, which GeoImage asks for; some gallery apps may still strip it.
 - The address needs a network connection the first time a place is looked up. Without one, the stamp still shows coordinates, plus code, date and time.

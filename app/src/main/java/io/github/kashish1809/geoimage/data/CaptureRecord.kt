@@ -28,6 +28,9 @@ data class CaptureRecord(
 ) {
     /** The place name, or words to show in its place. */
     val placeLabel: String get() = title.ifBlank { "No address" }
+
+    /** Just the first part of the place, usually the city, for where the whole name has no room. */
+    val shortPlace: String get() = title.split(',').firstOrNull { it.isNotBlank() }?.trim() ?: "No address"
 }
 
 /**

@@ -50,6 +50,8 @@ sealed interface Screen {
     data object Camera : Screen
     data object Gallery : Screen
     data class Viewer(val id: Long, val openedFrom: Screen) : Screen
+    /** Puts a stamp on a photo picked from the gallery. */
+    data object EditStamp : Screen
     data object Reports : Screen
     data object Settings : Screen
     data object Help : Screen
@@ -69,6 +71,8 @@ private val requestedPermissions = buildList {
 private fun keyOf(screen: Screen): String = when (screen) {
     Screen.Camera -> "camera"
     Screen.Gallery -> "gallery"
+    // The photo being edited isn't kept when Android closes the app, so that comes back as the gallery.
+    Screen.EditStamp -> "gallery/edit"
     Screen.Reports -> "reports"
     Screen.Settings -> "settings"
     Screen.Help -> "help"
@@ -92,6 +96,7 @@ private val ScreenSaver = Saver<Screen, String>(save = { keyOf(it) }, restore = 
 private fun parentOf(screen: Screen): Screen = when (screen) {
     is Screen.Viewer -> screen.openedFrom
     Screen.Help -> Screen.Settings
+    Screen.EditStamp -> Screen.Gallery
     else -> Screen.Camera
 }
 
@@ -201,6 +206,17 @@ fun GeoImageRoot(
             vm = vm,
             onBack = { goBack(current) },
             onOpen = { screen = Screen.Viewer(it.id, current) },
+            onEdit = { screen = Screen.EditStamp },
+        )
+        Screen.EditStamp -> EditStampScreen(
+            vm = vm,
+            onDone = { saved, batch ->
+                if (screen == current) {
+                    states.removeState(keyOf(current))
+                    vm.galleryMessage.value = batch?.summary()
+                    screen = if (saved != null) Screen.Viewer(saved.id, Screen.Gallery) else Screen.Gallery
+                }
+            },
         )
         is Screen.Viewer -> ViewerScreen(
             vm = vm,

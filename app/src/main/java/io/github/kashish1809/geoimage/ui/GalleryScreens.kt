@@ -49,7 +49,6 @@ import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,7 +56,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import io.github.kashish1809.geoimage.media.PickedPhotos
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -71,6 +69,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material.icons.outlined.Compare
@@ -86,7 +85,7 @@ import java.util.Locale
 import io.github.kashish1809.geoimage.ui.theme.Muted
 
 @Composable
-fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord) -> Unit) {
+fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord) -> Unit, onEdit: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val records by vm.records.collectAsStateWithLifecycle()
@@ -147,16 +146,22 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
         }
     }
 
-    var stampMessage by remember { mutableStateOf<String?>(null) }
+    // The editor leaves its message here too, for when several photos were picked.
+    val stampMessage by vm.galleryMessage.collectAsStateWithLifecycle()
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         scope.launch {
+            if (uris.size == 1) {
+                if (vm.openDraft(uris)) onEdit() else vm.galleryMessage.value = "This photo could not be opened."
+                return@launch
+            }
+            // Photos that know where they were taken need no questions. The rest are edited together.
             val result = vm.stampPickedPhotos(uris)
-            val canReadLocation = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
-                context.hasPermission(Manifest.permission.ACCESS_MEDIA_LOCATION)
-            stampMessage = PickedPhotos.summary(uris.size, result.stamped, result.noLocation, result.failed, canReadLocation)
-            // One photo that was stamped opens straight away, as before.
-            if (uris.size == 1) result.last?.let(onOpen)
+            if (result.withoutLocation.isNotEmpty() && vm.openDraft(result.withoutLocation, result)) {
+                onEdit()
+            } else {
+                vm.galleryMessage.value = result.summary()
+            }
         }
     }
     // Android 10+ hides a photo's GPS unless the app may read media location, so ask first.
@@ -208,25 +213,8 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
             }
         }
     ) { padding ->
-        if (stamping) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentAlignment = Alignment.Center,
-            ) {
-                val current = progress
-                if (animateStamp && current != null) {
-                    StampingAnimation(current)
-                } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator()
-                    val total = progress?.total ?: 0
-                    Text(
-                        if (total > 1) "Adding the stamp… ${(progress?.done ?: 0) + 1} of $total" else "Adding the stamp…",
-                        modifier = Modifier.padding(top = 12.dp),
-                    )
-                }
-            }
+        progress?.let {
+            StampingProgress(it, animateStamp, Modifier.padding(padding))
             return@Scaffold
         }
         Column(
@@ -316,10 +304,10 @@ fun GalleryScreen(vm: MainViewModel, onBack: () -> Unit, onOpen: (CaptureRecord)
 
     stampMessage?.let { message ->
         AlertDialog(
-            onDismissRequest = { stampMessage = null },
+            onDismissRequest = { vm.galleryMessage.value = null },
             title = { Text("Stamp photos") },
             text = { Text(message) },
-            confirmButton = { TextButton(onClick = { stampMessage = null }) { Text("OK") } },
+            confirmButton = { TextButton(onClick = { vm.galleryMessage.value = null }) { Text("OK") } },
         )
     }
     if (confirmDeleteSelected) {
@@ -395,7 +383,15 @@ fun ViewerScreen(vm: MainViewModel, recordId: Long, onBack: () -> Unit, onTakeAf
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(record?.placeLabel.orEmpty()) },
+                // The buttons leave little room. The whole place name is under the photo.
+                title = {
+                    Text(
+                        record?.shortPlace.orEmpty(),
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 navigationIcon = { BackButton(onBack) },
                 actions = {
                     if (record != null) {
@@ -532,6 +528,10 @@ private fun ViewerPage(record: CaptureRecord, position: String) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(formatTime(record.timestamp), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 Text(position, style = MaterialTheme.typography.labelSmall, color = Muted)
+            }
+            // Many addresses already end with the place, so it isn't said twice.
+            if (record.title.isNotBlank() && !record.address.contains(record.title, ignoreCase = true)) {
+                Text(record.title, style = MaterialTheme.typography.bodyMedium)
             }
             if (record.address.isNotBlank()) Text(record.address, style = MaterialTheme.typography.bodySmall, color = Muted)
             if (record.latitude != null && record.longitude != null) {

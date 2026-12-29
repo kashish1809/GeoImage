@@ -86,20 +86,77 @@ object StampRenderer {
     /** The most of the picture's height a stamp may cover. */
     fun maxStampHeight(frameH: Int): Int = (frameH * 0.9f).roundToInt()
 
-    /** Draws the stamp along the bottom (or top) of [photo] and returns the stamped (mutable) bitmap. */
+    /** A stamp drawn for one photo, and where it can go on it. */
+    class Piece(val bitmap: Bitmap, val box: StampBox, val scale: Float)
+
+    /** Draws the stamp for a photo of [frameW] by [frameH], at the size in [placement]. */
+    fun piece(
+        frameW: Int,
+        frameH: Int,
+        data: StampData,
+        options: StampOptions,
+        map: Bitmap?,
+        logo: Bitmap?,
+        placement: StampPlacement,
+    ): Piece {
+        // Moved by hand, it always has its margin underneath, so it doesn't jump on the way up.
+        val atTop = options.position == StampPosition.TOP && placement.y == null
+        val used = if (atTop) options else options.copy(position = StampPosition.BOTTOM)
+        val fullW = stampWidth(frameW, frameH)
+        val ref = min(frameW, frameH) * placement.scale
+        val drawn = render((fullW * placement.scale).roundToInt(), data, used, map, ref.roundToInt(), logo, maxStampHeight(frameH))
+        val s = ref / BASE_WIDTH
+        val restLeft = options.align.leftOf(frameW, fullW)
+        val minimal = options.template == StampTemplate.MINIMAL
+        // Minimal is written against the right edge. Without the empty part it can move to the left.
+        val bitmap = if (minimal) trimLeft(drawn, (14f * s).roundToInt()) else drawn
+        val left = if (minimal) restLeft + fullW - bitmap.width else options.align.leftOf(frameW, bitmap.width)
+        val freeX = frameW - bitmap.width
+        val keepsMargin = !atTop && !minimal && options.template != StampTemplate.BANNER
+        val box = StampBox(
+            frameW = frameW.toFloat(),
+            frameH = frameH.toFloat(),
+            stampW = bitmap.width.toFloat(),
+            stampH = bitmap.height.toFloat(),
+            inset = if (keepsMargin) 24f * s else 0f,
+            restX = if (freeX > 0) (left / freeX).coerceIn(0f, 1f) else 0f,
+            restY = if (atTop) 0f else 1f,
+        )
+        return Piece(bitmap, box, placement.scale)
+    }
+
+    /** Cuts the empty columns off the left of [bitmap], keeping [margin] pixels of them. */
+    private fun trimLeft(bitmap: Bitmap, margin: Int): Bitmap {
+        val row = IntArray(bitmap.width)
+        var first = bitmap.width
+        for (y in 0 until bitmap.height) {
+            bitmap.getPixels(row, 0, bitmap.width, 0, y, bitmap.width, 1)
+            val at = row.indexOfFirst { it != 0 }
+            if (at in 0 until first) first = at
+        }
+        val cut = first - margin
+        if (cut <= 0 || first == bitmap.width) return bitmap
+        return Bitmap.createBitmap(bitmap, cut, 0, bitmap.width - cut, bitmap.height).also { if (it !== bitmap) bitmap.recycle() }
+    }
+
+    /**
+     * Draws the stamp along the bottom (or top) of [photo], or where [placement] puts it, and
+     * returns the stamped (mutable) bitmap.
+     */
     fun stampOnto(
         photo: Bitmap,
         data: StampData,
         options: StampOptions,
         map: Bitmap?,
         logo: Bitmap? = null,
+        placement: StampPlacement = StampPlacement(),
     ): Bitmap {
         val out = if (photo.isMutable) photo else photo.copy(Bitmap.Config.ARGB_8888, true)
-        val stamp = render(stampWidth(out.width, out.height), data, options, map, min(out.width, out.height), logo, maxStampHeight(out.height))
-        val top = if (options.position == StampPosition.TOP) 0f else (out.height - stamp.height).toFloat()
-        val left = options.align.leftOf(out.width, stamp.width)
-        Canvas(out).drawBitmap(stamp, left, top, null)
-        stamp.recycle()
+        val stamp = piece(out.width, out.height, data, options, map, logo, placement)
+        val left = placement.leftIn(stamp.box).roundToInt().toFloat()
+        val top = placement.topIn(stamp.box).roundToInt().toFloat()
+        Canvas(out).drawBitmap(stamp.bitmap, left, top, null)
+        stamp.bitmap.recycle()
         return out
     }
 
